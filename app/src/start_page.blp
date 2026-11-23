@@ -33,7 +33,7 @@ template $VumiStartPage: Adw.Bin {
             margin-start: 18;
             margin-end: 18;
 
-            // "Recently Played": albums from the history of played albums, each
+            // "Continue Listening": albums from the history of played albums, each
             // where it stopped (refresh_tiles). Hidden while there are none.
             Box continue_shelf {
               orientation: vertical;
@@ -46,8 +46,9 @@ template $VumiStartPage: Adw.Bin {
                 margin-end: 6;
 
                 Label {
-                  label: _("Recently Played");
+                  label: _("Continue Listening");
                   xalign: 0;
+                  wrap: true;
 
                   styles [
                     "title-3",

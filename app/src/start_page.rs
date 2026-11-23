@@ -1,5 +1,5 @@
 //! The Start page: shelves that answer "what shall I listen to now":
-//! "Recently Played", "Recently Added" and "Similar to …".
+//! "Continue Listening", "Recently Added" and "Similar to …".
 
 use adw::subclass::prelude::*;
 use gettextrs::gettext;
@@ -19,10 +19,10 @@ use crate::shelf::{add_arrows, connect_arrows, connect_drag, connect_wheel, fill
 /// How many albums one shelf shows.
 const SHELF_SIZE: usize = 12;
 
-/// How many albums "Recently Played" shows: as many as the history keeps.
+/// How many albums "Continue Listening" shows: as many as the history keeps.
 const TILES: usize = 10;
 
-/// Where the album of a "Recently Played" tile stopped, and its songs.
+/// Where the album of a "Continue Listening" tile stopped, and its songs.
 pub(crate) struct TileData {
     song_id: String,
     seconds: u32,
@@ -49,7 +49,7 @@ mod imp {
         pub continue_scroll: gtk::TemplateChild<gtk::ScrolledWindow>,
         #[template_child]
         pub continue_arrows: gtk::TemplateChild<gtk::Box>,
-        /// The tiles of "Recently Played" by album id, in their order.
+        /// The tiles of "Continue Listening" by album id, in their order.
         pub tiles: RefCell<Vec<(String, ContinueTile)>>,
         /// Where each tile's album stopped, for its button.
         pub(crate) tile_data: RefCell<HashMap<String, super::TileData>>,
@@ -197,7 +197,7 @@ impl StartPage {
         }
     }
 
-    /// Refreshes "Recently Played" once the current change of the player is
+    /// Refreshes "Continue Listening" once the current change of the player is
     /// handled: resume.rs writes the history on that change after this page.
     fn schedule_tiles(&self) {
         if self.imp().tiles_pending.replace(true) {
@@ -212,7 +212,7 @@ impl StartPage {
         });
     }
 
-    /// "Recently Played" from the history. The albums' songs come from the
+    /// "Continue Listening" from the history. The albums' songs come from the
     /// database, once per album (again with `reload`, after a sync); then
     /// fill_tiles shows them.
     fn refresh_tiles(&self, reload: bool) {
@@ -536,7 +536,7 @@ impl StartPage {
             });
         }
 
-        // "Recently Played" and "Similar to …" follow the player.
+        // "Continue Listening" and "Similar to …" follow the player.
         {
             let page = self.downgrade();
             let listener = crate::player::get().connect_changed(move || {

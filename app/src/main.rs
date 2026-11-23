@@ -241,7 +241,7 @@ fn build_ui(app: &adw::Application) {
     });
     main.set_mini_player(&mini);
 
-    // Remember what plays, for "Continue listening" on the next start.
+    // Remember what plays, for "Continue Listening" on the next start.
     resume::watch();
 
     // Media controls in GNOME Shell, on the lock screen and on media keys.

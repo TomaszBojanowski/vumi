@@ -1,4 +1,4 @@
-//! One album of "Recently Played" on the Start page (continue_tile.blp): its
+//! One album of "Continue Listening" on the Start page (continue_tile.blp): its
 //! cover with how far through it playback is, its name and artist, and a
 //! round button that resumes it, or pauses it while it plays.
 

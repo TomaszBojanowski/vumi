@@ -354,7 +354,7 @@ button.shelf-card {
   padding: 0;
 }
 
-/* "Recently Played" tiles on the Start page (continue_tile.blp). */
+/* "Continue Listening" tiles on the Start page (continue_tile.blp). */
 button.recent-tile {
   padding: 10px;
 }

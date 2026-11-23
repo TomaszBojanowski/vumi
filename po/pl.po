@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: vumi\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-11-07 15:14+0100\n"
+"POT-Creation-Date: 2026-11-24 00:14+0100\n"
 "PO-Revision-Date: 2026-09-27 20:40+0200\n"
 "Last-Translator: Tomasz Bojanowski <tomasz@bojanowski.me>\n"
 "Language-Team: Polish\n"
@@ -925,8 +925,8 @@ msgid "No more similar songs"
 msgstr "Brak kolejnych podobnych utworów"
 
 #: app/src/start_page.blp:49
-msgid "Recently Played"
-msgstr "Ostatnio słuchane"
+msgid "Continue Listening"
+msgstr "Kontynuuj słuchanie"
 
 #: app/src/start_page.blp:184
 msgid "Syncing the Library"
@@ -1455,6 +1455,9 @@ msgstr "Usunięto „{name}”"
 msgid "Some songs are unavailable, so the playlist cannot be changed"
 msgstr ""
 "Część utworów jest niedostępna, więc listy odtwarzania nie można zmienić"
+
+#~ msgid "Recently Played"
+#~ msgstr "Ostatnio słuchane"
 
 #~ msgid "Search results with albums and songs"
 #~ msgstr "Wyniki wyszukiwania z albumami i utworami"
