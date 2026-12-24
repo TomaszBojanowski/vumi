@@ -109,5 +109,31 @@ template $VumiQueuePage: Adw.Bin {
         };
       }
     };
+
+    // What happens at the end of the queue, under its last track.
+    [bottom]
+    ListBox radio {
+      selection-mode: none;
+      margin-top: 6;
+      margin-bottom: 12;
+      margin-start: 12;
+      margin-end: 12;
+
+      styles [
+        "boxed-list",
+      ]
+
+      Adw.SwitchRow endless_radio {
+        title: _("Endless Radio");
+
+        // Otherwise the search field takes the key (main_view.rs, setup_search).
+        ShortcutController {
+          Shortcut {
+            trigger: "space|KP_Space";
+            action: "activate";
+          }
+        }
+      }
+    }
   };
 }

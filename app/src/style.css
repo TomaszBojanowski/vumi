@@ -264,15 +264,18 @@ button.artists-letter {
   padding: 2px 4px;
 }
 
-/* The card: a slightly larger title and larger round buttons, with
-   play/pause the largest because it is used the most. */
+/* The card: a slightly larger title, and play/pause the largest button
+   because it is used the most. */
 .now-playing-title {
   font-size: 1.1em;
 }
 
-.now-playing-card button.circular {
-  min-width: 40px;
-  min-height: 40px;
+.now-playing-card button.repeating {
+  background-color: alpha(currentColor, 0.15);
+}
+
+.now-playing-card button.repeating:hover {
+  background-color: alpha(currentColor, 0.22);
 }
 
 .now-playing-card button.now-playing-play {

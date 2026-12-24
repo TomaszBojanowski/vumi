@@ -30,6 +30,7 @@ fn scenarios_with_a_real_playbin() {
     crate::player::tests::a_jump_offline_leaves_the_track_where_it_was(&mut failures);
     crate::player::tests::a_finished_listen_waits_for_the_server(&mut failures);
     crate::player::tests::a_listen_goes_on_after_a_failed_stream(&mut failures);
+    crate::player::tests::repeat_keeps_endless_radio_out(&mut failures);
     if !failures.is_empty() {
         keep_failures(&failures);
     }

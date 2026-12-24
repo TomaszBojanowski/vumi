@@ -42,6 +42,10 @@ mod imp {
         pub stack: gtk::TemplateChild<gtk::Stack>,
         #[template_child]
         pub list: gtk::TemplateChild<gtk::ListView>,
+        #[template_child]
+        pub radio: gtk::TemplateChild<gtk::ListBox>,
+        #[template_child]
+        pub endless_radio: gtk::TemplateChild<adw::SwitchRow>,
         /// The tracks in the list, one object per track of the queue.
         pub tracks: OnceCell<gio::ListStore>,
         /// The queue the model was filled from, to tell a new queue from a new track.
@@ -82,6 +86,7 @@ mod imp {
             self.obj().set_layout_manager(None::<gtk::LayoutManager>);
             self.obj().set_overflow(gtk::Overflow::Hidden);
             self.obj().setup_list();
+            self.obj().setup_radio();
             self.shuffle_button
                 .connect_clicked(|_| player::get().shuffle_rest());
             let page = self.obj().downgrade();
@@ -156,6 +161,39 @@ glib::wrapper! {
 }
 
 impl QueuePage {
+    /// Endless Radio, while the server gives similar songs (similar.rs). It
+    /// can be changed while Repeat is on, but waits for Repeat to be off.
+    fn setup_radio(&self) {
+        let imp = self.imp();
+        let settings = crate::settings();
+        settings
+            .bind("endless-radio", &*imp.endless_radio, "active")
+            .build();
+        let show_reason = |row: &adw::SwitchRow| {
+            row.set_subtitle(&if player::repeat_mode() == "none" {
+                String::new()
+            } else {
+                gettext("Works when repeat is off")
+            });
+        };
+        show_reason(&imp.endless_radio);
+        let row = imp.endless_radio.downgrade();
+        settings.connect_changed(Some("repeat"), move |_, _| {
+            if let Some(row) = row.upgrade() {
+                show_reason(&row);
+            }
+        });
+        imp.radio.set_visible(crate::similar::available());
+        let radio = imp.radio.downgrade();
+        crate::similar::watch(move |available| {
+            let Some(radio) = radio.upgrade() else {
+                return false;
+            };
+            radio.set_visible(available);
+            true
+        });
+    }
+
     /// Connects the list to its store and tells it how to fill a row.
     fn setup_list(&self) {
         let imp = self.imp();

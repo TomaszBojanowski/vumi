@@ -2382,6 +2382,15 @@ impl MainView {
         });
     }
 
+    /// Whether the now-playing card is on screen.
+    pub(crate) fn shows_player(&self) -> bool {
+        self.imp()
+            .player_slot
+            .child()
+            .and_downcast::<crate::now_playing::NowPlaying>()
+            .is_some_and(|player| player.imp().card.is_mapped())
+    }
+
     /// The queue panel is pinned (main_view.blp), so it stays as it was left.
     /// On a narrow window it hides, as it would cover the page; widening
     /// brings it back if it was open before, or was opened meanwhile.

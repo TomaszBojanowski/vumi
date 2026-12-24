@@ -47,6 +47,7 @@ const XML: &str = r#"<node>
       <arg name="Position" type="x"/>
     </signal>
     <property name="PlaybackStatus" type="s" access="read"/>
+    <property name="LoopStatus" type="s" access="readwrite"/>
     <property name="Rate" type="d" access="read"/>
     <property name="Metadata" type="a{sv}" access="read"/>
     <property name="Volume" type="d" access="readwrite"/>
@@ -260,6 +261,7 @@ fn get_property(interface: &str, property: &str) -> glib::Variant {
             Vec::<String>::new().to_variant()
         }
         (_, "PlaybackStatus") => status().to_variant(),
+        (_, "LoopStatus") => loop_status(&player::repeat_mode()).to_variant(),
         (_, "Rate") | (_, "MinimumRate") | (_, "MaximumRate") => 1.0f64.to_variant(),
         // As on the app's own slider, from 0 to 1.
         (_, "Volume") => player.volume().to_variant(),
@@ -274,16 +276,39 @@ fn get_property(interface: &str, property: &str) -> glib::Variant {
     }
 }
 
-/// Volume is the only property a client may set. The player announces the
-/// change itself (emit_changed), and the slider in the app follows it.
+/// Repeat as MPRIS names it.
+fn loop_status(repeat: &str) -> &'static str {
+    match repeat {
+        "queue" => "Playlist",
+        "track" => "Track",
+        _ => "None",
+    }
+}
+
+/// The Repeat mode a client asks for; none for a value MPRIS does not know.
+fn repeat_from(loop_status: &str) -> Option<&'static str> {
+    ["none", "queue", "track"]
+        .into_iter()
+        .find(|mode| self::loop_status(mode) == loop_status)
+}
+
+/// A client may set the volume and the repeat mode. The player announces the
+/// change itself (emit_changed), and the app's own controls follow it.
 fn set_property(property: &str, value: &glib::Variant) -> bool {
-    match (property, value.get::<f64>()) {
+    match property {
         // Anything that is not a number (NaN, infinity) is refused; the
         // player keeps the rest between 0 and 1.
-        ("Volume", Some(volume)) if volume.is_finite() => {
-            player::get().set_volume(volume);
-            true
-        }
+        "Volume" => match value.get::<f64>() {
+            Some(volume) if volume.is_finite() => {
+                player::get().set_volume(volume);
+                true
+            }
+            _ => false,
+        },
+        "LoopStatus" => match value.str().and_then(repeat_from) {
+            Some(mode) => crate::settings().set_string("repeat", mode).is_ok(),
+            None => false,
+        },
         _ => false,
     }
 }
@@ -298,6 +323,10 @@ fn emit_changed() {
         let loaded = player.current().is_some();
         let changed = glib::VariantDict::new(None);
         changed.insert_value("PlaybackStatus", &status().to_variant());
+        changed.insert_value(
+            "LoopStatus",
+            &loop_status(&player::repeat_mode()).to_variant(),
+        );
         changed.insert_value("Metadata", &metadata());
         changed.insert_value("CanGoNext", &player.has_next().to_variant());
         changed.insert_value("CanGoPrevious", &loaded.to_variant());
@@ -409,6 +438,16 @@ fn track_path(song_id: &str) -> Option<glib::variant::ObjectPath> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn repeat_and_loop_status_mean_the_same_both_ways() {
+        for (mode, status) in [("none", "None"), ("queue", "Playlist"), ("track", "Track")] {
+            assert_eq!(loop_status(mode), status);
+            assert_eq!(repeat_from(status), Some(mode));
+        }
+        assert_eq!(repeat_from("playlist"), None);
+        assert_eq!(repeat_from(""), None);
+    }
 
     /// MPRIS asks for "org.mpris.MediaPlayer2." and a unique name; the app ID
     /// is that name.

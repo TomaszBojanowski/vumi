@@ -493,37 +493,6 @@ menu sort_menu {
 menu main_menu {
   section {
     item {
-      label: _("Endless Radio");
-      action: "app.endless-radio";
-      // Disabled while the server gives no similar songs (similar.rs).
-      hidden-when: "action-disabled";
-    }
-
-    submenu {
-      label: _("Repeat");
-
-      item {
-        label: _("Off");
-        action: "app.repeat";
-        target: "none";
-      }
-
-      item {
-        label: _("Queue");
-        action: "app.repeat";
-        target: "queue";
-      }
-
-      item {
-        label: _("Track");
-        action: "app.repeat";
-        target: "track";
-      }
-    }
-  }
-
-  section {
-    item {
       label: _("Sync Library");
       action: "app.sync";
     }

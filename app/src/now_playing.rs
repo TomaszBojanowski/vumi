@@ -55,6 +55,8 @@ mod imp {
         #[template_child]
         pub queue_button: gtk::TemplateChild<gtk::Button>,
         #[template_child]
+        pub repeat_button: gtk::TemplateChild<gtk::Button>,
+        #[template_child]
         pub previous: gtk::TemplateChild<gtk::Button>,
         #[template_child]
         pub play_pause: gtk::TemplateChild<gtk::Button>,
@@ -134,6 +136,14 @@ impl NowPlaying {
                 .and_downcast::<MainView>()
             {
                 main.toggle_queue();
+            }
+        });
+
+        bar.show_repeat();
+        let bar_weak = bar.downgrade();
+        crate::settings().connect_changed(Some("repeat"), move |_, _| {
+            if let Some(bar) = bar_weak.upgrade() {
+                bar.show_repeat();
             }
         });
 
@@ -249,6 +259,24 @@ impl NowPlaying {
             imp.cover_placeholder.set_pixel_size(48);
         }
         imp.album.set_visible(!compact);
+    }
+
+    /// The repeat button in the mode it is in: another icon for each, and a
+    /// background while anything repeats.
+    fn show_repeat(&self) {
+        let mode = player::repeat_mode();
+        let button = &self.imp().repeat_button;
+        button.set_icon_name(match mode.as_str() {
+            "queue" => "media-playlist-repeat-symbolic",
+            "track" => "media-playlist-repeat-song-symbolic",
+            _ => "media-playlist-consecutive-symbolic",
+        });
+        button.set_tooltip_text(Some(&player::repeat_text(&mode)));
+        if mode == "none" {
+            button.remove_css_class("repeating");
+        } else {
+            button.add_css_class("repeating");
+        }
     }
 
     /// Whether the queue is shown: a screen reader hears the queue button as

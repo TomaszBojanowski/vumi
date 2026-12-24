@@ -247,42 +247,34 @@ fn build_ui(app: &adw::Application) {
     // Media controls in GNOME Shell, on the lock screen and on media keys.
     mpris::start(app);
 
-    // "Endless Radio" in the main menu, kept in GSettings. Not GSettings' own
-    // action: that one cannot be disabled, and the item is hidden while the
-    // server gives no similar songs (similar.rs; hidden-when in main_view.blp).
-    {
-        let settings = crate::settings();
-        let action = gtk::gio::SimpleAction::new_stateful(
-            "endless-radio",
-            None,
-            &settings.boolean("endless-radio").to_variant(),
-        );
-        action.connect_change_state(|action, value| {
-            if let Some(value) = value {
-                let _ =
-                    crate::settings().set_boolean("endless-radio", value.get().unwrap_or(false));
-                action.set_state(value);
-            }
-        });
-        // Changed elsewhere (Preferences): the menu's check follows.
-        let weak = action.downgrade();
-        settings.connect_changed(Some("endless-radio"), move |settings, key| {
-            if let Some(action) = weak.upgrade() {
-                action.set_state(&settings.boolean(key).to_variant());
-            }
-        });
-        action.set_enabled(crate::similar::available());
-        let weak = action.downgrade();
-        crate::similar::watch(move |available| {
-            let Some(action) = weak.upgrade() else {
-                return false;
-            };
-            action.set_enabled(available);
-            true
-        });
-        app.add_action(&action);
-    }
-    app.add_action(&crate::settings().create_action("repeat"));
+    // The repeat button in the player, and its shortcut. A mode changed from
+    // the keyboard while the button is out of sight is said in a toast.
+    let change_repeat = gtk::gio::SimpleAction::new("change-repeat", None);
+    let main_weak = main.downgrade();
+    let toasts_weak = toasts.downgrade();
+    let said = glib::WeakRef::<adw::Toast>::new();
+    change_repeat.connect_activate(move |_, _| {
+        let mode = player::next_repeat(&player::repeat_mode());
+        let _ = crate::settings().set_string("repeat", mode);
+        let (Some(main), Some(toasts)) = (main_weak.upgrade(), toasts_weak.upgrade()) else {
+            return;
+        };
+        let text = player::repeat_text(mode);
+        // Toasts wait for one another: the last mode must not wait for the
+        // ones passed on the way to it.
+        if let Some(toast) = said.upgrade() {
+            toast.dismiss();
+        }
+        if main.shows_player() {
+            main.announce(&text, gtk::AccessibleAnnouncementPriority::Medium);
+        } else {
+            let toast = plain_toast(&text);
+            said.set(Some(&toast));
+            toasts.add_toast(toast);
+        }
+    });
+    app.add_action(&change_repeat);
+    app.set_accels_for_action("app.change-repeat", &["<Control><Shift>r"]);
 
     // Style (Preferences): follow the system, or always light or dark.
     {
@@ -301,7 +293,7 @@ fn build_ui(app: &adw::Application) {
         settings.connect_changed(Some("cover-colors"), |_, _| crate::tint::reload());
         // The player's colours are worked out for the style shown.
         adw::StyleManager::default().connect_dark_notify(|_| crate::tint::reload());
-        // Repeat (main menu): the track handed to GStreamer ahead follows at once.
+        // Repeat: the track handed to GStreamer ahead follows at once.
         settings.connect_changed(Some("repeat"), |_, _| crate::player::get().repeat_changed());
     }
 
@@ -958,6 +950,7 @@ fn show_shortcuts(parent: &impl gtk::prelude::IsA<gtk::Widget>) {
                 (gettext("Play or Pause"), "app.play-pause"),
                 (gettext("Previous Track"), "app.previous"),
                 (gettext("Next Track"), "app.next"),
+                (gettext("Change Repeat Mode"), "app.change-repeat"),
             ],
         ),
         (

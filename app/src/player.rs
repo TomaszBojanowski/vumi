@@ -583,6 +583,7 @@ impl Player {
             if index > 0
                 && index == self.queue.borrow().len()
                 && self.client.borrow().is_some()
+                && repeat_mode() == "none"
                 && endless_radio()
                 && crate::similar::available()
             {
@@ -1330,6 +1331,15 @@ impl Player {
         following(index, self.queue.borrow().len(), &repeat_mode())
     }
 
+    /// The track at `index`, or, past the end of a queue that repeats, the first.
+    fn in_queue(&self, index: usize) -> usize {
+        if index >= self.queue.borrow().len() && repeat_mode() == "queue" {
+            0
+        } else {
+            index
+        }
+    }
+
     /// Repeat changed: the track handed to GStreamer ahead follows it.
     pub(crate) fn repeat_changed(&self) {
         self.prepare_next();
@@ -1337,13 +1347,31 @@ impl Player {
     }
 }
 
-/// "Repeat" from the main menu: none, queue or track.
-fn repeat_mode() -> String {
+/// Repeat: none, queue or track.
+pub(crate) fn repeat_mode() -> String {
     use gtk::gio::prelude::*;
     crate::settings().string("repeat").to_string()
 }
 
-/// "Endless Radio" from the main menu.
+/// The mode the repeat button goes to from `mode`.
+pub(crate) fn next_repeat(mode: &str) -> &'static str {
+    match mode {
+        "none" => "queue",
+        "queue" => "track",
+        _ => "none",
+    }
+}
+
+/// What `mode` is called: the button's tooltip and its name.
+pub(crate) fn repeat_text(mode: &str) -> String {
+    match mode {
+        "queue" => gettext("Repeat: Queue"),
+        "track" => gettext("Repeat: Track"),
+        _ => gettext("Repeat: Off"),
+    }
+}
+
+/// "Endless Radio" under the queue and in Preferences.
 fn endless_radio() -> bool {
     use gtk::gio::prelude::*;
     crate::settings().boolean("endless-radio")
@@ -1374,6 +1402,13 @@ impl Player {
             // answer is stale.
             if !player.is_current(command) || !Rc::ptr_eq(&*player.queue.borrow(), &queue) {
                 return;
+            }
+
+            // Repeat was turned on meanwhile: it decides what plays.
+            match repeat_mode().as_str() {
+                "queue" => return player.play_at(0),
+                "track" => return player.play_at(player.position.get()),
+                _ => {}
             }
 
             let known: std::collections::HashSet<&str> =
@@ -1544,8 +1579,9 @@ impl Player {
         self.queue.replace(songs.into());
         if index == position {
             let waits = matches!(*self.state.borrow(), State::Paused | State::Ended);
-            // The next track now sits at this index; past the end, the queue ends.
-            self.load(position, !waits);
+            // The next track now sits at this index; past the end, the queue
+            // starts again when it repeats, or ends.
+            self.load(self.in_queue(position), !waits);
         } else {
             if index < position {
                 self.position.set(position - 1);
@@ -1701,6 +1737,13 @@ impl Player {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+
+    #[test]
+    fn the_repeat_button_goes_round_the_three_modes() {
+        assert_eq!(next_repeat("none"), "queue");
+        assert_eq!(next_repeat("queue"), "track");
+        assert_eq!(next_repeat("track"), "none");
+    }
 
     #[test]
     fn a_click_on_the_track_in_progress_pauses_or_resumes_it() {
@@ -2162,6 +2205,84 @@ pub(crate) mod tests {
         crate::settings()
             .set_boolean("report-listens", false)
             .expect("report-listens cannot be set");
+    }
+
+    /// With a real playbin (playbin_tests.rs runs it): while anything repeats,
+    /// Endless Radio adds nothing, also when the playing last track is removed
+    /// from the queue, or Repeat is turned on while the server is asked.
+    pub(crate) fn repeat_keeps_endless_radio_out(failures: &mut Vec<String>) {
+        use crate::playbin_tests::{Server, run_until, silent_wav};
+        use gtk::gio::prelude::*;
+        use std::time::Duration;
+        let repeat = |mode: &str| {
+            crate::settings()
+                .set_string("repeat", mode)
+                .expect("repeat cannot be set");
+        };
+        crate::settings()
+            .set_boolean("endless-radio", true)
+            .expect("endless-radio cannot be set");
+        let server = Server::start(silent_wav(24));
+        let client = subsonic::Client::new(&server.url, "user", "password");
+        let asked = || {
+            server
+                .requests()
+                .iter()
+                .filter(|r| r.contains("getSimilarSongs"))
+                .count()
+        };
+        let player = get();
+        let start = || {
+            player.play(
+                client.clone(),
+                songs(&["r1", "r2"]).into(),
+                1,
+                QueueOf::Songs,
+            );
+            run_until(Duration::from_secs(15), || {
+                player.position_secs().unwrap_or(0.0) > 0.0
+            })
+        };
+        let current = || player.current().map(|song| song.id);
+        for (mode, plays) in [("queue", true), ("track", false)] {
+            repeat(mode);
+            let started = start();
+            player.remove(1);
+            run_until(Duration::from_millis(500), || asked() > 0);
+            if !started
+                || asked() > 0
+                || player.is_playing() != plays
+                || (plays && current().as_deref() != Some("r1"))
+            {
+                failures.push(format!(
+                    "the last track removed, repeat {mode}: started {started}, radio asked {} times, playing {}, {:?}",
+                    asked(),
+                    player.is_playing(),
+                    current()
+                ));
+            }
+        }
+        // With Repeat off the radio does ask; the answer comes with Repeat on.
+        repeat("none");
+        let started = start();
+        player.remove(1);
+        repeat("queue");
+        let goes_on = run_until(Duration::from_secs(5), || {
+            player.is_playing() && current().as_deref() == Some("r1")
+        });
+        if !started || asked() != 1 || !goes_on {
+            failures.push(format!(
+                "repeat turned on while the radio waits: started {started}, asked {} times, playing {}, {:?}",
+                asked(),
+                player.is_playing(),
+                current()
+            ));
+        }
+        repeat("none");
+        crate::settings()
+            .set_boolean("endless-radio", false)
+            .expect("endless-radio cannot be set");
+        player.stop();
     }
 
     /// With a real playbin (playbin_tests.rs runs it): Play after a failed

@@ -165,23 +165,38 @@ template $VumiNowPlaying: Adw.Bin {
 
       // Playback controls in the middle, whatever sits at the sides.
       CenterBox {
-        margin-start: 8;
-        margin-end: 8;
+        margin-start: 4;
+        margin-end: 4;
         margin-bottom: 10;
 
-        start-widget: Button queue_button {
-          icon-name: "view-list-symbolic";
-          tooltip-text: _("Queue");
-          valign: center;
+        start-widget: Box {
+          spacing: 2;
 
-          styles [
-            "flat",
-            "circular",
-          ]
+          Button queue_button {
+            icon-name: "view-list-symbolic";
+            tooltip-text: _("Queue");
+            valign: center;
+
+            styles [
+              "flat",
+              "circular",
+            ]
+          }
+
+          // Its icon and its tooltip say the mode (show_repeat).
+          Button repeat_button {
+            action-name: "app.change-repeat";
+            valign: center;
+
+            styles [
+              "flat",
+              "circular",
+            ]
+          }
         };
 
         center-widget: Box {
-          spacing: 8;
+          spacing: 4;
 
           Button previous {
             icon-name: "media-skip-backward-symbolic";
