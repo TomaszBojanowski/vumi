@@ -110,6 +110,9 @@ impl NowPlaying {
         let tint = tint::Dynamic::new();
         imp.card.add_css_class(tint.class());
         let _ = imp.tint.set(tint);
+        // GTK (4.24) keeps the old style of a widget whose rules changed while it
+        // was hidden, as the card is until the first track: loaded as it shows.
+        imp.card.connect_map(|_| tint::reload());
 
         imp.play_pause
             .connect_clicked(|_| player::get().toggle_pause());
