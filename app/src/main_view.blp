@@ -451,6 +451,20 @@ template $VumiMainView: Adw.NavigationPage {
         queue_split.collapsed: true;
       }
     }
+
+    // Windows too narrow for the queue's 280sp (420 px with text at 150 %):
+    // the queue takes the narrowest window instead, or it would make the whole
+    // view wider than that window.
+    Adw.Breakpoint {
+      condition ("max-width: 280sp")
+
+      setters {
+        split.collapsed: true;
+        queue_split.collapsed: true;
+        queue_split.sidebar-width-unit: px;
+        queue_split.min-sidebar-width: 360;
+      }
+    }
   };
 }
 
