@@ -840,6 +840,19 @@ fn since_start() -> Duration {
 fn load_css() {
     let provider = gtk::CssProvider::new();
     provider.load_from_string(include_str!("style.css"));
+    // GTK leaves this to the app: without it @media (prefers-contrast) in
+    // style.css never applies.
+    adw::StyleManager::default()
+        .bind_property("high-contrast", &provider, "prefers-contrast")
+        .transform_to(|_, high: bool| {
+            Some(if high {
+                gtk::InterfaceContrast::More
+            } else {
+                gtk::InterfaceContrast::NoPreference
+            })
+        })
+        .sync_create()
+        .build();
     if let Some(display) = gtk::gdk::Display::default() {
         gtk::style_context_add_provider_for_display(
             &display,

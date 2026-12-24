@@ -11,6 +11,14 @@
 listview.song-list {
   background: none;
   color: inherit;
+  --song-list-outline: rgb(0 0 6 / 3%);
+}
+
+/* The outline Adwaita gives a boxed list in high contrast. */
+@media (prefers-contrast: more) {
+  listview.song-list {
+    --song-list-outline: color-mix(in srgb, currentColor var(--border-opacity), transparent);
+  }
 }
 
 listview.song-list > row {
@@ -30,16 +38,16 @@ listview.song-list > row > box.song-row {
   color: var(--card-fg-color);
   border-bottom: 1px solid var(--card-shade-color);
   /* The card's outline, on the two sides this row has of it. */
-  box-shadow: -1px 0 0 0 rgb(0 0 6 / 3%),
-              1px 0 0 0 rgb(0 0 6 / 3%);
+  box-shadow: -1px 0 0 0 var(--song-list-outline),
+              1px 0 0 0 var(--song-list-outline);
 }
 
 listview.song-list > row > box.song-row.first {
   border-top-left-radius: 12px;
   border-top-right-radius: 12px;
-  box-shadow: -1px 0 0 0 rgb(0 0 6 / 3%),
-              1px 0 0 0 rgb(0 0 6 / 3%),
-              0 -1px 0 0 rgb(0 0 6 / 3%);
+  box-shadow: -1px 0 0 0 var(--song-list-outline),
+              1px 0 0 0 var(--song-list-outline),
+              0 -1px 0 0 var(--song-list-outline);
 }
 
 listview.song-list > row > box.song-row.last {
@@ -48,15 +56,15 @@ listview.song-list > row > box.song-row.last {
   border-bottom-width: 0;
   margin-bottom: 24px;
   /* The card's shadow falls below its last row. */
-  box-shadow: -1px 0 0 0 rgb(0 0 6 / 3%),
-              1px 0 0 0 rgb(0 0 6 / 3%),
-              0 1px 0 0 rgb(0 0 6 / 3%),
+  box-shadow: -1px 0 0 0 var(--song-list-outline),
+              1px 0 0 0 var(--song-list-outline),
+              0 1px 0 0 var(--song-list-outline),
               0 2px 3px 0 rgb(0 0 6 / 7%),
               0 3px 6px 1px rgb(0 0 6 / 3%);
 }
 
 listview.song-list > row > box.song-row.first.last {
-  box-shadow: 0 0 0 1px rgb(0 0 6 / 3%),
+  box-shadow: 0 0 0 1px var(--song-list-outline),
               0 1px 3px 1px rgb(0 0 6 / 7%),
               0 2px 6px 2px rgb(0 0 6 / 3%);
 }
