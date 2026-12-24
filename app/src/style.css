@@ -382,6 +382,17 @@ button.shelf-card {
   padding: 0;
 }
 
+/* The row of "Continue Listening" tiles: a card's outline and shadow lie
+   outside it, and the scroller would cut them, so it reaches 6 px further out
+   and the tiles stay where they were. */
+.continue-tiles {
+  margin: -6px;
+}
+
+.continue-tiles > viewport > box {
+  margin: 6px;
+}
+
 /* "Continue Listening" tiles on the Start page (continue_tile.blp). */
 button.recent-tile {
   padding: 10px;
