@@ -115,6 +115,30 @@ listview.song-list.queue-list > row > box.song-row.last {
   line-height: 1.1;
 }
 
+/* On a colour taken from a cover (tint.rs; the class: tint_layer.rs):
+   secondary text is stronger, and lists lie on cards the colour does not
+   shine through, as in the light style. */
+.on-cover .dim-label,
+.on-cover row label.subtitle {
+  opacity: max(75%, var(--dim-opacity));
+}
+
+.on-cover .card,
+.on-cover list.boxed-list,
+.on-cover listview.song-list > row > box.song-row {
+  background-color: var(--window-bg-color);
+  background-image: image(var(--card-bg-color));
+}
+
+.on-cover listview.song-list > row.activatable:hover > box.song-row,
+.on-cover listview.song-list > row.activatable.has-open-popup > box.song-row {
+  background-image: image(color-mix(in srgb, currentColor 3%, transparent)), image(var(--card-bg-color));
+}
+
+.on-cover listview.song-list > row.activatable:active > box.song-row {
+  background-image: image(color-mix(in srgb, currentColor 8%, transparent)), image(var(--card-bg-color));
+}
+
 /* Audio quality pill on the album page. */
 .quality-badge {
   padding: 2px 10px;
@@ -126,7 +150,6 @@ listview.song-list.queue-list > row > box.song-row.last {
 
 /* More than CD quality: highlighted with the system accent colour. */
 .quality-badge.hi-res {
-  color: var(--accent-color);
   background: color-mix(in srgb, var(--accent-bg-color) 20%, transparent);
 }
 
@@ -192,7 +215,9 @@ button.cover-button:active {
   background-color: alpha(currentColor, 0.15);
 }
 
+/* Adwaita gives this part the accent's white text colour. */
 .now-playing-progress highlight {
+  color: inherit;
   background-color: currentColor;
 }
 
@@ -409,14 +434,15 @@ button.tuner-play:active {
 }
 
 /* The year chosen: large figures of one width, in the orange of a radio
-   dial (GNOME palette: orange 5 in the light style, orange 1 in the dark). */
+   dial (a darker orange 5 of the GNOME palette in the light style, orange 1 in
+   the dark). */
 .tuner-year {
   font-family: monospace;
   font-weight: bold;
   font-size: 4.4em;
   font-feature-settings: "tnum";
   line-height: 1;
-  color: #c64600;
+  color: #a83b00;
 }
 
 /* The scale of years (year_scale.rs): small labels, figures of one width. */
@@ -431,12 +457,12 @@ yearscale:focus-visible {
   border-radius: 6px;
 }
 
-/* The needle on the year chosen (GNOME palette: orange 4 in the light
-   style, orange 3 in the dark). */
+/* The needle on the year chosen (GNOME palette: orange 5 in the light
+   style, orange 2 in the dark). */
 yearscale > .needle {
   min-width: 3px;
   border-radius: 2px;
-  background-color: #e66100;
+  background-color: #c64600;
 }
 
 /* The dark style as the app shows it (tuner.rs, follow_style). */
@@ -445,7 +471,7 @@ yearscale > .needle {
 }
 
 .tuner-dark yearscale > .needle {
-  background-color: #ff7800;
+  background-color: #ffa348;
 }
 
 /* "Now Playing" over the title of the album in the player (Adwaita's

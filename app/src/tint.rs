@@ -110,11 +110,117 @@ pub(crate) struct Stop {
     pub(crate) rgba: [f32; 4],
 }
 
+/// What the text of a style is drawn with, and the window under it: Adwaita's
+/// window background and foreground, the foreground with its alpha.
+struct Style {
+    window: Rgb,
+    text: Rgb,
+    alpha: f64,
+}
+
+type Rgb = (f64, f64, f64);
+
+const LIGHT: Style = Style {
+    window: (250.0, 250.0, 251.0),
+    text: (0.0, 0.0, 6.0),
+    alpha: 0.8,
+};
+const DARK: Style = Style {
+    window: (34.0, 34.0, 38.0),
+    text: (255.0, 255.0, 255.0),
+    alpha: 1.0,
+};
+
+fn style(dark: bool) -> &'static Style {
+    if dark { &DARK } else { &LIGHT }
+}
+
+/// The least contrast (WCAG) of a text, and of a part of the interface.
+const TEXT: f64 = 4.5;
+const PART: f64 = 3.0;
+/// The least contrast of the play button's round background and the card.
+const BUTTON: f64 = 1.3;
+
+/// The opacity of secondary text on a cover's colour (style.css: .on-cover).
+const FAINT: f64 = 0.75;
+/// The unplayed part of the progress line (style.css: .now-playing-progress).
+const TROUGH: f64 = 0.15;
+
+/// The Tuner's year (style.css: .tuner-year).
+fn year_color(dark: bool) -> Rgb {
+    if dark {
+        (255.0, 190.0, 111.0)
+    } else {
+        (168.0, 59.0, 0.0)
+    }
+}
+
+/// The relative luminance of an sRGB colour (WCAG), 0 to 1.
+fn luminance((r, g, b): Rgb) -> f64 {
+    let linear = |v: f64| {
+        let v = v / 255.0;
+        if v <= 0.04045 {
+            v / 12.92
+        } else {
+            ((v + 0.055) / 1.055).powf(2.4)
+        }
+    };
+    0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b)
+}
+
+fn contrast(a: Rgb, b: Rgb) -> f64 {
+    let (a, b) = (luminance(a), luminance(b));
+    (a.max(b) + 0.05) / (a.min(b) + 0.05)
+}
+
+/// `color` over `base` at `alpha`, rounded to the colour the screen shows.
+fn blend(color: Rgb, alpha: f64, base: Rgb) -> Rgb {
+    let blend = |c: f64, b: f64| (c * alpha + b * (1.0 - alpha)).round();
+    (
+        blend(color.0, base.0),
+        blend(color.1, base.1),
+        blend(color.2, base.2),
+    )
+}
+
+/// `share` percent of `color` in `base`.
+fn mix(color: Rgb, share: u32, base: Rgb) -> Rgb {
+    blend(color, f64::from(share) / 100.0, base)
+}
+
+/// The text colour at `opacity` over `surface`.
+fn text_on(surface: Rgb, opacity: f64, dark: bool) -> Rgb {
+    let style = style(dark);
+    blend(style.text, style.alpha * opacity, surface)
+}
+
+/// The one rule of every colour taken from a cover: at most `most` percent of
+/// it, mixed into a neutral, and less only until what it has to stand out
+/// from, or lies on it, `reads`. The hue stays; a cover too light or too dark
+/// only comes nearer to the neutral.
+fn strongest(most: u32, reads: impl Fn(u32) -> bool) -> u32 {
+    (0..=most).rev().find(|&share| reads(share)).unwrap_or(0)
+}
+
+/// A surface in the cover's colour under secondary text, in percent.
+fn surface_share(color: Rgb, most: u32, dark: bool) -> u32 {
+    strongest(most, |share| {
+        let surface = mix(color, share, style(dark).window);
+        contrast(text_on(surface, FAINT, dark), surface) >= TEXT
+    })
+}
+
+fn rgb((r, g, b): (u8, u8, u8)) -> Rgb {
+    (r.into(), g.into(), b.into())
+}
+
 /// The colour from the top of a page down, fading into the page's own
 /// background (album pages, Favorites): full at the top, less at 240 px, gone
 /// at 440 px. Softer in the light style, or dark covers drown the title.
-pub(crate) fn page_stops((r, g, b): (u8, u8, u8), dark: bool) -> [Stop; 3] {
-    let (top, middle) = if dark { (0.6, 0.3) } else { (0.35, 0.15) };
+pub(crate) fn page_stops(color: (u8, u8, u8), dark: bool) -> [Stop; 3] {
+    let (most, middle) = if dark { (60, 0.5) } else { (35, 0.43) };
+    let top = surface_share(rgb(color), most, dark) as f32 / 100.0;
+    let (r, g, b) = color;
     let with = |alpha: f32| {
         [
             f32::from(r) / 255.0,
@@ -130,7 +236,7 @@ pub(crate) fn page_stops((r, g, b): (u8, u8, u8), dark: bool) -> [Stop; 3] {
         },
         Stop {
             at: 240.0,
-            rgba: with(middle),
+            rgba: with(top * middle),
         },
         Stop {
             at: 440.0,
@@ -139,88 +245,66 @@ pub(crate) fn page_stops((r, g, b): (u8, u8, u8), dark: bool) -> [Stop; 3] {
     ]
 }
 
-/// The now-playing card: the cover colour mixed into the window background,
-/// so the text keeps its normal colour and stays readable on any cover. Only
-/// the progress line and the play button carry the colour at full strength.
-fn card_rule(class: &str, (r, g, b): (u8, u8, u8)) -> String {
-    let color = format!("rgb({r}, {g}, {b})");
+/// The colours of the now-playing card.
+struct Player {
+    card: Rgb,
+    /// The played part of the progress line, against the card and the rest
+    /// of the line.
+    played: Rgb,
+    /// The play button's background, under its icon and against the card.
+    button: Rgb,
+}
+
+fn player(color: Rgb, dark: bool) -> Player {
+    let card = mix(color, surface_share(color, 30, dark), style(dark).window);
+    let trough = text_on(card, TROUGH, dark);
+    let text = style(dark).text;
+    let most = if dark { 30 } else { 70 };
+    let played = strongest(most, |share| {
+        let played = mix(color, share, text);
+        contrast(played, card) >= PART && contrast(played, trough) >= PART
+    });
+    let button = strongest(45, |share| {
+        let button = mix(color, share, card);
+        contrast(text_on(button, 1.0, dark), button) >= PART
+    });
+    let button = mix(color, button, card);
+    // Too near the card to be seen: towards the text colour, only until it is.
+    let button = (0..=100)
+        .map(|share| mix(text, share, button))
+        .find(|&button| contrast(button, card) >= BUTTON)
+        .unwrap_or(button);
+    Player {
+        card,
+        played: mix(color, played, text),
+        button,
+    }
+}
+
+/// The now-playing card in the cover's colour.
+fn card_rule(class: &str, color: (u8, u8, u8), dark: bool) -> String {
+    let player = player(rgb(color), dark);
+    let css = |(r, g, b): Rgb| format!("rgb({r:.0} {g:.0} {b:.0})");
+    let (card, played, button) = (css(player.card), css(player.played), css(player.button));
     // Two classes, so these win over the plain .now-playing-card rules.
     [
-        format!(".now-playing-card.{class} {{ background-color: color-mix(in srgb, {color} 30%, var(--window-bg-color)); }}"),
-        format!(".now-playing-card.{class} .now-playing-progress highlight {{ background-color: color-mix(in srgb, {color} 30%, currentColor); }}"),
-        format!(".now-playing-card.{class} .now-playing-play {{ background-color: color-mix(in srgb, {color} 45%, transparent); }}"),
+        format!(".now-playing-card.{class} {{ background-color: {card}; }}"),
+        format!(".now-playing-card.{class} .now-playing-progress highlight {{ background-color: {played}; }}"),
+        format!(".now-playing-card.{class} .now-playing-play {{ background-color: {button}; }}"),
     ]
     .join("\n")
 }
 
-/// Adwaita's window backgrounds, into which a card's share of the cover
-/// colour is mixed (card_color).
-const LIGHT_WINDOW: (u8, u8, u8) = (250, 250, 251);
-const DARK_WINDOW: (u8, u8, u8) = (34, 34, 38);
-
-/// The relative luminance of an sRGB colour (WCAG), 0 to 1.
-fn luminance((r, g, b): (f64, f64, f64)) -> f64 {
-    let linear = |v: f64| {
-        let v = v / 255.0;
-        if v <= 0.04045 {
-            v / 12.92
-        } else {
-            ((v + 0.055) / 1.055).powf(2.4)
-        }
-    };
-    0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b)
-}
-
-/// The luminance of `share` percent of `color` mixed into `window`, as
-/// color-mix in srgb mixes them.
-fn mixed_luminance(color: (u8, u8, u8), window: (u8, u8, u8), share: u32) -> f64 {
-    let t = f64::from(share) / 100.0;
-    let mix = |c: u8, w: u8| f64::from(c) * t + f64::from(w) * (1.0 - t);
-    luminance((
-        mix(color.0, window.0),
-        mix(color.1, window.1),
-        mix(color.2, window.2),
-    ))
-}
-
-/// How much of the cover colour a card takes, in percent: 35 in the dark
-/// style and 20 in the light one, less where that would make the card too
-/// light for its text (dark style) or too dark (light style). The limits keep
-/// the orange year at about 4.5:1 or more against the card in the dark style
-/// and 3.5:1 in the light one, and the dimmed count near what it has on a
-/// plain card.
-pub(crate) fn card_share(color: (u8, u8, u8), dark: bool) -> u32 {
-    let (most, window) = if dark {
-        (35, DARK_WINDOW)
-    } else {
-        (20, LIGHT_WINDOW)
-    };
-    (0..=most)
-        .rev()
-        .find(|&share| {
-            let luminance = mixed_luminance(color, window, share);
-            if dark {
-                luminance <= 0.09
-            } else {
-                luminance >= 0.70
-            }
-        })
-        .unwrap_or(0)
-}
-
-/// The flat colour of a card (the Tuner on the Start page): card_share
-/// percent of the cover colour mixed into Adwaita's window background, as
-/// color-mix in srgb mixes them; red, green, blue and alpha from 0 to 1.
+/// The flat colour of a card (the Tuner on the Start page), under secondary
+/// text and the orange year; red, green, blue and alpha from 0 to 1.
 pub(crate) fn card_color(color: (u8, u8, u8), dark: bool) -> [f32; 4] {
-    let window = if dark { DARK_WINDOW } else { LIGHT_WINDOW };
-    let t = card_share(color, dark) as f32 / 100.0;
-    let mix = |c: u8, w: u8| (f32::from(c) * t + f32::from(w) * (1.0 - t)) / 255.0;
-    [
-        mix(color.0, window.0),
-        mix(color.1, window.1),
-        mix(color.2, window.2),
-        1.0,
-    ]
+    let (color, window) = (rgb(color), style(dark).window);
+    let most = surface_share(color, if dark { 35 } else { 20 }, dark);
+    let share = strongest(most, |share| {
+        contrast(year_color(dark), mix(color, share, window)) >= TEXT
+    });
+    let (r, g, b) = mix(color, share, window);
+    [r as f32 / 255.0, g as f32 / 255.0, b as f32 / 255.0, 1.0]
 }
 
 /// "Cover Colors" in Preferences.
@@ -232,12 +316,13 @@ pub(crate) fn enabled() -> bool {
 /// Loads the rules, or none when cover colours are off. The rules are kept
 /// either way, so turning the option back on shows them again at once.
 pub(crate) fn reload() {
+    let dark = adw::StyleManager::default().is_dark();
     let css = if enabled() {
         RULES.with(|rules| {
             rules
                 .borrow()
                 .values()
-                .map(|rule| card_rule(&rule.class, rule.color))
+                .map(|rule| card_rule(&rule.class, rule.color, dark))
                 .collect::<Vec<_>>()
                 .join("\n")
         })
@@ -298,57 +383,135 @@ impl Dynamic {
 mod tests {
     use super::*;
 
+    /// The colours of 26 real covers, from almost black to almost white.
+    const COVERS: [(u8, u8, u8); 26] = [
+        (24, 56, 134),
+        (92, 135, 2),
+        (47, 91, 99),
+        (21, 154, 160),
+        (78, 100, 50),
+        (187, 191, 199),
+        (189, 78, 101),
+        (102, 99, 130),
+        (11, 44, 8),
+        (2, 191, 2),
+        (114, 122, 59),
+        (141, 150, 64),
+        (104, 144, 210),
+        (83, 219, 218),
+        (212, 140, 45),
+        (156, 139, 93),
+        (184, 34, 29),
+        (22, 121, 212),
+        (124, 124, 124),
+        (143, 143, 143),
+        (90, 53, 31),
+        (66, 65, 25),
+        (208, 135, 51),
+        (231, 52, 41),
+        (25, 108, 37),
+        (183, 171, 223),
+    ];
+    /// Black, white, grey, yellow, red and blue.
+    const EXTREMES: [(u8, u8, u8); 6] = [
+        (0, 0, 0),
+        (255, 255, 255),
+        (128, 128, 128),
+        (255, 255, 0),
+        (255, 0, 0),
+        (0, 0, 255),
+    ];
+
+    /// The covers, the extremes and every colour of a coarse RGB cube.
+    fn covers() -> impl Iterator<Item = (u8, u8, u8)> {
+        let steps = || (0..=255u8).step_by(15);
+        let cube =
+            steps().flat_map(move |r| steps().flat_map(move |g| steps().map(move |b| (r, g, b))));
+        COVERS.into_iter().chain(EXTREMES).chain(cube)
+    }
+
+    /// Whether secondary text reads on `surface`.
+    fn text_reads(surface: Rgb, dark: bool) -> bool {
+        contrast(text_on(surface, FAINT, dark), surface) >= TEXT
+    }
+
+    #[test]
+    fn everything_reads_on_any_cover() {
+        for (dark, cover) in [true, false]
+            .into_iter()
+            .flat_map(|d| covers().map(move |c| (d, c)))
+        {
+            let case = format!("{cover:?}, dark {dark}");
+            let Player {
+                card,
+                played,
+                button,
+            } = player(rgb(cover), dark);
+            assert!(text_reads(card, dark), "player: {case}");
+            assert!(contrast(played, card) >= PART, "played on the card: {case}");
+            let trough = text_on(card, TROUGH, dark);
+            assert!(
+                contrast(played, trough) >= PART,
+                "played beside the rest: {case}"
+            );
+            assert!(
+                contrast(text_on(button, 1.0, dark), button) >= PART,
+                "play: {case}"
+            );
+            assert!(contrast(button, card) >= BUTTON, "play on the card: {case}");
+
+            let [r, g, b, _] = card_color(cover, dark).map(|v| (f64::from(v) * 255.0).round());
+            assert!(text_reads((r, g, b), dark), "Tuner: {case}");
+            assert!(
+                contrast(year_color(dark), (r, g, b)) >= TEXT,
+                "year: {case}"
+            );
+
+            let top = (page_stops(cover, dark)[0].rgba[3] * 100.0).round() as u32;
+            let page = mix(rgb(cover), top, style(dark).window);
+            assert!(text_reads(page, dark), "page: {case}");
+        }
+    }
+
+    #[test]
+    fn a_cover_that_reads_keeps_its_full_share() {
+        // The cover of Travel, a strong red.
+        let red = (231, 52, 41);
+        assert_eq!(page_stops(red, true)[0].rgba[3], 0.6);
+        assert_eq!(page_stops(red, false)[0].rgba[3], 0.35);
+        assert_eq!(
+            player(rgb(red), false).card,
+            mix(rgb(red), 30, LIGHT.window)
+        );
+        assert_eq!(player(rgb(red), true).card, mix(rgb(red), 30, DARK.window));
+    }
+
+    #[test]
+    fn a_play_button_seen_on_the_card_stays_as_it_is() {
+        for (dark, cover) in [(true, (231, 52, 41)), (false, (25, 108, 37))] {
+            let Player { card, button, .. } = player(rgb(cover), dark);
+            assert_eq!(button, mix(rgb(cover), 45, card));
+        }
+    }
+
+    #[test]
+    fn a_play_button_lost_on_the_card_moves_away_from_it() {
+        // An almost black cover in the dark style, a light one in the light.
+        let Player { card, button, .. } = player(rgb((11, 44, 8)), true);
+        assert!(luminance(button) > luminance(card));
+        assert!(button.1 > button.0 && button.1 > button.2, "still green");
+        let Player { card, button, .. } = player(rgb((83, 219, 218)), false);
+        assert!(luminance(button) < luminance(card));
+        assert!(button.0 < button.1 && button.0 < button.2, "still cyan");
+    }
+
     #[test]
     fn the_page_fades_from_the_cover_colour_to_nothing() {
-        for (dark, top, middle) in [(true, 0.6, 0.3), (false, 0.35, 0.15)] {
-            let stops = page_stops((255, 0, 51), dark);
-            let at: Vec<f32> = stops.iter().map(|s| s.at).collect();
-            assert_eq!(at, [0.0, 240.0, 440.0]);
-            assert_eq!(stops[0].rgba, [1.0, 0.0, 0.2, top]);
-            assert_eq!(stops[1].rgba, [1.0, 0.0, 0.2, middle]);
-            assert_eq!(stops[2].rgba, [0.0; 4], "transparent at the end");
+        for dark in [true, false] {
+            let [top, middle, end] = page_stops((255, 0, 51), dark);
+            assert_eq!([top.at, middle.at, end.at], [0.0, 240.0, 440.0]);
+            assert!(top.rgba[3] > middle.rgba[3] && middle.rgba[3] > 0.0);
+            assert_eq!(end.rgba, [0.0; 4], "transparent at the end");
         }
-    }
-
-    #[test]
-    fn the_card_mixes_its_share_of_the_cover_into_the_window() {
-        // 35 % of a dark blue in the dark style: 0.35 * cover + 0.65 * window.
-        let [r, g, b, a] = card_color((30, 60, 120), true);
-        let expect = |c: f32, w: f32| (0.35 * c + 0.65 * w) / 255.0;
-        assert!((r - expect(30.0, 34.0)).abs() < 1e-6);
-        assert!((g - expect(60.0, 34.0)).abs() < 1e-6);
-        assert!((b - expect(120.0, 38.0)).abs() < 1e-6);
-        assert_eq!(a, 1.0);
-        // 20 % in the light style.
-        let [r, ..] = card_color((240, 200, 120), false);
-        assert!((r - (0.2 * 240.0 + 0.8 * 250.0) / 255.0).abs() < 1e-6);
-    }
-
-    /// The luminance of the card's colour over Adwaita's window.
-    fn card(color: (u8, u8, u8), dark: bool) -> f64 {
-        let window = if dark { DARK_WINDOW } else { LIGHT_WINDOW };
-        mixed_luminance(color, window, card_share(color, dark))
-    }
-
-    #[test]
-    fn a_light_cover_takes_less_in_the_dark_style() {
-        for color in [(255, 255, 255), (240, 230, 120), (180, 200, 220)] {
-            let share = card_share(color, true);
-            assert!(share < 35, "{color:?}: {share}");
-            assert!(share > 0, "{color:?}: {share}");
-            assert!(card(color, true) <= 0.09, "{color:?}");
-        }
-        assert_eq!(card_share((30, 60, 120), true), 35);
-    }
-
-    #[test]
-    fn a_dark_cover_takes_less_in_the_light_style() {
-        for color in [(0, 0, 0), (60, 60, 60), (90, 20, 20)] {
-            let share = card_share(color, false);
-            assert!(share < 20, "{color:?}: {share}");
-            assert!(share > 0, "{color:?}: {share}");
-            assert!(card(color, false) >= 0.70, "{color:?}");
-        }
-        assert_eq!(card_share((240, 200, 120), false), 20);
     }
 }

@@ -545,7 +545,7 @@ impl YearScale {
         for (&year, &count) in counts.iter() {
             let x = snap(PAD + x_of(year, first, last, track) - tick_width / 2.0);
             let height = snap(tick_height(count, most, TICK_MIN, TICK_MAX));
-            let alpha = if labelled.contains(&year) { 0.75 } else { 0.4 };
+            let alpha = if labelled.contains(&year) { 0.75 } else { 0.6 };
             snapshot.append_color(&shade(alpha), &rect(x, BAND - height, tick_width, height));
         }
 
@@ -567,7 +567,7 @@ impl YearScale {
                 snap(left.clamp(0.0, (width - label).max(0.0))) as f32,
                 snap(BAND + LABEL_TOP) as f32,
             ));
-            snapshot.append_layout(&layout, &shade(0.7));
+            snapshot.append_layout(&layout, &shade(0.75));
             snapshot.restore();
         }
         drop(counts);

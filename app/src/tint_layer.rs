@@ -116,6 +116,7 @@ impl TintLayer {
         let widget = widget.upcast_ref::<gtk::Widget>().clone();
         let parent = widget.parent()?;
         let layer = Self::new();
+        widget.add_css_class("on-cover");
         let overlay = gtk::Overlay::new();
         overlay.set_child(Some(&layer));
         let reparent = |set_child: &dyn Fn(Option<&gtk::Widget>)| {
@@ -166,6 +167,7 @@ mod card_imp {
     impl ObjectImpl for TintCard {
         fn constructed(&self) {
             self.parent_constructed();
+            self.obj().add_css_class("on-cover");
             let card = self.obj().downgrade();
             // The other style has its own mix (tint::card_color): at once.
             let handler = adw::StyleManager::default().connect_dark_notify(move |_| {
