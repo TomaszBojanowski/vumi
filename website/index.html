@@ -35,7 +35,7 @@
       <a class="button install" href="https://flatpak.bojanowski.me/io.github.tomaszbojanowski.Vumi.flatpakref">Install</a>
       <a class="button source" href="https://github.com/TomaszBojanowski/vumi">Source on GitHub</a>
     </p>
-    <p class="hint">Install downloads a file that opens in GNOME Software. Or in a terminal:</p>
+    <p class="hint">The Install button downloads a file that opens in GNOME Software. You can also install from a terminal:</p>
     <pre class="command" tabindex="0"><code>flatpak install --user https://flatpak.bojanowski.me/io.github.tomaszbojanowski.Vumi.flatpakref</code></pre>
   </div>
 </header>
@@ -45,9 +45,9 @@
     <figure class="shot main-shot">
       <picture>
         <source media="(prefers-color-scheme: dark)" srcset="screenshots/dark-1-start.webp">
-        <img src="screenshots/light-1-start.webp" width="1400" height="1005" alt="The Start page with recently played albums and the Tuner">
+        <img src="screenshots/light-1-start.webp" width="1400" height="1005" alt="The Start page with Continue Listening and the Tuner">
       </picture>
-      <figcaption>The Start page with recently played albums and the Tuner</figcaption>
+      <figcaption>The Start page with Continue Listening and the Tuner</figcaption>
     </figure>
     <div class="shot-row">
       <figure class="shot">
@@ -60,9 +60,9 @@
       <figure class="shot">
         <picture>
           <source media="(prefers-color-scheme: dark)" srcset="screenshots/dark-3-playlist.webp">
-          <img src="screenshots/light-3-playlist.webp" width="1400" height="1005" loading="lazy" alt="A playlist to reorder, trim and rename">
+          <img src="screenshots/light-3-playlist.webp" width="1400" height="1005" loading="lazy" alt="A playlist you can reorder, trim and rename">
         </picture>
-        <figcaption>A playlist to reorder, trim and rename</figcaption>
+        <figcaption>A playlist you can reorder, trim and rename</figcaption>
       </figure>
       <figure class="shot narrow-shot">
         <picture>
@@ -83,9 +83,9 @@
       <figure class="shot">
         <picture>
           <source media="(prefers-color-scheme: dark)" srcset="screenshots/dark-6-offline.webp">
-          <img src="screenshots/light-6-offline.webp" width="1400" height="1005" loading="lazy" alt="Offline, the library saved on this computer stays at hand">
+          <img src="screenshots/light-6-offline.webp" width="1400" height="1005" loading="lazy" alt="Offline, you can still browse the library saved on this computer">
         </picture>
-        <figcaption>Offline, the library saved on this computer stays at hand</figcaption>
+        <figcaption>Offline, you can still browse the library saved on this computer</figcaption>
       </figure>
     </div>
     <p class="note"><a href="https://github.com/TomaszBojanowski/vumi/blob/main/data/screenshots/CREDITS.md">Credits and licenses for the album covers shown in the screenshots</a>.</p>
@@ -94,50 +94,50 @@
   <section class="tuner" aria-labelledby="tuner-title">
     <div class="tuner-text">
       <h2 id="tuner-title">The Tuner</h2>
-      <p>Drag the needle along the years of your library on the Start page, and the albums of that year come up. Play This Year plays a random mix of songs from it.</p>
+      <p>On the Start page, drag the needle along the years in your library to see the albums from each one. Play This Year plays a random mix of songs from the year you pick.</p>
     </div>
     <picture class="tuner-image">
       <source media="(prefers-color-scheme: dark)" srcset="screenshots/dark-tuner.webp">
-      <img src="screenshots/light-tuner.webp" width="1200" height="1038" loading="lazy" alt="The Tuner at 2005, on a scale of years from 2004 to 2021, with Play This Year and the albums of that year">
+      <img src="screenshots/light-tuner.webp" width="1200" height="1038" loading="lazy" alt="The Tuner set to 2005 on a scale of years from 2004 to 2021, with the Play This Year button and the albums from that year">
     </picture>
   </section>
 
   <section class="speed" aria-labelledby="speed-title">
     <h2 id="speed-title">Speed</h2>
-    <p class="lead">A native GTK 4 app written in Rust, with no web browser inside. Measured on a library of 651 albums and 11,333 songs, from a Navidrome server in the local network:</p>
+    <p class="lead">A native GTK 4 app written in Rust, with no web browser inside. Measured on a library of 651 albums and 11,333 songs, from a Navidrome server on the local network:</p>
     <ul class="stats">
-      <li><strong>0.22 s</strong> from start to the library on screen</li>
-      <li><strong>0.53 s</strong> from the first login to the albums</li>
+      <li><strong>0.22 s</strong> from launch to the library on screen</li>
+      <li><strong>0.53 s</strong> from first login to the albums on screen</li>
       <li><strong>166 ms</strong> to the window's first frame</li>
-      <li><strong>186 ms</strong> from a typed phrase to the search results</li>
-      <li><strong>0.45 %</strong> of one CPU core while music plays in the background</li>
+      <li><strong>186 ms</strong> from typing a phrase to search results</li>
+      <li><strong>0.45%</strong> of one CPU core while music plays in the background</li>
       <li><strong>133 MB</strong> of memory while idle</li>
     </ul>
-    <p class="note">Vumi 0.1.3, medians of 5 runs; a PC with an AMD Ryzen 7 9700X, a test compositor at 120 Hz.</p>
+    <p class="note">Vumi 0.1.3, medians of 5 runs on a PC with an AMD Ryzen 7 9700X, in a test compositor at 120 Hz.</p>
   </section>
 
   <section class="features" aria-labelledby="features-title">
-    <h2 id="features-title">What it offers</h2>
+    <h2 id="features-title">Features</h2>
     <ul class="cards">
       <li class="card">
         <span class="chip"><svg viewBox="0 0 16 16" width="20" height="20" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5a5.5 5.5 0 1 0 1.6-3.9"/><path d="M4.4 1.9v2.9h2.9"/><path d="M8.5 5.6v2.9l2 1.4"/></svg></span>
         <div>
-          <h3>Recently Played</h3>
-          <p>The albums you played lately, each resumed where you stopped.</p>
+          <h3>Continue Listening</h3>
+          <p>Pick up albums where you left off.</p>
         </div>
       </li>
       <li class="card">
         <span class="chip"><svg viewBox="0 0 16 16" width="20" height="20" aria-hidden="true" focusable="false" fill="currentColor"><path d="M9.6 1 3 9.2h4.4L6.4 15 13 6.8H8.6z"/></svg></span>
         <div>
-          <h3>A quick start</h3>
-          <p>The library is kept in a local database, so it is on screen at once. Albums and songs are fetched again only when the server has scanned new music.</p>
+          <h3>Instant start</h3>
+          <p>The library is kept in a local database, so it appears right away. Albums and songs are fetched again only when the server has scanned new music.</p>
         </div>
       </li>
       <li class="card">
         <span class="chip"><svg viewBox="0 0 16 16" width="20" height="20" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="1.5" y="2.5" width="13" height="11" rx="2.5"/><path d="M1.5 6h13M5.5 6v7.5"/><circle cx="12" cy="4.25" r=".6" fill="currentColor"/></svg></span>
         <div>
           <h3>A native GNOME app</h3>
-          <p>GTK 4 and libadwaita, media controls in GNOME Shell, layouts for narrow and low windows, keyboard shortcuts.</p>
+          <p>GTK 4 and libadwaita, media controls in GNOME Shell, layouts for narrow and short windows, keyboard shortcuts.</p>
         </div>
       </li>
       <li class="card">
@@ -175,7 +175,7 @@
         </div>
       </li>
     </ul>
-    <p class="note">Updates arrive with <code>flatpak update</code> or in GNOME Software. Without the repository, download the <code>.flatpak</code> bundle from <a href="https://github.com/TomaszBojanowski/vumi/releases">Releases</a>; a bundle does not update itself.</p>
+    <p class="note">Update with <code>flatpak update</code> or in GNOME Software. To install without the repository, download the <code>.flatpak</code> bundle from <a href="https://github.com/TomaszBojanowski/vumi/releases">Releases</a>. A bundle does not update itself.</p>
   </section>
 </main>
 

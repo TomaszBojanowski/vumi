@@ -19,15 +19,15 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="data/screenshots/start-dark.png">
-    <img src="data/screenshots/start-light.png" alt="The Start page with recently played albums and the Tuner">
+    <img src="data/screenshots/start-light.png" alt="The Start page with Continue Listening and the Tuner">
   </picture>
   <br>
   <sub><a href="data/screenshots/CREDITS.md">Credits and licenses for the album covers shown in the screenshots</a></sub>
 </p>
 
 <p align="center">
-  <b>0.22&nbsp;s</b> from start to my library on screen · <b>133&nbsp;MB</b> of memory while idle<br>
-  <sub>Vumi 0.1.3, 651 albums from a Navidrome server in my local network, medians of 5 runs: see <a href="#speed">Speed</a></sub>
+  <b>0.22&nbsp;s</b> from launch to my library on screen · <b>133&nbsp;MB</b> of memory while idle<br>
+  <sub>Vumi 0.1.3, 651 albums from a Navidrome server on my local network, medians of 5 runs; see <a href="#speed">Speed</a></sub>
 </p>
 
 Website: [vumi.bojanowski.me](https://vumi.bojanowski.me/)
@@ -45,21 +45,22 @@ Website: [vumi.bojanowski.me](https://vumi.bojanowski.me/)
 
 ### Start page
 
-- **Recently played** albums, each resumed where it stopped.
-- **The Tuner:** a scale of the years in the library, with Play This Year.
-- **Recently added** albums, and albums with songs similar to what played last.
+- **Continue Listening:** pick up albums where you left off.
+- **The Tuner:** browse your library by year, or press Play This Year for a random mix
+  of that year's songs.
+- **Recently Added** albums, and albums with songs similar to what you last played.
 
 ### Playback
 
 - **Gapless playback**, repeat (queue or track), optional ReplayGain normalization.
 - **AudioMuse-AI through Navidrome:** similar songs, endless radio, album radio.
-- **Scrobbling** and a live "now playing" (OpenSubsonic, Navidrome 0.62+), both optional.
+- **Scrobbling** and a live "now playing" status (OpenSubsonic, Navidrome 0.62+), both optional.
 
 ### GNOME integration
 
 - **Keeps playing** after the window is closed, with MPRIS controls in GNOME Shell.
 - **Light and dark style**, with colors taken from the album cover (optional).
-- **Narrow and low windows:** down to 360 px wide, with a compact player bar.
+- **Narrow and short windows:** down to 360 px wide, with a compact player bar.
 - **Keyboard shortcuts:** Ctrl+? lists them all.
 
 <p align="center">
@@ -79,18 +80,18 @@ Website: [vumi.bojanowski.me](https://vumi.bojanowski.me/)
 ## Speed
 
 Vumi is a native GTK 4 app written in Rust, with no web browser inside. Measured on my
-library: 651 albums and 11,333 songs on a Navidrome server in my local network.
+library: 651 albums and 11,333 songs from a Navidrome server on my local network.
 
 | Measurement | Vumi 0.1.3 |
 |---|---|
-| From start to the library on screen (saved login) | 0.22 s |
-| From the first login to the albums | 0.53 s |
+| From launch to the library on screen (with a saved login) | 0.22 s |
+| From first login to the albums on screen | 0.53 s |
 | The window's first frame | 166 ms (282 ms on a cold start) |
-| CPU while idle | under 0.03 % of one core |
+| CPU while idle | under 0.03% of one core |
 | Memory while idle | 133 MB (all of Vumi's processes, PSS) |
-| From a typed phrase to the search results | 186 ms (150 ms of it is the search field's typing delay) |
-| CPU while music plays, window in the background | 0.45 % of one core |
-| CPU while music plays, album page in front | 1.3 % of one core |
+| From typing a phrase to search results | 186 ms (150 ms of that is the search field's typing delay) |
+| CPU while music plays, window in the background | 0.45% of one core |
+| CPU while music plays, album page on screen | 1.3% of one core |
 
 Vumi 0.1.3, medians of 5 runs on my PC (AMD Ryzen 7 9700X), in a test compositor at 120 Hz.
 
@@ -100,21 +101,21 @@ Vumi 0.1.3, medians of 5 runs on my PC (AMD Ryzen 7 9700X), in a test compositor
 flatpak install --user https://flatpak.bojanowski.me/io.github.tomaszbojanowski.Vumi.flatpakref
 ```
 
-The GNOME runtime it needs comes from Flathub. Updates arrive with
+The GNOME runtime it needs comes from Flathub. Update with
 `flatpak update` or in GNOME Software.
 
 You need a Navidrome server, or another server that speaks the Subsonic or
 OpenSubsonic API (tested with Navidrome 0.64).
 
-Without the repository: download `vumi-X.Y.Z.flatpak` from
+To install without the repository, download `vumi-X.Y.Z.flatpak` from
 [Releases](https://github.com/TomaszBojanowski/vumi/releases) and install it
-with `flatpak install --user vumi-X.Y.Z.flatpak`. Such a bundle does not
+with `flatpak install --user vumi-X.Y.Z.flatpak`. A bundle does not
 update itself.
 
 ## Building
 
-Vumi is built and run as a Flatpak. The `devel` branch keeps a build from source
-next to a Vumi installed from the repository, instead of replacing it:
+Vumi is built and run as a Flatpak. The `devel` branch lets a build from source
+sit alongside a Vumi installed from the repository instead of replacing it:
 
 ```sh
 flatpak-builder --user --install --install-deps-from=flathub --force-clean \
@@ -122,8 +123,8 @@ flatpak-builder --user --install --install-deps-from=flathub --force-clean \
 flatpak run io.github.tomaszbojanowski.Vumi//devel
 ```
 
-The installed `devel` branch becomes the current one, so the app menu starts it;
-this makes the released version current again:
+Once installed, the `devel` branch becomes the current one, so the app menu starts it.
+To make the released version current again:
 
 ```sh
 flatpak make-current --user io.github.tomaszbojanowski.Vumi master
@@ -132,7 +133,7 @@ flatpak make-current --user io.github.tomaszbojanowski.Vumi master
 ## Architecture
 
 - `subsonic/`: async Subsonic API client (tokio + reqwest), typed errors.
-- `app/`: GTK4/libadwaita GUI. The UI reads from a local SQLite database;
+- `app/`: GTK 4/libadwaita GUI. The UI reads from a local SQLite database;
   a background sync keeps it up to date with the server.
 - `cli/`: command-line test tool for the engine.
 
