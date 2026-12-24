@@ -22,6 +22,7 @@
 <meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="The Vumi icon, its name and the words: Play music from your own server">
 <meta name="twitter:card" content="summary_large_image">
+<script defer src="https://licznik.bojanowski.me/licz.js" data-website-id="477bb06d-7463-489e-aadb-6b25288f84ce" data-domains="vumi.bojanowski.me"></script>
 </head>
 <body>
 
@@ -32,11 +33,11 @@
     <p class="summary">Play music from your own server</p>
     <p class="lead">A GNOME music player for Navidrome and other Subsonic or OpenSubsonic servers.</p>
     <p class="actions">
-      <a class="button install" href="https://flatpak.bojanowski.me/io.github.tomaszbojanowski.Vumi.flatpakref">Install</a>
-      <a class="button source" href="https://github.com/TomaszBojanowski/vumi">Source on GitHub</a>
+      <a class="button install" href="https://flatpak.bojanowski.me/io.github.tomaszbojanowski.Vumi.flatpakref" data-licz="instalacja">Install</a>
+      <a class="button source" href="https://github.com/TomaszBojanowski/vumi" data-licz="github">Source on GitHub</a>
     </p>
     <p class="hint">The Install button downloads a file that opens in GNOME Software. You can also install from a terminal:</p>
-    <pre class="command" tabindex="0"><code>flatpak install --user https://flatpak.bojanowski.me/io.github.tomaszbojanowski.Vumi.flatpakref</code></pre>
+    <pre class="command" tabindex="0" data-licz="instalacja"><code>flatpak install --user https://flatpak.bojanowski.me/io.github.tomaszbojanowski.Vumi.flatpakref</code></pre>
   </div>
 </header>
 
@@ -95,7 +96,7 @@
         <figcaption>Offline, you can still browse the library saved on this computer</figcaption>
       </figure>
     </div>
-    <p class="note"><a href="https://github.com/TomaszBojanowski/vumi/blob/main/data/screenshots/CREDITS.md">Credits and licenses for the album covers shown in the screenshots</a>.</p>
+    <p class="note"><a href="https://github.com/TomaszBojanowski/vumi/blob/main/data/screenshots/CREDITS.md" data-licz="github">Credits and licenses for the album covers shown in the screenshots</a>.</p>
   </section>
 
   <section class="tuner" aria-labelledby="tuner-title">
@@ -196,22 +197,29 @@
         </div>
       </li>
     </ul>
-    <p class="note">Update with <code>flatpak update</code> or in GNOME Software. To install without the repository, download the <code>.flatpak</code> bundle from <a href="https://github.com/TomaszBojanowski/vumi/releases">Releases</a>. A bundle does not update itself.</p>
+    <p class="note">Update with <code>flatpak update</code> or in GNOME Software. To install without the repository, download the <code>.flatpak</code> bundle from <a href="https://github.com/TomaszBojanowski/vumi/releases" data-licz="wydanie">Releases</a>. A bundle does not update itself.</p>
   </section>
 </main>
 
 <footer>
   <div class="wrap">
     <p>Vumi is free software, released under the <a href="https://www.gnu.org/licenses/gpl-3.0.html">GNU General Public License, version 3 or later</a>.</p>
+    <p>This page counts visits and clicks with self-hosted Umami, without cookies.</p>
     <ul class="links">
-      <li><a href="https://github.com/TomaszBojanowski/vumi">Source code</a></li>
-      <li><a href="https://github.com/TomaszBojanowski/vumi/issues">Report an issue</a></li>
-      <li><a href="https://buymeacoffee.com/sojer2005">Buy me a coffee</a></li>
+      <li><a href="https://github.com/TomaszBojanowski/vumi" data-licz="github">Source code</a></li>
+      <li><a href="https://github.com/TomaszBojanowski/vumi/issues" data-licz="github">Report an issue</a></li>
+      <li><a href="https://buymeacoffee.com/sojer2005" data-licz="kawa">Buy me a coffee</a></li>
       <li><a href="https://flatpak.bojanowski.me/">Flatpak repository</a></li>
     </ul>
     <p class="copyright">© 2026 Tomasz Bojanowski</p>
   </div>
 </footer>
 
+<script>
+document.addEventListener("click", (e) => {
+  const el = e.target.closest("[data-licz]");
+  if (el && window.umami) umami.track(el.dataset.licz);
+}, true);
+</script>
 </body>
 </html>
