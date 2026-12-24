@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: vumi\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-24 21:19+0100\n"
+"POT-Creation-Date: 2026-12-25 00:07+0100\n"
 "PO-Revision-Date: 2026-09-27 20:40+0200\n"
 "Last-Translator: Tomasz Bojanowski <tomasz@bojanowski.me>\n"
 "Language-Team: Polish\n"
@@ -70,44 +70,57 @@ msgstr ""
 "jednego rdzenia procesora. To natywna aplikacja GTK 4, bez przeglądarki "
 "internetowej w środku."
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:44
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:68
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:14
+msgid ""
+"The album covers in the screenshots belong to their authors. Credits and "
+"licenses are listed in the CREDITS.md file in the source repository."
+msgstr ""
+"Okładki albumów na zrzutach ekranu należą do ich autorów. Listę autorów i "
+"licencji zawiera plik CREDITS.md w repozytorium z kodem źródłowym."
+
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:45
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:73
 msgid "The Start page with Continue Listening and the Tuner"
 msgstr "Strona „Start” z sekcjami „Kontynuuj słuchanie” i „Strojenie”"
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:48
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:72
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:49
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:77
 msgid "An album page with its tracks"
 msgstr "Strona albumu z jego utworami"
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:52
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:76
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:53
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:81
 msgid "A playlist you can reorder, trim and rename"
 msgstr "Lista odtwarzania do przestawiania, skracania i zmiany nazwy"
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:56
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:80
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:57
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:85
 msgid "The play queue over the library"
 msgstr "Kolejka odtwarzania nad biblioteką"
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:60
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:84
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:61
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:89
+msgid "All your albums, newest first"
+msgstr "Wszystkie albumy, od najnowszych"
+
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:65
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:93
 msgid "A narrow window, as on a phone"
 msgstr "Wąskie okno, jak na telefonie"
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:64
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:88
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:69
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:97
 msgid "Offline, you can still browse the library saved on this computer"
 msgstr ""
 "Bez połączenia nadal można przeglądać bibliotekę zapisaną na tym komputerze"
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:96
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:105
 msgid ""
 "Vumi 0.2 lets you change your playlists and keeps working without the "
 "network."
 msgstr "Vumi 0.2 pozwala zmieniać listy odtwarzania i działa dalej bez sieci."
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:98
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:107
 msgid ""
 "Playlists can be renamed and deleted, and their songs removed with Undo or "
 "moved."
@@ -115,7 +128,7 @@ msgstr ""
 "Można zmieniać nazwy list odtwarzania i je usuwać, a utwory usuwać z "
 "możliwością cofnięcia lub przesuwać."
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:99
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:108
 msgid ""
 "Offline, the library saved on this computer stays at hand, and Vumi connects "
 "again by itself."
@@ -123,28 +136,28 @@ msgstr ""
 "Bez połączenia biblioteka zapisana na tym komputerze zostaje pod ręką, a "
 "Vumi samo łączy się ponownie."
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:100
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:109
 msgid "Listens recorded while offline are sent once the connection is back."
 msgstr "Odsłuchania zapisane bez połączenia są wysyłane po jego przywróceniu."
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:101
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:110
 msgid "The window narrows to 360 px, with large text too."
 msgstr "Okno zwęża się do 360 px, także z dużym tekstem."
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:102
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:111
 msgid "A new album page, with the genre and the record label."
 msgstr "Nowa strona albumu, z gatunkiem i wytwórnią."
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:103
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:112
 msgid "Add to Favorites and Remove from Favorites in every song menu."
 msgstr "„Dodaj do ulubionych” i „Usuń z ulubionych” w menu każdego utworu."
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:104
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:113
 msgid "Screen readers announce cards and buttons and follow the player."
 msgstr ""
 "Czytniki ekranu odczytują nazwy kart i przycisków oraz śledzą odtwarzacz."
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:110
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:119
 msgid ""
 "Vumi 0.1.3 starts faster and uses less memory. On a library of 651 albums "
 "from a Navidrome server in the local network:"
@@ -152,23 +165,23 @@ msgstr ""
 "Vumi 0.1.3 uruchamia się szybciej i zużywa mniej pamięci. Przy bibliotece "
 "651 albumów z serwera Navidrome w sieci lokalnej:"
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:112
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:121
 msgid ""
 "With a saved login, the library is on screen in 0.22 s instead of 0.45 s."
 msgstr ""
 "Przy zapisanym logowaniu biblioteka jest na ekranie po 0,22 s zamiast 0,45 s."
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:113
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:122
 msgid "While idle, Vumi uses 133 MB of memory instead of 224 MB."
 msgstr "W spoczynku Vumi zużywa 133 MB pamięci zamiast 224 MB."
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:114
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:123
 msgid "The start is smoother, and so is the first time Artists opens."
 msgstr ""
 "Uruchamianie jest płynniejsze, podobnie jak pierwsze otwarcie sekcji "
 "„Wykonawcy”."
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:120
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:129
 msgid ""
 "Vumi 0.1.2 is about speed. On a library of 651 albums from a Navidrome "
 "server in the local network:"
@@ -176,7 +189,7 @@ msgstr ""
 "Vumi 0.1.2 stawia na szybkość. Przy bibliotece 651 albumów z serwera "
 "Navidrome w sieci lokalnej:"
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:122
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:131
 msgid ""
 "While music plays in the background, Vumi uses 0.45 % of one CPU core "
 "instead of 6.8 %."
@@ -184,11 +197,11 @@ msgstr ""
 "Podczas odtwarzania w tle Vumi zużywa 0,45 % jednego rdzenia procesora "
 "zamiast 6,8 %."
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:123
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:132
 msgid "Search results are on screen in 186 ms instead of 387 ms."
 msgstr "Wyniki wyszukiwania są na ekranie po 186 ms zamiast 387 ms."
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:124
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:133
 msgid ""
 "Album pages open and close more smoothly, and so does a change of year on "
 "the Tuner."
@@ -196,7 +209,7 @@ msgstr ""
 "Strony albumów otwierają się i zamykają płynniej, podobnie jak zmiana roku w "
 "Strojeniu."
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:125
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:134
 msgid ""
 "Fixes from a code audit: the screen after a failed login, server errors "
 "without a message, the same song twice in a list, album lengths, and Log Out."
@@ -204,7 +217,7 @@ msgstr ""
 "Poprawki z audytu kodu: ekran po nieudanym logowaniu, błędy serwera bez "
 "komunikatu, ten sam utwór dwa razy na liście, długość albumów i wylogowanie."
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:126
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:135
 msgid ""
 "One permission fewer: the media controls' bus name, which Flatpak grants "
 "anyway."
@@ -212,7 +225,7 @@ msgstr ""
 "O jedno uprawnienie mniej: nazwa sterowania multimediami na magistrali "
 "sesji, którą Flatpak i tak przyznaje."
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:132
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:141
 msgid ""
 "Vumi's media controls (MPRIS) now use its app ID as the player name, and "
 "About Vumi links to the new website, vumi.bojanowski.me."
@@ -221,7 +234,7 @@ msgstr ""
 "jako nazwy odtwarzacza, a okno „O aplikacji Vumi” prowadzi do nowej strony "
 "vumi.bojanowski.me."
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:137
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:146
 msgid ""
 "The first release: a fast player for Navidrome and other Subsonic servers, "
 "with the library kept on the computer, gapless playback, and similar songs "
@@ -299,68 +312,68 @@ msgstr "Serwer nie jest zgodny z Subsonic"
 msgid "Playback needs a connection"
 msgstr "Odtwarzanie wymaga połączenia"
 
-#: app/src/main.rs:879
+#: app/src/main.rs:892
 msgid "A music player for Navidrome and other Subsonic servers"
 msgstr "Odtwarzacz muzyki dla serwera Navidrome i innych serwerów Subsonic"
 
-#: app/src/main.rs:881
+#: app/src/main.rs:894
 msgid "translator-credits"
 msgstr "Tomasz Bojanowski <tomasz@bojanowski.me>"
 
-#: app/src/main.rs:886
+#: app/src/main.rs:899
 msgid "Buy Me a Coffee"
 msgstr "Postaw kawę"
 
-#: app/src/main.rs:890
+#: app/src/main.rs:903
 msgid "Built With"
 msgstr "Wykorzystane projekty"
 
-#: app/src/main.rs:948 app/src/preferences.blp:203
+#: app/src/main.rs:961 app/src/preferences.blp:203
 msgid "Playback"
 msgstr "Odtwarzanie"
 
-#: app/src/main.rs:950
+#: app/src/main.rs:963
 msgid "Play or Pause"
 msgstr "Odtworzenie lub wstrzymanie"
 
-#: app/src/main.rs:951
+#: app/src/main.rs:964
 msgid "Previous Track"
 msgstr "Poprzedni utwór"
 
-#: app/src/main.rs:952
+#: app/src/main.rs:965
 msgid "Next Track"
 msgstr "Następny utwór"
 
-#: app/src/main.rs:953
+#: app/src/main.rs:966
 msgid "Change Repeat Mode"
 msgstr "Zmiana trybu powtarzania"
 
-#: app/src/main.rs:957 app/src/main_view.blp:150 app/src/preferences.blp:146
+#: app/src/main.rs:970 app/src/main_view.blp:150 app/src/preferences.blp:146
 #: app/src/preferences.blp:157
 msgid "Library"
 msgstr "Biblioteka"
 
-#: app/src/main.rs:959
+#: app/src/main.rs:972
 msgid "Search Library"
 msgstr "Wyszukiwanie w bibliotece"
 
-#: app/src/main.rs:960 app/src/main_view.blp:57 app/src/main_view.blp:496
+#: app/src/main.rs:973 app/src/main_view.blp:57 app/src/main_view.blp:510
 msgid "Sync Library"
 msgstr "Synchronizuj bibliotekę"
 
-#: app/src/main.rs:964 app/src/preferences.blp:13
+#: app/src/main.rs:977 app/src/preferences.blp:13
 msgid "General"
 msgstr "Ogólne"
 
-#: app/src/main.rs:966 app/src/main_view.blp:503
+#: app/src/main.rs:979 app/src/main_view.blp:517
 msgid "Preferences"
 msgstr "Preferencje"
 
-#: app/src/main.rs:967 app/src/main_view.blp:508
+#: app/src/main.rs:980 app/src/main_view.blp:522
 msgid "Keyboard Shortcuts"
 msgstr "Skróty klawiszowe"
 
-#: app/src/main.rs:968 app/src/main_view.blp:518
+#: app/src/main.rs:981 app/src/main_view.blp:532
 msgid "Quit"
 msgstr "Zakończ"
 
@@ -408,13 +421,13 @@ msgstr "Ostatnio polubione"
 msgid "Title"
 msgstr "Tytuł"
 
-#: app/src/main_view.rs:1601 app/src/main_view.blp:467 app/src/song_menu.rs:476
+#: app/src/main_view.rs:1601 app/src/main_view.blp:481 app/src/song_menu.rs:476
 msgid "Artist"
 msgstr "Wykonawca"
 
 #: app/src/main_view.rs:1821 app/src/album_page.rs:1121
 #: app/src/now_playing.rs:352 app/src/mini_player.rs:129
-#: app/src/playlist_page.blp:114
+#: app/src/playlist_page.blp:115
 msgid "Play"
 msgstr "Odtwórz"
 
@@ -447,7 +460,7 @@ msgid "Show Sidebar"
 msgstr "Wyświetl panel boczny"
 
 #: app/src/main_view.blp:147 app/src/main_view.blp:155
-#: app/src/main_view.blp:182 app/src/artist_page.blp:94
+#: app/src/main_view.blp:182 app/src/artist_page.blp:95
 #: app/src/results_view.blp:28
 msgid "Albums"
 msgstr "Albumy"
@@ -486,24 +499,24 @@ msgstr "Brak list odtwarzania"
 msgid "Playlists from the server appear here"
 msgstr "Listy odtwarzania z serwera pojawią się tutaj"
 
-#: app/src/main_view.blp:461 app/src/queue_page.rs:416
+#: app/src/main_view.blp:475 app/src/queue_page.rs:416
 #: app/src/playlist_page.rs:587
 msgid "Name"
 msgstr "Nazwa"
 
-#: app/src/main_view.blp:473
+#: app/src/main_view.blp:487
 msgid "Year (Newest)"
 msgstr "Rok (od najnowszych)"
 
-#: app/src/main_view.blp:479
+#: app/src/main_view.blp:493
 msgid "Year (Oldest)"
 msgstr "Rok (od najstarszych)"
 
-#: app/src/main_view.blp:485 app/src/start_page.blp:99
+#: app/src/main_view.blp:499 app/src/start_page.blp:103
 msgid "Recently Added"
 msgstr "Ostatnio dodane"
 
-#: app/src/main_view.blp:513
+#: app/src/main_view.blp:527
 msgid "About Vumi"
 msgstr "O aplikacji Vumi"
 
@@ -613,7 +626,7 @@ msgstr "{format} · do {quality}"
 msgid "Disc {n}"
 msgstr "Płyta {n}"
 
-#: app/src/album_page.rs:1087 app/src/start_page.blp:150
+#: app/src/album_page.rs:1087 app/src/start_page.blp:155
 msgid "Play Similar Songs"
 msgstr "Odtwórz podobne utwory"
 
@@ -631,7 +644,7 @@ msgid "Resume"
 msgstr "Wznów"
 
 #: app/src/album_page.rs:1143 app/src/favorites_header.blp:103
-#: app/src/playlist_page.blp:120
+#: app/src/playlist_page.blp:121
 msgid "Shuffle"
 msgstr "Odtwórz losowo"
 
@@ -639,11 +652,11 @@ msgstr "Odtwórz losowo"
 msgid "Album"
 msgstr "Album"
 
-#: app/src/album_page.blp:196 app/src/artist_page.blp:67
+#: app/src/album_page.blp:198 app/src/artist_page.blp:68
 msgid "About"
 msgstr "Informacje"
 
-#: app/src/album_page.blp:212 app/src/about.rs:102 app/src/artist_page.blp:83
+#: app/src/album_page.blp:214 app/src/about.rs:102 app/src/artist_page.blp:84
 msgid "Show More"
 msgstr "Wyświetl więcej"
 
@@ -929,19 +942,19 @@ msgstr "Brak kolejnych podobnych utworów"
 msgid "Continue Listening"
 msgstr "Kontynuuj słuchanie"
 
-#: app/src/start_page.blp:185
+#: app/src/start_page.blp:190
 msgid "Syncing the Library"
 msgstr "Synchronizowanie biblioteki"
 
-#: app/src/start_page.blp:186
+#: app/src/start_page.blp:191
 msgid "Albums will appear here in a moment"
 msgstr "Albumy pojawią się tu za chwilę"
 
-#: app/src/start_page.blp:200
+#: app/src/start_page.blp:205
 msgid "No Connection"
 msgstr "Brak połączenia"
 
-#: app/src/start_page.blp:201
+#: app/src/start_page.blp:206
 msgid "The library appears once the server can be reached"
 msgstr "Biblioteka pojawi się po połączeniu z serwerem"
 
@@ -1468,7 +1481,7 @@ msgstr "Nie można usunąć listy odtwarzania"
 msgid "Deleted “{name}”"
 msgstr "Usunięto „{name}”"
 
-#: app/src/playlist_page.blp:91
+#: app/src/playlist_page.blp:92
 msgid "Some songs are unavailable, so the playlist cannot be changed"
 msgstr ""
 "Część utworów jest niedostępna, więc listy odtwarzania nie można zmienić"
