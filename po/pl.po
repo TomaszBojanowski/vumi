@@ -58,21 +58,22 @@ msgstr ""
 #: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:13
 msgid ""
 "Vumi stays quick on a big library. With 651 albums and 11,333 songs from a "
-"Navidrome server in the local network, the library is on screen 0.46 s after "
-"start, a first login shows the albums in 0.56 s, and while music plays in "
-"the background Vumi uses 0.45 % of one CPU core. It is a native GTK 4 app, "
-"with no web browser inside."
+"Navidrome server on the local network, the library is on screen 0.22 s after "
+"launch (0.41 s on a cold start), a first login shows the albums in 0.53 s, "
+"and while music plays in the background Vumi uses 0.45% of one CPU core. It "
+"is a native GTK 4 app, with no web browser inside."
 msgstr ""
 "Vumi działa szybko także przy dużej bibliotece. Przy 651 albumach i 11 333 "
 "utworach z serwera Navidrome w sieci lokalnej biblioteka jest na ekranie "
-"0,46 s po uruchomieniu, pierwsze logowanie pokazuje albumy po 0,56 s, a "
-"podczas odtwarzania w tle Vumi zużywa 0,45 % jednego rdzenia procesora. To "
-"natywna aplikacja GTK 4, bez przeglądarki internetowej w środku."
+"0,22 s po uruchomieniu (0,41 s przy zimnym starcie), pierwsze logowanie "
+"pokazuje albumy po 0,53 s, a podczas odtwarzania w tle Vumi zużywa 0,45 % "
+"jednego rdzenia procesora. To natywna aplikacja GTK 4, bez przeglądarki "
+"internetowej w środku."
 
 #: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:44
 #: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:68
-msgid "The Start page with recently played albums and the Tuner"
-msgstr "Strona startowa z ostatnio słuchanymi albumami i Strojeniem"
+msgid "The Start page with Continue Listening and the Tuner"
+msgstr "Strona „Start” z sekcjami „Kontynuuj słuchanie” i „Strojenie”"
 
 #: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:48
 #: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:72
@@ -81,7 +82,7 @@ msgstr "Strona albumu z jego utworami"
 
 #: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:52
 #: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:76
-msgid "A playlist to reorder, trim and rename"
+msgid "A playlist you can reorder, trim and rename"
 msgstr "Lista odtwarzania do przestawiania, skracania i zmiany nazwy"
 
 #: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:56
@@ -96,8 +97,9 @@ msgstr "Wąskie okno, jak na telefonie"
 
 #: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:64
 #: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:88
-msgid "Offline, the library saved on this computer stays at hand"
-msgstr "Bez połączenia biblioteka zapisana na tym komputerze zostaje pod ręką"
+msgid "Offline, you can still browse the library saved on this computer"
+msgstr ""
+"Bez połączenia nadal można przeglądać bibliotekę zapisaną na tym komputerze"
 
 #: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:96
 msgid ""

@@ -26,7 +26,7 @@
 </p>
 
 <p align="center">
-  <b>0.22&nbsp;s</b> from launch to my library on screen · <b>133&nbsp;MB</b> of memory while idle<br>
+  <b>0.22&nbsp;s</b> from launch to my library on screen (0.41&nbsp;s on a cold start) · <b>133&nbsp;MB</b> of memory while idle<br>
   <sub>Vumi 0.1.3, 651 albums from a Navidrome server on my local network, medians of 5 runs; see <a href="#speed">Speed</a></sub>
 </p>
 
@@ -39,9 +39,14 @@ Website: [vumi.bojanowski.me](https://vumi.bojanowski.me/)
 
 ### Library
 
-- **Instant start** from a local SQLite cache: the UI never waits for the network.
+- **Instant start:** after the first login, the library opens from a local SQLite cache
+  without waiting for the server.
 - **Local full-text search** (FTS5) over the whole library.
 - **Albums, artists, playlists and favorites**, with composers on album pages.
+- **Offline browsing:** without a connection, you can still browse and search the library
+  saved on this computer. Playing music needs the server.
+- **Playlist editing:** rename and delete your playlists, and remove or reorder their
+  songs.
 
 ### Start page
 
@@ -84,7 +89,7 @@ library: 651 albums and 11,333 songs from a Navidrome server on my local network
 
 | Measurement | Vumi 0.1.3 |
 |---|---|
-| From launch to the library on screen (with a saved login) | 0.22 s |
+| From launch to the library on screen (with a saved login) | 0.22 s (0.41 s on a cold start) |
 | From first login to the albums on screen | 0.53 s |
 | The window's first frame | 166 ms (282 ms on a cold start) |
 | CPU while idle | under 0.03% of one core |

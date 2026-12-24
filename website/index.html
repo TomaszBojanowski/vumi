@@ -106,7 +106,7 @@
     <h2 id="speed-title">Speed</h2>
     <p class="lead">A native GTK 4 app written in Rust, with no web browser inside. Measured on a library of 651 albums and 11,333 songs, from a Navidrome server on the local network:</p>
     <ul class="stats">
-      <li><strong>0.22 s</strong> from launch to the library on screen</li>
+      <li><strong>0.22 s</strong> from launch to the library on screen (0.41 s on a cold start)</li>
       <li><strong>0.53 s</strong> from first login to the albums on screen</li>
       <li><strong>166 ms</strong> to the window's first frame</li>
       <li><strong>186 ms</strong> from typing a phrase to search results</li>
@@ -130,7 +130,21 @@
         <span class="chip"><svg viewBox="0 0 16 16" width="20" height="20" aria-hidden="true" focusable="false" fill="currentColor"><path d="M9.6 1 3 9.2h4.4L6.4 15 13 6.8H8.6z"/></svg></span>
         <div>
           <h3>Instant start</h3>
-          <p>The library is kept in a local database, so it appears right away. Albums and songs are fetched again only when the server has scanned new music.</p>
+          <p>After the first login, the library opens from a local SQLite cache without waiting for the server. Vumi fetches albums and songs again when the server has scanned its library since the last full sync, or when you choose Sync Library.</p>
+        </div>
+      </li>
+      <li class="card">
+        <span class="chip"><svg viewBox="0 0 16 16" width="20" height="20" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M1.8 6.2a9 9 0 0 1 4-2.2M9.6 3.9a9 9 0 0 1 4.6 2.3M4.2 9a5.6 5.6 0 0 1 3-1.6M11.8 9a5.6 5.6 0 0 0-1.2-.9M2.8 2.2l10.4 11.6"/><circle cx="8" cy="12.2" r=".7" fill="currentColor"/></svg></span>
+        <div>
+          <h3>Offline browsing</h3>
+          <p>Without a connection, you can still browse and search the library saved on this computer. Playing music needs the server.</p>
+        </div>
+      </li>
+      <li class="card">
+        <span class="chip"><svg viewBox="0 0 16 16" width="20" height="20" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4h9M2 8h5.5M2 12h3.5M8.2 13.4l.5-2.2 4.3-4.3 1.7 1.7-4.3 4.3z"/></svg></span>
+        <div>
+          <h3>Playlist editing</h3>
+          <p>Rename and delete your playlists, and remove or reorder their songs.</p>
         </div>
       </li>
       <li class="card">

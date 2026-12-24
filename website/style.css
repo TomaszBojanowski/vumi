@@ -254,7 +254,7 @@ figcaption {
   filter: drop-shadow(0 10px 24px var(--shot-shadow));
 }
 
-/* Four features, two by two, all of the same height. */
+/* Features, two by two, all of the same height. */
 .cards {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
