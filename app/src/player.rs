@@ -1409,8 +1409,8 @@ impl Player {
             }
             let play = !player.next_waits();
 
-            // A track was added or Repeat turned on meanwhile: that decides
-            // what plays.
+            // A track was added, Repeat turned on or Endless Radio off
+            // meanwhile: that decides what plays, if anything.
             let queue = player.queue();
             let position = player.position.get();
             let next = if removed {
@@ -1418,7 +1418,7 @@ impl Player {
             } else {
                 player.following(position)
             };
-            if next < queue.len() || repeat_mode() != "none" {
+            if next < queue.len() || repeat_mode() != "none" || !endless_radio() {
                 return player.load(next, play);
             }
 
@@ -2316,9 +2316,6 @@ pub(crate) mod tests {
         use crate::playbin_tests::{Server, run_until, silent_wav};
         use gtk::gio::prelude::*;
         use std::time::Duration;
-        crate::settings()
-            .set_boolean("endless-radio", true)
-            .expect("endless-radio cannot be set");
         let server = Server::start(silent_wav(24));
         server.set_similar(&["n1", "n2"]);
         let client = subsonic::Client::new(&server.url, "user", "password");
@@ -2333,7 +2330,7 @@ pub(crate) mod tests {
         type Case<'a> = (&'a str, bool, &'a dyn Fn(), State, &'a str);
         // What is done, whether the wait began with the last track removed
         // (else with its end), and what is there after the answer.
-        let cases: [Case; 11] = [
+        let cases: [Case; 12] = [
             ("nothing", false, &|| {}, State::Playing, "n1"),
             (
                 "a pause",
@@ -2399,8 +2396,22 @@ pub(crate) mod tests {
                 State::Playing,
                 "added",
             ),
+            (
+                "Endless Radio turned off",
+                false,
+                &|| {
+                    crate::settings()
+                        .set_boolean("endless-radio", false)
+                        .expect("endless-radio cannot be set");
+                },
+                State::Ended,
+                "r2",
+            ),
         ];
         for (done, removed, act, state, plays) in cases {
+            crate::settings()
+                .set_boolean("endless-radio", true)
+                .expect("endless-radio cannot be set");
             server.hold_similar(true);
             let before = asked();
             player.play(
