@@ -22,39 +22,42 @@ template $VumiContinueTile: Adw.Bin {
 
         // A disc until the cover is there; the line at its foot is how far
         // through the album playback is.
-        Overlay {
+        $VumiSquare {
           width-request: 64;
           height-request: 64;
           valign: center;
-          overflow: hidden;
 
-          styles [
-            "recent-tile-cover",
-          ]
-
-          // Decoration: the tile's name says the album.
-          child: Image {
-            icon-name: "media-optical-symbolic";
-            pixel-size: 32;
-            accessible-role: presentation;
+          child: Overlay {
+            overflow: hidden;
 
             styles [
-              "dim-label",
+              "recent-tile-cover",
             ]
+
+            // Decoration: the tile's name says the album.
+            child: Image {
+              icon-name: "media-optical-symbolic";
+              pixel-size: 32;
+              accessible-role: presentation;
+
+              styles [
+                "dim-label",
+              ]
+            };
+
+            [overlay]
+            $VumiCoverImage cover {}
+
+            [overlay]
+            ProgressBar progress {
+              valign: end;
+              visible: false;
+
+              styles [
+                "recent-tile-progress",
+              ]
+            }
           };
-
-          [overlay]
-          $VumiCoverImage cover {}
-
-          [overlay]
-          ProgressBar progress {
-            valign: end;
-            visible: false;
-
-            styles [
-              "recent-tile-progress",
-            ]
-          }
         }
 
         Box {

@@ -31,30 +31,33 @@ template $VumiAlbumPage: Adw.NavigationPage {
               spacing: 24;
 
               // Same layering as the album card: note icon under the cover.
-              Overlay cover_frame {
+              $VumiSquare cover_frame {
                 width-request: 240;
                 height-request: 240;
                 valign: start;
-                overflow: hidden;
 
-                styles [
-                  "card",
-                  "album-cover",
-                ]
-
-                child: Image {
-                  icon-name: "audio-x-generic-symbolic";
-                  pixel-size: 80;
+                child: Overlay {
+                  overflow: hidden;
 
                   styles [
-                    "dim-label",
+                    "card",
+                    "album-cover",
                   ]
-                };
 
-                [overlay]
-                Picture cover {
-                  content-fit: contain;
-                }
+                  child: Image {
+                    icon-name: "audio-x-generic-symbolic";
+                    pixel-size: 80;
+
+                    styles [
+                      "dim-label",
+                    ]
+                  };
+
+                  [overlay]
+                  Picture cover {
+                    content-fit: cover;
+                  }
+                };
               }
 
               Box info {

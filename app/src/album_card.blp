@@ -9,12 +9,13 @@ template $VumiAlbumCard: Box {
   margin-end: 6;
 
   // A square, 160 px or as wide as the album grid makes the card
-  // (set_cover_grows): the cover is shown whole, never cropped. The note icon
-  // stays underneath; the cover covers it once loaded.
+  // (set_cover_grows); a cover that is not square keeps its shape in it. The
+  // note icon stays underneath; the cover covers it once loaded.
   $VumiSquare cover_frame {
+    width-request: 160;
+    height-request: 160;
+
     child: Overlay {
-      width-request: 160;
-      height-request: 160;
       overflow: hidden;
 
       styles [
@@ -34,7 +35,7 @@ template $VumiAlbumCard: Box {
 
       [overlay]
       Picture cover {
-        content-fit: contain;
+        content-fit: cover;
         accessible-role: presentation;
       }
     };

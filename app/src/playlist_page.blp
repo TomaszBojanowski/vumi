@@ -32,21 +32,24 @@ template $VumiPlaylistPage: Adw.NavigationPage {
 
           // The list icon stays underneath; the cover goes over it once
           // loaded, made as small as it is on screen (cover_image.rs).
-          Overlay cover_frame {
+          $VumiSquare cover_frame {
             valign: start;
-            overflow: hidden;
 
-            styles [
-              "playlist-cover",
-            ]
+            child: Overlay {
+              overflow: hidden;
 
-            child: Image {
-              pixel-size: 120;
-              icon-name: "view-list-symbolic";
+              styles [
+                "playlist-cover",
+              ]
+
+              child: Image {
+                pixel-size: 120;
+                icon-name: "view-list-symbolic";
+              };
+
+              [overlay]
+              $VumiCoverImage cover {}
             };
-
-            [overlay]
-            $VumiCoverImage cover {}
           }
 
           Box info {

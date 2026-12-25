@@ -17,28 +17,31 @@ template $VumiMiniPlayer: Adw.Bin {
         "mini-player",
       ]
 
-      Overlay {
+      $VumiSquare {
         width-request: 40;
         height-request: 40;
         valign: center;
-        overflow: hidden;
 
-        styles [
-          "now-playing-cover",
-        ]
+        child: Overlay {
+          overflow: hidden;
 
-        child: Image {
-          icon-name: "audio-x-generic-symbolic";
-          pixel-size: 20;
-          opacity: 0.6;
-          accessible-role: presentation;
+          styles [
+            "now-playing-cover",
+          ]
+
+          child: Image {
+            icon-name: "audio-x-generic-symbolic";
+            pixel-size: 20;
+            opacity: 0.6;
+            accessible-role: presentation;
+          };
+
+          [overlay]
+          Picture cover {
+            content-fit: cover;
+            accessible-role: presentation;
+          }
         };
-
-        [overlay]
-        Picture cover {
-          content-fit: contain;
-          accessible-role: presentation;
-        }
       }
 
       // The way to the player for a keyboard and a screen reader: "Show

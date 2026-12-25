@@ -98,6 +98,7 @@ mod imp {
         type ParentType = adw::NavigationPage;
 
         fn class_init(klass: &mut Self::Class) {
+            crate::cover_image::Square::static_type();
             klass.bind_template();
         }
 

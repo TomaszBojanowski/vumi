@@ -45,23 +45,25 @@ template $VumiNowPlaying: Adw.Bin {
             obey-child: false;
             height-request: 252;
 
-            child: Overlay {
-              overflow: hidden;
+            child: $VumiSquare {
+              child: Overlay {
+                overflow: hidden;
 
-              styles [
-                "now-playing-cover",
-              ]
+                styles [
+                  "now-playing-cover",
+                ]
 
-              child: Image cover_placeholder {
-                icon-name: "audio-x-generic-symbolic";
-                pixel-size: 48;
-                opacity: 0.6;
+                child: Image cover_placeholder {
+                  icon-name: "audio-x-generic-symbolic";
+                  pixel-size: 48;
+                  opacity: 0.6;
+                };
+
+                [overlay]
+                Picture cover {
+                  content-fit: cover;
+                }
               };
-
-              [overlay]
-              Picture cover {
-                content-fit: contain;
-              }
             };
           };
         }

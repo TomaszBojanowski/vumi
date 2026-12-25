@@ -59,6 +59,7 @@ mod imp {
 
         fn class_init(klass: &mut Self::Class) {
             CoverImage::static_type();
+            crate::cover_image::Square::static_type();
             klass.bind_template();
         }
 

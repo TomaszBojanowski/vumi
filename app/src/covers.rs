@@ -250,18 +250,12 @@ pub(crate) fn load_for<W>(
     });
 }
 
-/// Shows `texture` in `picture`, a cover in its square frame. The picture
-/// draws the texture itself, at the screen's own resolution, and whole
-/// (`content-fit: contain` in the templates): a cover that is not square is
-/// never cropped, and the rest of the frame is then a neutral dark
-/// (style.css: picture.letterbox).
+/// Shows `texture` in `picture`, a cover in its frame. The picture draws the
+/// texture itself, at the screen's own resolution. The frame takes the shape
+/// of the cover (cover_image.rs), so one that is not square is whole too.
 pub(crate) fn show(picture: &gtk::Picture, texture: Option<&gdk::Texture>) {
     picture.set_paintable(texture);
-    if texture.is_some_and(|texture| texture.width() != texture.height()) {
-        picture.add_css_class("letterbox");
-    } else {
-        picture.remove_css_class("letterbox");
-    }
+    crate::cover_image::take_shape(picture, texture);
 }
 
 /// Where the cover `id` is cached on disk, if it is. MPRIS hands this path to

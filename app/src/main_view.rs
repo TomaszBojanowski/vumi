@@ -1824,7 +1824,7 @@ impl MainView {
                 parts.push(crate::format::long_duration(seconds));
             }
 
-            // The cover lies over a 96 px icon, which gives the frame its
+            // The cover lies over a 96 px icon, which gives its place the
             // size, and is made as small as it is on screen (cover_image.rs).
             let cover = crate::cover_image::CoverImage::new();
             let cover_frame = gtk::Overlay::builder()
@@ -1835,11 +1835,13 @@ impl MainView {
                         .accessible_role(gtk::AccessibleRole::Presentation)
                         .build(),
                 )
-                .valign(gtk::Align::Start)
                 .overflow(gtk::Overflow::Hidden)
                 .css_classes(["playlist-cover"])
                 .build();
             cover_frame.add_overlay(&cover);
+            let cover_place = crate::cover_image::Square::new();
+            cover_place.set_valign(gtk::Align::Start);
+            cover_place.set_child(Some(&cover_frame));
             if let Some(id) = playlist.cover_art.clone() {
                 covers::load_for(&cover, client.clone(), id, |cover, texture| {
                     if texture.is_some() {
@@ -1913,7 +1915,7 @@ impl MainView {
             }
 
             let row = gtk::Box::builder().spacing(16).build();
-            row.append(&cover_frame);
+            row.append(&cover_place);
             row.append(&text);
             row.append(&play);
             // The text expands inside the card, but the card itself must not:

@@ -108,9 +108,10 @@ mod imp {
         type ParentType = adw::NavigationPage;
 
         fn class_init(klass: &mut Self::Class) {
-            // The results view is used in this template, so its type must exist.
+            // These are used in this template, so their types must exist.
             ResultsView::static_type();
             crate::cover_image::CoverImage::static_type();
+            crate::cover_image::Square::static_type();
             klass.bind_template();
         }
 

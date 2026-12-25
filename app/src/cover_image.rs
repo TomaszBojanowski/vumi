@@ -4,22 +4,21 @@
 //! the size of the widget times the scale of its surface, also a fractional
 //! one. GTK's own downscaling is soft where the picture is much smaller than
 //! its source (it goes through mipmaps), which showed in the small playlist
-//! covers. The cover is shown whole and centred, never cropped; what a cover
-//! that is not square leaves of the frame is a neutral dark. The downscaling
+//! covers. The cover fills the widget, never stretched: its frame has its shape
+//! (Square below), and where it cannot (the collage of Favorites) the edges
+//! are cropped. The downscaling
 //! runs in the background, not while the frame is drawn: a new cover shows
 //! once it is ready, a resized one keeps its former copy until then.
 //!
-//! `Square` is a square frame: of its child's own size, or (set_grows) as
-//! wide as it is given and as tall as that.
+//! `Square` is a square place for a cover: of its child's own size, or
+//! (set_grows) as wide as it is given and as tall as that. A cover that is not
+//! square keeps its shape in it: the child (the card with its outline, corners
+//! and shadow) is then narrower or lower, in the middle (take_shape).
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use gtk::{gdk, glib, graphene};
 use std::cell::{Cell, RefCell};
-
-/// Behind a cover that is not square: the same in the light and dark style
-/// (style.css has it for pictures: picture.letterbox).
-const BARS: gdk::RGBA = gdk::RGBA::new(0.141, 0.141, 0.141, 1.0);
 
 mod imp {
     use super::*;
@@ -62,19 +61,15 @@ mod imp {
             if width <= 0.0 || height <= 0.0 || source_width <= 0 || source_height <= 0 {
                 return;
             }
-            if source_width != source_height {
-                snapshot.append_color(&BARS, &graphene::Rect::new(0.0, 0.0, width, height));
-            }
-
             let native = widget.native();
             let scale = native
                 .as_ref()
                 .and_then(|native| native.surface())
                 .map_or(1.0, |surface| surface.scale()) as f32;
-            // Whole and centred, in device pixels.
-            let fit = (width / source_width as f32).min(height / source_height as f32) * scale;
-            let device_width = ((source_width as f32 * fit).round() as i32).max(1);
-            let device_height = ((source_height as f32 * fit).round() as i32).max(1);
+            // The whole widget filled, in device pixels.
+            let fill = (width / source_width as f32).max(height / source_height as f32) * scale;
+            let device_width = ((source_width as f32 * fill).round() as i32).max(1);
+            let device_height = ((source_height as f32 * fill).round() as i32).max(1);
 
             let shown = if device_width < source_width {
                 let scaled = self.scaled.borrow().clone();
@@ -109,6 +104,10 @@ mod imp {
                 .map_or((0.0, 0.0), |point| (point.x() * scale, point.y() * scale));
             let x = x + (origin.0.round() - origin.0) / scale;
             let y = y + (origin.1.round() - origin.1) / scale;
+            let crops = source_width != source_height;
+            if crops {
+                snapshot.push_clip(&graphene::Rect::new(0.0, 0.0, width, height));
+            }
             snapshot.append_texture(
                 &shown,
                 &graphene::Rect::new(
@@ -118,6 +117,9 @@ mod imp {
                     device_height as f32 / scale,
                 ),
             );
+            if crops {
+                snapshot.pop();
+            }
         }
     }
 
@@ -126,6 +128,8 @@ mod imp {
         /// As wide as the place it gets (the album grid stretches its cards),
         /// not of the child's own size.
         pub grows: Cell<bool>,
+        /// Width and height of the cover inside; None: a square.
+        pub shape: Cell<Option<(i32, i32)>>,
     }
 
     #[glib::object_subclass]
@@ -178,9 +182,13 @@ mod imp {
                 } else {
                     0
                 };
-                let transform =
-                    gtk::gsk::Transform::new().translate(&graphene::Point::new(x as f32, 0.0));
-                child.allocate(side, side, baseline, Some(transform));
+                let (width, height) = shape_in(side, self.shape.get());
+                let corner = graphene::Point::new(
+                    (x + (side - width) / 2) as f32,
+                    ((side - height) / 2) as f32,
+                );
+                let transform = gtk::gsk::Transform::new().translate(&corner);
+                child.allocate(width, height, baseline, Some(transform));
             }
         }
     }
@@ -201,12 +209,39 @@ glib::wrapper! {
 }
 
 impl Square {
+    pub(crate) fn new() -> Self {
+        glib::Object::new()
+    }
+
     /// Whether the square takes the width it is given (and that height),
     /// instead of its child's own size.
     pub(crate) fn set_grows(&self, grows: bool) {
         self.imp().grows.set(grows);
         self.queue_resize();
     }
+}
+
+/// The square `cover` is in, if any, takes the shape of `texture` (None: a
+/// square again).
+pub(crate) fn take_shape(cover: &impl IsA<gtk::Widget>, texture: Option<&gdk::Texture>) {
+    if let Some(square) = cover
+        .ancestor(Square::static_type())
+        .and_downcast::<Square>()
+    {
+        let shape = texture.map(|texture| (texture.width(), texture.height()));
+        square.imp().shape.set(shape);
+        square.queue_allocate();
+    }
+}
+
+/// The largest size of the proportions of `shape` in a square of `side`.
+fn shape_in(side: i32, shape: Option<(i32, i32)>) -> (i32, i32) {
+    let Some((width, height)) = shape else {
+        return (side, side);
+    };
+    let longer = width.max(height).max(1) as f32;
+    let part = |length: i32| ((side as f32 * length as f32 / longer).round() as i32).max(1);
+    (part(width), part(height))
 }
 
 impl CoverImage {
@@ -216,6 +251,7 @@ impl CoverImage {
 
     pub(crate) fn set_texture(&self, texture: Option<&gdk::Texture>) {
         let imp = self.imp();
+        take_shape(self, texture);
         imp.texture.replace(texture.cloned());
         imp.scaled.replace(None);
         imp.pending.set(None);
@@ -365,6 +401,17 @@ fn lanczos(x: f32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The longer side is the square's, and the proportions stay.
+    #[test]
+    fn a_cover_keeps_its_shape_in_a_square() {
+        assert_eq!(shape_in(160, None), (160, 160));
+        assert_eq!(shape_in(160, Some((600, 600))), (160, 160));
+        assert_eq!(shape_in(240, Some((640, 960))), (160, 240));
+        assert_eq!(shape_in(160, Some((1120, 840))), (160, 120));
+        assert_eq!(shape_in(40, Some((1000, 997))), (40, 40));
+        assert_eq!(shape_in(40, Some((3000, 10))), (40, 1));
+    }
 
     /// A flat colour stays that colour, at the size asked for.
     #[test]
