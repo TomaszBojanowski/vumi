@@ -100,6 +100,20 @@
   </screenshots>
 
   <releases>
+    <release version="0.2.1" date="2026-12-25">
+      <description>
+        <ul>
+          <li>Repeat is now a button in the player: off, the queue or one track. You can also press Ctrl+Shift+R.</li>
+          <li>Endless Radio has moved from the main menu to the queue.</li>
+          <li>Text, buttons and the progress bar are easier to read on cover colors.</li>
+          <li>Pages fit narrow windows when you use large text.</li>
+          <li>Recently Played on the Start page is now called Continue Listening.</li>
+          <li>Continue Listening cards and song lists have clear outlines in high contrast.</li>
+          <li>Progress on the Continue Listening covers now shows in the accent color.</li>
+          <li>Endless Radio no longer starts while Repeat is on.</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.2.0" date="2026-11-07">
       <description>
         <p>Vumi 0.2 lets you change your playlists and keeps working without the network.</p>
