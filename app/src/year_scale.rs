@@ -144,8 +144,8 @@ pub(crate) fn tick_height(count: usize, most: usize, min: f64, max: f64) -> f64 
 }
 
 /// The year the scale starts on: that of the album in the player, else that
-/// of the newest album of the history, else a year with albums that
-/// `random` picks (it gets how many there are and gives an index).
+/// of the newest album of the history, else that of an album `random` picks
+/// (it gets how many there are and gives an index).
 pub(crate) fn start_year(
     counts: &BTreeMap<i32, usize>,
     player_year: Option<i32>,
@@ -162,8 +162,14 @@ pub(crate) fn start_year(
     if counts.is_empty() {
         return None;
     }
-    let index = random(counts.len()).min(counts.len() - 1);
-    counts.keys().nth(index).copied()
+    let mut index = random(counts.values().sum());
+    counts.iter().find_map(|(year, count)| {
+        if index < *count {
+            return Some(*year);
+        }
+        index -= count;
+        None
+    })
 }
 
 mod imp {
@@ -735,5 +741,21 @@ mod tests {
         assert_eq!(start_year(&c, None, [], |n| n - 1), Some(2026));
         assert_eq!(start_year(&c, None, [], |_| 0), Some(1955));
         assert_eq!(start_year(&BTreeMap::new(), Some(1965), [], |_| 0), None);
+    }
+
+    #[test]
+    fn a_year_is_picked_as_often_as_it_has_albums() {
+        let c = BTreeMap::from([(2000, 1), (2010, 7), (2020, 2)]);
+        let mut all = 0;
+        let mut picked = BTreeMap::new();
+        while all == 0 || picked.values().sum::<usize>() < all {
+            let next = picked.values().sum();
+            let year = start_year(&c, None, [], |n| {
+                all = n;
+                next
+            });
+            *picked.entry(year.unwrap()).or_insert(0) += 1;
+        }
+        assert_eq!(picked, c);
     }
 }
