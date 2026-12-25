@@ -46,8 +46,9 @@ enum Entry {
     Song(Box<subsonic::Song>),
 }
 
-/// The albums on screen and the account they came from.
-type Shown = (Vec<Arc<subsonic::Album>>, Option<String>);
+/// What is on screen: whether the page found something of its own, the albums
+/// and the account they came from.
+type Shown = (bool, Vec<Arc<subsonic::Album>>, Option<String>);
 
 mod imp {
     use super::*;
@@ -100,7 +101,7 @@ mod imp {
         /// For playing, and for what the song menu does.
         pub client: RefCell<Option<subsonic::Client>>,
         /// Asked for while the view was not on screen: shown when it gets there.
-        pub pending: RefCell<Option<Content>>,
+        pub pending: RefCell<Option<(bool, Content)>>,
         /// The albums on screen and the account they came from (the songs are
         /// in `songs`): the same content again is not built again.
         pub shown: RefCell<Option<super::Shown>>,
@@ -148,8 +149,8 @@ mod imp {
             // What was asked for while the view was hidden is built now.
             self.obj().connect_map(|view| {
                 let pending = view.imp().pending.take();
-                if let Some(content) = pending {
-                    view.fill(content);
+                if let Some((found, content)) = pending {
+                    view.fill(found, content);
                 }
             });
         }
@@ -261,7 +262,7 @@ impl ResultsView {
                 .shown
                 .borrow()
                 .as_ref()
-                .and_then(|(albums, _)| albums.get(child.index() as usize).cloned());
+                .and_then(|(_, albums, _)| albums.get(child.index() as usize).cloned());
             let main = child
                 .ancestor(MainView::static_type())
                 .and_downcast::<MainView>();
@@ -661,7 +662,7 @@ impl ResultsView {
         imp.songs.replace(Some(after.as_slice().into()));
         imp.songs_count.set_label(&after.len().to_string());
         if after.is_empty() {
-            self.fill((Vec::new(), Vec::new(), imp.client.borrow().clone()));
+            self.fill(false, (Vec::new(), Vec::new(), imp.client.borrow().clone()));
         }
     }
 
@@ -696,38 +697,50 @@ impl ResultsView {
         songs: Vec<subsonic::Song>,
         client: Option<subsonic::Client>,
     ) {
+        self.show_under(false, albums, songs, client);
+    }
+
+    /// As show(), under what the page has put at the top (set_header_top):
+    /// with `found` that is a result too, and the view is not empty without
+    /// albums and songs.
+    pub(crate) fn show_under(
+        &self,
+        found: bool,
+        albums: &[Arc<subsonic::Album>],
+        songs: Vec<subsonic::Song>,
+        client: Option<subsonic::Client>,
+    ) {
         let content = (albums.to_vec(), songs, client);
         if self.is_mapped() {
-            self.fill(content);
+            self.fill(found, content);
         } else {
-            self.imp().pending.replace(Some(content));
+            self.imp().pending.replace(Some((found, content)));
         }
     }
 
-    fn fill(&self, (albums, songs, client): Content) {
+    fn fill(&self, found: bool, (albums, songs, client): Content) {
         let imp = self.imp();
 
         // The same as on screen: nothing to build.
         let account = client.as_ref().map(|client| client.server_key());
-        let same = imp
-            .shown
-            .borrow()
-            .as_ref()
-            .is_some_and(|(shown_albums, shown_account)| {
-                *shown_albums == albums
+        let same = imp.shown.borrow().as_ref().is_some_and(
+            |(shown_found, shown_albums, shown_account)| {
+                *shown_found == found
+                    && *shown_albums == albums
                     && *shown_account == account
                     && imp
                         .songs
                         .borrow()
                         .as_deref()
                         .is_some_and(|shown| *shown == *songs)
-            });
+            },
+        );
         if same {
             // The account connected again: its songs play with the new client.
             imp.client.replace(client);
             return;
         }
-        imp.shown.replace(Some((albums.clone(), account)));
+        imp.shown.replace(Some((found, albums.clone(), account)));
 
         // A card straight in its cell, as in the album grid: the cell is
         // what lights up and takes the focus; a click or Enter on it opens
@@ -743,7 +756,7 @@ impl ResultsView {
         imp.albums_count.set_label(&albums.len().to_string());
         imp.songs_count.set_label(&songs.len().to_string());
 
-        let nothing = albums.is_empty() && songs.is_empty();
+        let nothing = !found && albums.is_empty() && songs.is_empty();
         let mut objects = Vec::with_capacity(songs.len() + 1);
         if !nothing {
             objects.push(glib::BoxedAnyObject::new(Entry::Header));

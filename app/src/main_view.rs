@@ -17,33 +17,45 @@ use crate::artist_page::{ArtistPage, LocalArtist};
 use crate::{APP_NAME, covers, error_message, grid_fill, library, runtime, since_start};
 
 /// One artist in the Artists grid.
-struct ArtistItem {
-    id: String,
-    name: String,
-    albums: u32,
+pub(crate) struct ArtistItem {
+    pub(crate) id: String,
+    pub(crate) name: String,
+    /// The name folded, to find the artist by.
+    key: String,
+    pub(crate) albums: u32,
     /// The cover id of the artist's picture, if the server has one.
-    picture: Option<String>,
+    pub(crate) picture: Option<String>,
     /// The letter this artist is the first one under, if it is.
     letter: Option<String>,
 }
 
-/// What artists are sorted by: the name in lower case, with accented letters
-/// as their base letters ("Óscar" → "oscar", "Åsa" → "asa", "Łukasz" →
-/// "lukasz"), so they stand among those rather than after "z".
-pub(crate) fn artist_sort_key(name: &str) -> String {
-    // Default is the canonical decomposition (NFD).
-    glib::normalize(name.to_lowercase(), glib::NormalizeMode::Default)
-        .chars()
-        // The accents, which the decomposition has split off the letters.
-        .filter(|c| !matches!(*c as u32, 0x0300..=0x036F | 0x1AB0..=0x1AFF | 0x1DC0..=0x1DFF | 0x20D0..=0x20FF))
-        // Letters of their own in Unicode, which no decomposition takes apart.
-        .map(|c| match c {
-            'ł' => 'l',
-            'ø' => 'o',
-            'đ' => 'd',
-            c => c,
-        })
-        .collect()
+/// How many artists a search shows, as many as a shelf of the Start page.
+const ARTISTS_FOUND: usize = 12;
+
+/// Which of the artists `keys` (their folded names, in the order of the list)
+/// a search for `query` shows. Every word of it must start a word of the name,
+/// as in the search of albums and songs. First the names that start with the
+/// whole of it, then the others, each in the order of the list.
+fn artists_found(keys: impl IntoIterator<Item = String>, query: &str) -> Vec<u32> {
+    fn words(text: &str) -> impl Iterator<Item = &str> {
+        text.split(|c: char| !c.is_alphanumeric())
+            .filter(|word| !word.is_empty())
+    }
+    let query = library::fold(query.trim());
+    if words(&query).next().is_none() {
+        return Vec::new();
+    }
+    let (mut found, mut others) = (Vec::new(), Vec::new());
+    for (position, key) in keys.into_iter().enumerate() {
+        if key.starts_with(&query) {
+            found.push(position as u32);
+        } else if words(&query).all(|wanted| words(&key).any(|word| word.starts_with(wanted))) {
+            others.push(position as u32);
+        }
+    }
+    found.append(&mut others);
+    found.truncate(ARTISTS_FOUND);
+    found
 }
 
 /// The letter an artist is listed under, from its sort key: the first of the
@@ -1540,7 +1552,7 @@ impl MainView {
             }
         };
         // Names that differ only in accents or case keep one order of their own.
-        artists.sort_by_cached_key(|(_, name, _, _)| (artist_sort_key(name), name.to_lowercase()));
+        artists.sort_by_cached_key(|(_, name, _, _)| (library::fold(name), name.to_lowercase()));
 
         // The same artists as now: nothing to rebuild.
         let shown: Vec<(String, u32, Option<String>)> = artists
@@ -1562,7 +1574,8 @@ impl MainView {
         let mut listed = std::collections::HashSet::new();
         let mut objects = Vec::with_capacity(count);
         for (position, (id, name, albums, picture)) in artists.into_iter().enumerate() {
-            let letter = artist_letter(&artist_sort_key(&name));
+            let key = library::fold(&name);
+            let letter = artist_letter(&key);
             let first = current.as_deref() != Some(letter.as_str());
             // A letter can begin twice ("#": digits sort before the letters,
             // some symbols after them); its button goes to the first place.
@@ -1585,6 +1598,7 @@ impl MainView {
             objects.push(glib::BoxedAnyObject::new(ArtistItem {
                 id,
                 name,
+                key,
                 albums,
                 picture,
                 letter: first.then_some(letter),
@@ -1739,11 +1753,11 @@ impl MainView {
         match imp.favorites_sort.get().map_or(0, |sort| sort.active()) {
             // As read: most recently starred first.
             0 => {}
-            1 => songs.sort_by_cached_key(|song| artist_sort_key(&song.title)),
+            1 => songs.sort_by_cached_key(|song| library::fold(&song.title)),
             _ => songs.sort_by_cached_key(|song| {
                 (
-                    artist_sort_key(song.artist.as_deref().unwrap_or("")),
-                    artist_sort_key(&song.title),
+                    library::fold(song.artist.as_deref().unwrap_or("")),
+                    library::fold(&song.title),
                 )
             }),
         }
@@ -2101,11 +2115,12 @@ impl MainView {
         let generation = imp.search_generation.get() + 1;
         imp.search_generation.set(generation);
         let query = text.to_owned();
+        let wanted = query.clone();
         let account = server.clone();
         let view = self.downgrade();
         glib::spawn_future_local(async move {
             let result = runtime()
-                .spawn_blocking(move || library::search(&server, &query, 30))
+                .spawn_blocking(move || library::search(&server, &wanted, 30))
                 .await;
             let Some(view) = view.upgrade() else {
                 return;
@@ -2127,8 +2142,23 @@ impl MainView {
                     .filter_map(|id| current.iter().find(|a| a.id == *id).cloned())
                     .collect()
             };
-            page.show(&albums, results.songs, client);
+            page.show(&view.artists_named(&query), &albums, results.songs, client);
         });
+    }
+
+    /// The artists of the Artists section that a search for `query` shows.
+    fn artists_named(&self, query: &str) -> Vec<glib::BoxedAnyObject> {
+        let Some(artists) = self.imp().artist_items.get() else {
+            return Vec::new();
+        };
+        let keys = artists
+            .iter::<glib::BoxedAnyObject>()
+            .flatten()
+            .map(|artist| artist.borrow::<ArtistItem>().key.clone());
+        artists_found(keys, query)
+            .into_iter()
+            .filter_map(|position| artists.item(position).and_downcast())
+            .collect()
     }
 
     /// Ctrl+F: to the search field, sliding the sidebar in on narrow windows.
@@ -2582,11 +2612,38 @@ mod tests {
     }
 
     #[test]
+    fn a_search_finds_artists_by_the_start_of_their_words() {
+        let found = |names: &[&str], query: &str| {
+            artists_found(names.iter().map(|name| library::fold(name)), query)
+        };
+        let names = ["Björk", "Jan Björn", "Łona i Webber", "The Björns"];
+        // The names that start with it first, each group in the list's order.
+        assert_eq!(found(&names, "bjo"), [0, 1, 3]);
+        assert_eq!(found(&["The Bjorns", "Björk"], "BJÖ"), [1, 0]);
+        assert_eq!(found(&names, "lona"), [2]);
+        // Every word must be there, in any order.
+        assert_eq!(found(&names, "bjorn jan"), [1]);
+        assert!(found(&names, "jork").is_empty());
+        assert!(found(&names, " ").is_empty());
+        assert!(found(&names, "!").is_empty());
+    }
+
+    #[test]
+    fn a_search_shows_twelve_artists_at_most() {
+        let mut names: Vec<String> = (0..20).map(|n| format!("the same {n}")).collect();
+        names.push("same".into());
+        let found = artists_found(names, "same");
+        assert_eq!(found.len(), 12);
+        // The best one is among them, though it is the last of the list.
+        assert_eq!(found[..2], [20, 0]);
+    }
+
+    #[test]
     fn artists_sort_and_letter_without_accents() {
-        assert_eq!(artist_sort_key("Óscar"), "oscar");
-        assert_eq!(artist_sort_key("Łukasz"), "lukasz");
-        assert_eq!(artist_sort_key("Åsa"), "asa");
-        assert_eq!(artist_letter(&artist_sort_key("Ølfred")), "O");
-        assert_eq!(artist_letter(&artist_sort_key("2Pac")), "#");
+        assert_eq!(library::fold("Óscar"), "oscar");
+        assert_eq!(library::fold("Łukasz"), "lukasz");
+        assert_eq!(library::fold("Åsa"), "asa");
+        assert_eq!(artist_letter(&library::fold("Ølfred")), "O");
+        assert_eq!(artist_letter(&library::fold("2Pac")), "#");
     }
 }

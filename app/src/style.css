@@ -584,6 +584,12 @@ picture.letterbox {
   font-size: 118%;
 }
 
+/* The artists a search found: the row reaches out by the room around its cards
+   (search_page.blp). */
+scrolledwindow.artists-found {
+  margin: 0 -12px -12px;
+}
+
 /* Album cards in a flow box (Favorites, search): the covers line up with
    the heading above, the cells around them reach out past it. */
 flowbox.album-cells {

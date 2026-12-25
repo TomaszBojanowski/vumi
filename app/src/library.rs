@@ -213,6 +213,17 @@ fn migrate(conn: &mut Connection) -> rusqlite::Result<()> {
         )?;
         tx.commit()?;
     }
+    if version < 10 {
+        // Version 10: every accent is folded in the search index, not only the
+        // Polish ones (fold). The stored scan is forgotten, as in version 9:
+        // the next sync writes the index anew.
+        let tx = conn.transaction()?;
+        tx.execute_batch(
+            "UPDATE sync_state SET last_scan = NULL;
+             PRAGMA user_version = 10;",
+        )?;
+        tx.commit()?;
+    }
     Ok(())
 }
 
@@ -337,25 +348,35 @@ pub(crate) fn stats(server: &str) -> rusqlite::Result<Stats> {
     })
 }
 
-/// Text for the search index and for queries: lower case, and Polish letters as
-/// their base letters ("Łódź" → "lodz"). SQLite folds most accents by itself
-/// (remove_diacritics), but "ł" is a letter of its own in Unicode, not an "l"
-/// with an accent, so all Polish letters are folded here alike.
-fn fold(text: &str) -> String {
-    text.to_lowercase()
-        .chars()
-        .map(|c| match c {
-            'ą' => 'a',
-            'ć' => 'c',
-            'ę' => 'e',
-            'ł' => 'l',
-            'ń' => 'n',
-            'ó' => 'o',
-            'ś' => 's',
-            'ź' | 'ż' => 'z',
-            c => c,
-        })
-        .collect()
+/// Text for searching and sorting: lower case, every accented letter as its
+/// base letter ("Łódź" → "lodz", "Björk" → "bjork").
+pub(crate) fn fold(text: &str) -> String {
+    // Default is the canonical decomposition (NFD).
+    let decomposed = glib::normalize(text.to_lowercase(), glib::NormalizeMode::Default);
+    let mut folded = String::with_capacity(decomposed.len());
+    for c in decomposed.chars() {
+        match c {
+            // The accents, which the decomposition has split off the letters.
+            '\u{0300}'..='\u{036F}'
+            | '\u{1AB0}'..='\u{1AFF}'
+            | '\u{1DC0}'..='\u{1DFF}'
+            | '\u{20D0}'..='\u{20FF}' => {}
+            // Letters of their own in Unicode, which no decomposition takes apart.
+            'ł' => folded.push('l'),
+            'ø' => folded.push('o'),
+            'đ' | 'ð' => folded.push('d'),
+            'ħ' => folded.push('h'),
+            'ŧ' => folded.push('t'),
+            'ı' => folded.push('i'),
+            'ß' => folded.push_str("ss"),
+            'æ' => folded.push_str("ae"),
+            'œ' => folded.push_str("oe"),
+            'þ' => folded.push_str("th"),
+            c => folded.push(c),
+        }
+    }
+    // What was split but is no accent (Korean, Japanese) goes back together.
+    glib::normalize(folded, glib::NormalizeMode::DefaultCompose).into()
 }
 
 /// "chas pav" → `"chas"* "pav"*`: every word must match the start of a word.
@@ -630,7 +651,7 @@ const ALBUM_SONGS: &str = "SELECT id, title, artist, track, disc_number, album, 
 
 /// What a search (or the favourites) found: album ids (the albums themselves
 /// are in memory) and
-/// songs, best matches first.
+/// songs: first those that start with the searched text, then the best matches.
 pub(crate) struct SearchResults {
     pub(crate) album_ids: Vec<String>,
     pub(crate) songs: Vec<subsonic::Song>,
@@ -645,22 +666,23 @@ pub(crate) fn search(server: &str, query: &str, limit: usize) -> rusqlite::Resul
             songs: Vec::new(),
         });
     };
-    with_connection(|conn| search_with(conn, server, &fts, limit))
+    with_connection(|conn| search_with(conn, server, &fts, &fold(query.trim()), limit))
 }
 
 fn search_with(
     conn: &Connection,
     server: &str,
     fts: &str,
+    start: &str,
     limit: usize,
 ) -> rusqlite::Result<SearchResults> {
     let mut stmt = conn.prepare_cached(
         "SELECT id FROM albums_fts
          WHERE albums_fts MATCH ?2 AND server = ?1
-         ORDER BY rank LIMIT ?3",
+         ORDER BY instr(text, ?4) = 1 DESC, rank LIMIT ?3",
     )?;
     let album_ids = stmt
-        .query_map(params![server, fts, limit as i64], |row| row.get(0))?
+        .query_map(params![server, fts, limit as i64, start], |row| row.get(0))?
         .collect::<rusqlite::Result<Vec<String>>>()?;
 
     let mut stmt = conn.prepare_cached(
@@ -669,10 +691,10 @@ fn search_with(
                 s.sampling_rate, s.starred, s.artist_id, s.composer
          FROM songs_fts f JOIN songs s ON s.server = f.server AND s.id = f.id
          WHERE songs_fts MATCH ?2 AND f.server = ?1
-         ORDER BY f.rank LIMIT ?3",
+         ORDER BY instr(f.text, ?4) = 1 DESC, f.rank LIMIT ?3",
     )?;
     let songs = stmt
-        .query_map(params![server, fts, limit as i64], song_from_row)?
+        .query_map(params![server, fts, limit as i64, start], song_from_row)?
         .collect::<rusqlite::Result<Vec<_>>>()?;
 
     Ok(SearchResults { album_ids, songs })
@@ -870,7 +892,7 @@ mod tests {
         assert_eq!(albums[0].created, None);
         with_connection(|conn| {
             let version: i64 = conn.query_row("PRAGMA user_version", [], |row| row.get(0))?;
-            assert_eq!(version, 9);
+            assert_eq!(version, 10);
             let mode: String = conn.query_row("PRAGMA journal_mode", [], |row| row.get(0))?;
             assert_eq!(mode, "wal");
             Ok(())
@@ -1078,6 +1100,84 @@ mod tests {
         // Fewer songs than asked for: all of them.
         assert_eq!(random_songs_of_year(SERVER, 1966, 50).unwrap().len(), 30);
         assert!(random_songs_of_year(SERVER, 1967, 50).unwrap().is_empty());
+    }
+
+    #[test]
+    fn search_ignores_every_accent() {
+        let _temporary = Temporary::new("accents");
+        save_albums(
+            SERVER,
+            &[
+                album("bjork", "Debut", "Björk", 1993),
+                album("lodz", "Łódź", "Ørsted", 2000),
+                album("lemonade", "Lemonade", "Beyoncé", 2016),
+            ],
+        )
+        .unwrap();
+        save_songs(SERVER, &[song("s", "Señorita Ærø Straße", "bjork", 1, 1)]).unwrap();
+        for (query, found) in [
+            ("bjork", "bjork"),
+            ("björk", "bjork"),
+            ("lodz", "lodz"),
+            ("orsted", "lodz"),
+            ("beyonce", "lemonade"),
+            ("BEYONCÉ", "lemonade"),
+        ] {
+            let albums = search(SERVER, query, 10).unwrap().album_ids;
+            assert_eq!(albums, [found], "{query}");
+        }
+        for query in ["senorita", "aero", "strasse", "straße"] {
+            let songs = search(SERVER, query, 10).unwrap().songs;
+            assert_eq!(ids(&songs), ["s"], "{query}");
+        }
+    }
+
+    #[test]
+    fn what_starts_with_the_searched_text_comes_first() {
+        let _temporary = Temporary::new("starts");
+        save_albums(
+            SERVER,
+            &[
+                album("artist", "X", "Élan", 2000),
+                album("inside", "My Elan", "Y", 2000),
+                album(
+                    "start",
+                    "Élan Vital and Many Other Words of a Long Title",
+                    "Z",
+                    2000,
+                ),
+            ],
+        )
+        .unwrap();
+        let mut songs = vec![song("inside", "Your Elan", "a", 1, 1)];
+        songs.push(song(
+            "start",
+            "Élan Vital and Many Other Words of a Long Title",
+            "a",
+            1,
+            2,
+        ));
+        save_songs(SERVER, &songs).unwrap();
+        for query in ["elan", "élan", " Elan "] {
+            let found = search(SERVER, query, 10).unwrap();
+            assert_eq!(found.album_ids[0], "start", "{query}");
+            assert_eq!(found.album_ids.len(), 3, "{query}");
+            assert_eq!(ids(&found.songs), ["start", "inside"], "{query}");
+        }
+        // The first ones are also the ones kept when there are too many.
+        assert_eq!(search(SERVER, "elan", 1).unwrap().album_ids, ["start"]);
+    }
+
+    #[test]
+    fn version_10_asks_for_a_full_sync_that_folds_the_index() {
+        let _temporary = Temporary::new("fold");
+        mark_synced(SERVER, Some("2026-10-31T21:26:55Z")).unwrap();
+        with_connection(|conn| {
+            conn.execute_batch("PRAGMA user_version = 9;")?;
+            migrate(conn)
+        })
+        .unwrap();
+        assert_eq!(last_scan(SERVER).unwrap(), None);
     }
 
     #[test]
@@ -1289,6 +1389,9 @@ mod tests {
     #[test]
     fn folding_and_queries() {
         assert_eq!(fold("Łódź ĄĆĘŃÓŚŹŻ"), "lodz acenoszz");
+        assert_eq!(fold("Björk Beyoncé Đorđe Åsa"), "bjork beyonce dorde asa");
+        // Not accents: the letters stay whole.
+        assert_eq!(fold("ガラス 한국"), "ガラス 한국");
         assert_eq!(
             fts_query("chas  pav").as_deref(),
             Some("\"chas\"* \"pav\"*")

@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: vumi\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-25 12:21+0100\n"
+"POT-Creation-Date: 2026-12-25 13:23+0100\n"
 "PO-Revision-Date: 2026-09-27 20:40+0200\n"
 "Last-Translator: Tomasz Bojanowski <tomasz@bojanowski.me>\n"
 "Language-Team: Polish\n"
@@ -408,7 +408,7 @@ msgstr "Następny utwór"
 msgid "Change Repeat Mode"
 msgstr "Zmiana trybu powtarzania"
 
-#: app/src/main.rs:977 app/src/main_view.blp:150 app/src/preferences.blp:174
+#: app/src/main.rs:977 app/src/main_view.blp:151 app/src/preferences.blp:174
 #: app/src/preferences.blp:185
 msgid "Library"
 msgstr "Biblioteka"
@@ -417,7 +417,7 @@ msgstr "Biblioteka"
 msgid "Search Library"
 msgstr "Wyszukiwanie w bibliotece"
 
-#: app/src/main.rs:980 app/src/main_view.blp:57 app/src/main_view.blp:510
+#: app/src/main.rs:980 app/src/main_view.blp:57 app/src/main_view.blp:511
 msgid "Sync Library"
 msgstr "Synchronizuj bibliotekę"
 
@@ -425,78 +425,78 @@ msgstr "Synchronizuj bibliotekę"
 msgid "General"
 msgstr "Ogólne"
 
-#: app/src/main.rs:986 app/src/main_view.blp:517
+#: app/src/main.rs:986 app/src/main_view.blp:518
 msgid "Preferences"
 msgstr "Preferencje"
 
-#: app/src/main.rs:987 app/src/main_view.blp:522
+#: app/src/main.rs:987 app/src/main_view.blp:523
 msgid "Keyboard Shortcuts"
 msgstr "Skróty klawiszowe"
 
-#: app/src/main.rs:988 app/src/main_view.blp:532
+#: app/src/main.rs:988 app/src/main_view.blp:533
 msgid "Quit"
 msgstr "Zakończ"
 
-#: app/src/main_view.rs:297
+#: app/src/main_view.rs:309
 msgid "No Favorites"
 msgstr "Brak ulubionych"
 
-#: app/src/main_view.rs:298
+#: app/src/main_view.rs:310
 msgid "Star albums and songs to see them here."
 msgstr "Albumy i utwory oznaczone gwiazdką pojawią się tutaj."
 
-#: app/src/main_view.rs:478 app/src/main_view.rs:548
+#: app/src/main_view.rs:490 app/src/main_view.rs:560
 msgid "Connecting…"
 msgstr "Łączenie…"
 
 #. Translators: {server} is the server software (e.g. navidrome), {version} its version.
-#: app/src/main_view.rs:500
+#: app/src/main_view.rs:512
 #, rust-format
 msgid "Connected to {server} {version}"
 msgstr "Połączono z serwerem {server} {version}"
 
-#: app/src/main_view.rs:506 app/src/preferences.rs:263
+#: app/src/main_view.rs:518 app/src/preferences.rs:263
 msgid "Connected"
 msgstr "Połączono"
 
-#: app/src/main_view.rs:536
+#: app/src/main_view.rs:548
 msgid "Offline"
 msgstr "Brak połączenia"
 
 #. Translators: the banner on every page while the server cannot be reached.
-#: app/src/main_view.rs:562
+#: app/src/main_view.rs:574
 msgid "Offline — showing the library saved on this computer"
 msgstr ""
 "Brak połączenia – wyświetlana jest biblioteka zapisana na tym komputerze"
 
-#: app/src/main_view.rs:563 app/src/main_view.rs:572
+#: app/src/main_view.rs:575 app/src/main_view.rs:584
 msgid "Retry"
 msgstr "Spróbuj ponownie"
 
 #. Translators: a button on the banner; it opens a dialog with the server's certificate.
-#: app/src/main_view.rs:570
+#: app/src/main_view.rs:582
 msgid "Check…"
 msgstr "Sprawdź…"
 
-#: app/src/main_view.rs:1654
+#: app/src/main_view.rs:1668
 msgid "Recently Starred"
 msgstr "Ostatnio polubione"
 
-#: app/src/main_view.rs:1655 app/src/song_menu.rs:475
+#: app/src/main_view.rs:1669 app/src/song_menu.rs:475
 msgid "Title"
 msgstr "Tytuł"
 
-#: app/src/main_view.rs:1656 app/src/main_view.blp:481 app/src/song_menu.rs:476
+#: app/src/main_view.rs:1670 app/src/main_view.blp:482 app/src/song_menu.rs:476
 msgid "Artist"
 msgstr "Wykonawca"
 
-#: app/src/main_view.rs:1876 app/src/album_page.rs:1121
+#: app/src/main_view.rs:1890 app/src/album_page.rs:1121
 #: app/src/now_playing.rs:352 app/src/mini_player.rs:129
 #: app/src/playlist_page.blp:115
 msgid "Play"
 msgstr "Odtwórz"
 
-#: app/src/main_view.rs:1961 app/src/song_menu.rs:553
+#: app/src/main_view.rs:1975 app/src/song_menu.rs:553
 msgid "Something went wrong"
 msgstr "Wystąpił nieoczekiwany błąd"
 
@@ -508,80 +508,80 @@ msgstr "Ukryj panel boczny"
 msgid "Main Menu"
 msgstr "Menu główne"
 
-#: app/src/main_view.blp:67
+#: app/src/main_view.blp:68
 msgctxt "placeholder"
 msgid "Search Library"
 msgstr "Wyszukaj w bibliotece"
 
-#: app/src/main_view.blp:113 app/src/main_view.blp:119
-#: app/src/main_view.blp:125
+#: app/src/main_view.blp:114 app/src/main_view.blp:120
+#: app/src/main_view.blp:126
 msgid "Start"
 msgstr "Start"
 
-#: app/src/main_view.blp:131 app/src/main_view.blp:163
-#: app/src/main_view.blp:226 app/src/main_view.blp:321
-#: app/src/main_view.blp:361
+#: app/src/main_view.blp:132 app/src/main_view.blp:164
+#: app/src/main_view.blp:227 app/src/main_view.blp:322
+#: app/src/main_view.blp:362
 msgid "Show Sidebar"
 msgstr "Wyświetl panel boczny"
 
-#: app/src/main_view.blp:147 app/src/main_view.blp:155
-#: app/src/main_view.blp:182 app/src/artist_page.blp:95
+#: app/src/main_view.blp:148 app/src/main_view.blp:156
+#: app/src/main_view.blp:183 app/src/artist_page.blp:95
 #: app/src/results_view.blp:28
 msgid "Albums"
 msgstr "Albumy"
 
-#: app/src/main_view.blp:171
+#: app/src/main_view.blp:172
 msgid "Sort"
 msgstr "Sortuj"
 
-#: app/src/main_view.blp:212 app/src/main_view.blp:218
-#: app/src/main_view.blp:238
+#: app/src/main_view.blp:213 app/src/main_view.blp:219
+#: app/src/main_view.blp:239 app/src/search_page.blp:27
 msgid "Artists"
 msgstr "Wykonawcy"
 
-#: app/src/main_view.blp:265
+#: app/src/main_view.blp:266
 msgid "Jump to Letter"
 msgstr "Przejdź do litery"
 
-#: app/src/main_view.blp:303 app/src/main_view.blp:311
+#: app/src/main_view.blp:304 app/src/main_view.blp:312
 #: app/src/favorites_header.blp:64
 msgid "Favorites"
 msgstr "Ulubione"
 
-#: app/src/main_view.blp:306
+#: app/src/main_view.blp:307
 msgid "Collections"
 msgstr "Kolekcje"
 
-#: app/src/main_view.blp:347 app/src/main_view.blp:353 app/src/song_menu.rs:412
+#: app/src/main_view.blp:348 app/src/main_view.blp:354 app/src/song_menu.rs:412
 msgid "Playlists"
 msgstr "Listy odtwarzania"
 
-#: app/src/main_view.blp:373
+#: app/src/main_view.blp:374
 msgid "No Playlists"
 msgstr "Brak list odtwarzania"
 
-#: app/src/main_view.blp:374
+#: app/src/main_view.blp:375
 msgid "Playlists from the server appear here"
 msgstr "Listy odtwarzania z serwera pojawią się tutaj"
 
-#: app/src/main_view.blp:475 app/src/queue_page.rs:416
+#: app/src/main_view.blp:476 app/src/queue_page.rs:416
 #: app/src/playlist_page.rs:587
 msgid "Name"
 msgstr "Nazwa"
 
-#: app/src/main_view.blp:487
+#: app/src/main_view.blp:488
 msgid "Year (Newest)"
 msgstr "Rok (od najnowszych)"
 
-#: app/src/main_view.blp:493
+#: app/src/main_view.blp:494
 msgid "Year (Oldest)"
 msgstr "Rok (od najstarszych)"
 
-#: app/src/main_view.blp:499 app/src/start_page.blp:103
+#: app/src/main_view.blp:500 app/src/start_page.blp:103
 msgid "Recently Added"
 msgstr "Ostatnio dodane"
 
-#: app/src/main_view.blp:527
+#: app/src/main_view.blp:528
 msgid "About Vumi"
 msgstr "O aplikacji Vumi"
 
@@ -1333,15 +1333,15 @@ msgstr "%-e %B %Y"
 msgid "Songs"
 msgstr "Utwory"
 
-#: app/src/results_view.rs:561
+#: app/src/results_view.rs:564
 msgid "Move Up"
 msgstr "Przesuń w górę"
 
-#: app/src/results_view.rs:564
+#: app/src/results_view.rs:567
 msgid "Move Down"
 msgstr "Przesuń w dół"
 
-#: app/src/results_view.rs:567
+#: app/src/results_view.rs:570
 msgid "Remove from Playlist"
 msgstr "Usuń z listy odtwarzania"
 
@@ -1512,13 +1512,21 @@ msgstr "Za mało podobnych utworów"
 msgid "No similar songs found"
 msgstr "Nie znaleziono podobnych utworów"
 
-#: app/src/search_page.rs:45
+#: app/src/search_page.rs:64
 msgid "No Results"
 msgstr "Brak wyników"
 
-#: app/src/search_page.rs:46
+#: app/src/search_page.rs:65
 msgid "Try other words"
 msgstr "Można spróbować innych słów"
+
+#: app/src/search_page.rs:71
+msgid "Previous Artists"
+msgstr "Wyświetl poprzednich wykonawców"
+
+#: app/src/search_page.rs:72
+msgid "Next Artists"
+msgstr "Wyświetl następnych wykonawców"
 
 #. Translators: the name of the saved password in the keyring (the
 #. Passwords app shows it); {server} is the address of the server.

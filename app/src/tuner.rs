@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Duration;
 
-use crate::main_view::artist_sort_key;
+use crate::library::fold;
 use crate::shelf::LazyRow;
 use crate::year_scale::YearScale;
 
@@ -444,8 +444,8 @@ pub(crate) fn albums_of_year(
             .filter(|name| !name.trim().is_empty());
         (
             artist.is_none(),
-            artist.map(artist_sort_key).unwrap_or_default(),
-            artist_sort_key(&album.name),
+            artist.map(fold).unwrap_or_default(),
+            fold(&album.name),
             album.id.clone(),
         )
     });

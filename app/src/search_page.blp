@@ -3,7 +3,7 @@ using Adw 1;
 
 translation-domain "vumi";
 
-// Search results: the shared results view on top of the library.
+// Search results: the artists found, and under them the shared results view.
 template $VumiSearchPage: Adw.NavigationPage {
   title: _("Search");
 
@@ -13,4 +13,47 @@ template $VumiSearchPage: Adw.NavigationPage {
 
     content: $VumiResultsView results {};
   };
+}
+
+// The artists found, above the albums (ResultsView::set_header_top).
+Box artists_section {
+  orientation: vertical;
+  visible: false;
+
+  Box {
+    spacing: 8;
+
+    Label {
+      label: _("Artists");
+      xalign: 0;
+
+      styles [
+        "title-4",
+      ]
+    }
+
+    // ‹ ›: move the row by what is visible (add_arrows, connect_arrows).
+    Box artists_arrows {
+      hexpand: true;
+      halign: end;
+    }
+  }
+
+  // One row of artists; it scrolls sideways when they do not all fit. A card
+  // has 12 px of room around it: the row reaches out as far (style.css), so the
+  // pictures line up with the heading.
+  ScrolledWindow artists_scroll {
+    vscrollbar-policy: never;
+    // The ‹ › buttons move the row; no scrollbar over the names.
+    hscrollbar-policy: external;
+
+    styles [
+      "artists-found",
+    ]
+
+    child: Box artists_row {
+      halign: start;
+      spacing: 12;
+    };
+  }
 }
