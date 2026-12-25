@@ -397,9 +397,12 @@ button.shelf-card {
 
 /* The row of "Continue Listening" tiles: a card's outline and shadow lie
    outside it, and the scroller would cut them, so it reaches 6 px further out
-   and the tiles stay where they were. */
+   and the tiles stay where they were. A scroller asks for no width of its own:
+   without the least width the margins would make it less than nothing, which
+   GTK warns about. */
 .continue-tiles {
   margin: -6px;
+  min-width: 12px;
 }
 
 .continue-tiles > viewport > box {
@@ -585,9 +588,10 @@ picture.letterbox {
 }
 
 /* The artists a search found: the row reaches out by the room around its cards
-   (search_page.blp). */
+   (search_page.blp); the least width as for .continue-tiles. */
 scrolledwindow.artists-found {
   margin: 0 -12px -12px;
+  min-width: 24px;
 }
 
 /* Album cards in a flow box (Favorites, search): the covers line up with
