@@ -564,6 +564,7 @@ fn auto_connect(
     let main = main.clone();
 
     glib::spawn_future_local(async move {
+        let (saved_url, saved_user) = (url.clone(), user.clone());
         let result = runtime()
             .spawn(async move {
                 let password = match secrets::load_password(&url, &user).await {
@@ -574,10 +575,18 @@ fn auto_connect(
                         return Saved::Unreadable;
                     }
                 };
-                let client =
-                    subsonic::Client::with_trust(&url, &user, &password, certificate::trust());
+                let server = match subsonic::saved_server(&url, certificate::trust()).await {
+                    Ok(server) => server,
+                    Err(e) => return Saved::NoServer(e),
+                };
+                let client = server.client(&user, &password);
                 let ping = client.ping().await;
-                Saved::Ping(client, Box::new(ping))
+                Saved::Ping {
+                    client,
+                    ping: Box::new(ping),
+                    address: server.address,
+                    password,
+                }
             })
             .await;
 
@@ -588,8 +597,20 @@ fn auto_connect(
             return;
         }
         let to_login = match result {
-            Ok(Saved::Ping(client, ping)) => match *ping {
+            Ok(Saved::Ping {
+                client,
+                ping,
+                address,
+                password,
+            }) => match *ping {
                 Ok(response) => {
+                    // From http to https, with a certificate the user trusted:
+                    // the account moves to the new address.
+                    if address != saved_url.trim_end_matches('/') {
+                        let old = Some(saved_url);
+                        login_page::save_account(&main, address, saved_user, password, old);
+                        main.load_cached(client.server_key());
+                    }
                     main.show_connected(&response, client);
                     false
                 }
@@ -608,6 +629,10 @@ fn auto_connect(
                     false
                 }
             },
+            Ok(Saved::NoServer(e)) => {
+                main.show_offline(&e);
+                false
+            }
             Ok(Saved::Missing) => true,
             Ok(Saved::Unreadable) => {
                 if let Some(page) = login_page.downcast_ref::<LoginPage>() {
@@ -635,11 +660,16 @@ enum Saved {
     Missing,
     /// The keyring could not be read: the login page, saying so.
     Unreadable,
+    /// No server to send the password to.
+    NoServer(subsonic::Error),
     /// The server's answer to the saved password.
-    Ping(
-        subsonic::Client,
-        Box<Result<subsonic::Response, subsonic::Error>>,
-    ),
+    Ping {
+        client: subsonic::Client,
+        ping: Box<Result<subsonic::Response, subsonic::Error>>,
+        /// The server's address: the saved one, or the https one it has now.
+        address: String,
+        password: String,
+    },
 }
 
 /// Human-readable message for each kind of connection error.

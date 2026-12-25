@@ -7,7 +7,7 @@ use trust::Insecure;
 mod find;
 mod trust;
 
-pub use find::{Server, find_server};
+pub use find::{Server, find_server, saved_server};
 pub use trust::{Refused, Trust};
 
 const API_VERSION: &str = "1.16.1";

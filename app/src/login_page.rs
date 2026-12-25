@@ -101,11 +101,10 @@ impl LoginPage {
         // A weak reference, so the button does not keep its own page alive forever.
         let page_weak = page.downgrade();
         let nav = nav.clone();
-        let settings = settings.clone();
         let main = main.clone();
         imp.connect_button.connect_clicked(move |_| {
             if let Some(page) = page_weak.upgrade() {
-                page.try_connect(&nav, &settings, &main);
+                page.try_connect(&nav, &main);
             }
         });
 
@@ -135,7 +134,7 @@ impl LoginPage {
         imp.error_label.set_visible(true);
     }
 
-    fn try_connect(&self, nav: &adw::NavigationView, settings: &gio::Settings, main: &MainView) {
+    fn try_connect(&self, nav: &adw::NavigationView, main: &MainView) {
         let imp = self.imp();
         let url = imp.url_row.text().to_string();
         let user = imp.user_row.text().trim().to_string();
@@ -147,7 +146,6 @@ impl LoginPage {
 
         let page = self.clone();
         let nav = nav.clone();
-        let settings = settings.clone();
         let main = main.clone();
 
         // Runs on the GTK main loop; only the network calls go to tokio.
@@ -174,29 +172,7 @@ impl LoginPage {
 
             match result {
                 Ok(Ok(response)) => {
-                    // Saved only after success, so a typo is never remembered.
-                    let _ = settings.set_string("server-url", &url);
-                    certificate::save(&url);
-                    let _ = settings.set_string("username", &user);
-                    // In the background. If the keyring refuses it, the next
-                    // start asks for the password again: the window says so.
-                    let saving = runtime().spawn(async move {
-                        secrets::save_password(&url, &user, &password)
-                            .await
-                            .map_err(|e| e.to_string())
-                    });
-                    let shown = main.downgrade();
-                    glib::spawn_future_local(async move {
-                        let failure = match saving.await {
-                            Ok(Ok(())) => return,
-                            Ok(Err(e)) => e,
-                            Err(e) => e.to_string(),
-                        };
-                        eprintln!("Could not save the password: {failure}");
-                        if let Some(main) = shown.upgrade() {
-                            crate::toast(&main, &gettext("Could not save the password"));
-                        }
-                    });
+                    save_account(&main, url, user, password, None);
                     // As at startup: the local copy first, the server after it.
                     main.load_cached(client.server_key());
                     main.show_connected(&response, client);
@@ -280,4 +256,45 @@ impl LoginPage {
         self.imp().password_row.set_text("");
         self.imp().unencrypted.replace(None);
     }
+}
+
+/// Keeps the account for the next starts: only after the server has accepted
+/// it, so a typo is never remembered. `moved_from` is the address the account
+/// had before, if it has moved: the password kept for that one goes.
+pub(crate) fn save_account(
+    main: &MainView,
+    url: String,
+    user: String,
+    password: String,
+    moved_from: Option<String>,
+) {
+    let settings = crate::settings();
+    let _ = settings.set_string("server-url", &url);
+    certificate::save(&url);
+    let _ = settings.set_string("username", &user);
+    // In the background. If the keyring refuses it, the next start asks for
+    // the password again: the window says so.
+    let saving = runtime().spawn(async move {
+        secrets::save_password(&url, &user, &password)
+            .await
+            .map_err(|e| e.to_string())?;
+        if let Some(old) = moved_from
+            && let Err(e) = secrets::delete_password(&old, &user).await
+        {
+            eprintln!("Could not remove the password of the old address: {e}");
+        }
+        Ok(())
+    });
+    let shown = main.downgrade();
+    glib::spawn_future_local(async move {
+        let failure = match saving.await {
+            Ok(Ok(())) => return,
+            Ok(Err(e)) => e,
+            Err(e) => e.to_string(),
+        };
+        eprintln!("Could not save the password: {failure}");
+        if let Some(main) = shown.upgrade() {
+            crate::toast(&main, &gettext("Could not save the password"));
+        }
+    });
 }

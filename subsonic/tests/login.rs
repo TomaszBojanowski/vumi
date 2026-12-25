@@ -6,7 +6,7 @@ mod tls;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, LazyLock};
 
-use subsonic::{Client, Error, Refused, Trust, find_server};
+use subsonic::{Client, Error, Refused, Trust, find_server, saved_server};
 use tls::{Certificates, Server};
 
 /// Every test starts here, before it makes a client.
@@ -284,4 +284,49 @@ async fn a_saved_account_connects_without_a_question() {
     let error = refused(client(&secure, &Trust::default()).ping().await);
     assert!(error.expired.is_some());
     assert_eq!(secure.requests().len(), before);
+}
+
+/// An account saved with an http address whose server has moved to https.
+#[tokio::test]
+async fn a_saved_http_account_asks_about_the_certificate_it_is_sent_to() {
+    let secure = Server::https(&CERTIFICATES.self_signed("moved"));
+    let plain = Server::http();
+    plain.redirect_to(&secure.url("https"));
+    let trust = Trust::default();
+    let saved = plain.url("http");
+    let connect = async || {
+        let server = saved_server(&saved, &trust).await?;
+        server.client("user", "password").ping().await?;
+        Ok(server.address)
+    };
+    for _ in 0..2 {
+        let asked = refused(connect().await);
+        assert_eq!(asked.address, secure.url("https"));
+        assert!(!plain.got_a_login() && !secure.got_a_login());
+    }
+    trust.accept(&secure.url("https"), refused(connect().await).certificate);
+    assert_eq!(connect().await.unwrap(), secure.url("https"));
+    assert!(!plain.got_a_login() && secure.got_a_login());
+}
+
+#[tokio::test]
+async fn other_saved_accounts_connect_as_before() {
+    let trusted = Server::https(&CERTIFICATES.trusted("as-before"));
+    let unknown = Server::https(&CERTIFICATES.self_signed("elsewhere"));
+    let plain = Server::http();
+    let trust = Trust::default();
+    let address = async |saved: String| Ok(saved_server(&saved, &trust).await?.address);
+    assert_eq!(address(plain.url("http")).await.unwrap(), plain.url("http"));
+    assert_eq!(
+        address(trusted.url("https")).await.unwrap(),
+        trusted.url("https")
+    );
+    // Sent to a certificate the computer trusts: the address stays.
+    plain.redirect_to(&trusted.url("https"));
+    assert_eq!(address(plain.url("http")).await.unwrap(), plain.url("http"));
+    // To another server with an unknown one: no question, and no login.
+    plain.redirect_to(&format!("https://localhost:{}", unknown.port));
+    let error: subsonic::Result<String> = address(plain.url("http")).await;
+    assert!(matches!(error, Err(Error::NotSecure(_))));
+    assert!(!plain.got_a_login() && !unknown.got_a_login());
 }

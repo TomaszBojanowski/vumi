@@ -55,6 +55,28 @@ pub async fn find_server(typed: &str, trust: &Trust) -> Result<Server> {
     }
 }
 
+/// The server of a saved account. One saved with http is asked first, without
+/// the login: it may send to https now, and to a certificate the computer does
+/// not know (Error::Certificate). Accepted, the https address is the account's
+/// from then on; in any other case the address stays the saved one.
+pub async fn saved_server(saved: &str, trust: &Trust) -> Result<Server> {
+    if saved.starts_with("http:") {
+        match find_server(saved, trust).await {
+            Ok(server) if trust.accepted_at(&server.address).is_some() => return Ok(server),
+            // An answer like no other server's without a login: with one it
+            // may still be the server of the account.
+            Ok(_) | Err(Error::BadResponse(_)) => {}
+            Err(error) => return Err(error),
+        }
+    }
+    let address = saved.trim_end_matches('/').to_owned();
+    Ok(Server {
+        http: http_client(&address, trust, true),
+        address,
+        trust: trust.clone(),
+    })
+}
+
 fn check(address: &str) -> Result<()> {
     let url = reqwest::Url::parse(address).map_err(|e| Error::InvalidAddress(e.to_string()))?;
     if !matches!(url.scheme(), "http" | "https") {
