@@ -31,6 +31,7 @@ fn scenarios_with_a_real_playbin() {
     crate::player::tests::a_finished_listen_waits_for_the_server(&mut failures);
     crate::player::tests::a_listen_goes_on_after_a_failed_stream(&mut failures);
     crate::player::tests::repeat_keeps_endless_radio_out(&mut failures);
+    crate::player::tests::what_is_done_while_endless_radio_waits_counts(&mut failures);
     if !failures.is_empty() {
         keep_failures(&failures);
     }
@@ -99,13 +100,18 @@ pub(crate) fn silent_wav(seconds: u32) -> Vec<u8> {
 /// response, but they show that the server is there). It can go away (its
 /// port refuses connections, and streams on their way are cut off) and come
 /// back on the same port, send streams at twice their pace instead of at
-/// once, as over a real network, and answer with text instead of sound.
+/// once, as over a real network, answer with text instead of sound, and give
+/// similar songs once it is told to.
 pub(crate) struct Server {
     pub(crate) url: String,
     up: Arc<AtomicBool>,
     listening: Arc<AtomicBool>,
     paced: Arc<AtomicBool>,
     not_audio: Arc<AtomicBool>,
+    /// The songs similar to any, by id; asked for them, it waits while they
+    /// are held.
+    similar: Arc<std::sync::Mutex<Vec<String>>>,
+    similar_held: Arc<AtomicBool>,
     /// The first line of every request (with its query: the test's own login).
     requests: Arc<std::sync::Mutex<Vec<String>>>,
 }
@@ -120,12 +126,16 @@ impl Server {
             listening: Arc::new(AtomicBool::new(true)),
             paced: Arc::new(AtomicBool::new(false)),
             not_audio: Arc::new(AtomicBool::new(false)),
+            similar: Arc::default(),
+            similar_held: Arc::new(AtomicBool::new(false)),
             requests: Arc::default(),
         };
         let up = server.up.clone();
         let listening = server.listening.clone();
         let paced = server.paced.clone();
         let not_audio = server.not_audio.clone();
+        let similar = server.similar.clone();
+        let similar_held = server.similar_held.clone();
         let requests = server.requests.clone();
         let wav: Arc<[u8]> = wav.into();
         std::thread::spawn(move || {
@@ -142,7 +152,7 @@ impl Server {
                     let _ = listener.set_nonblocking(true);
                     listener.accept().ok()
                 });
-                let Some((stream, _)) = accepted else {
+                let Some((mut stream, _)) = accepted else {
                     std::thread::sleep(Duration::from_millis(5));
                     continue;
                 };
@@ -150,7 +160,20 @@ impl Server {
                 let (wav, up, requests) = (wav.clone(), up.clone(), requests.clone());
                 let paced = paced.load(Ordering::SeqCst);
                 let not_audio = not_audio.load(Ordering::SeqCst);
-                std::thread::spawn(move || answer(stream, &wav, &up, paced, not_audio, &requests));
+                let (similar, similar_held) = (similar.clone(), similar_held.clone());
+                std::thread::spawn(move || {
+                    let request = read_request(&mut stream, &requests);
+                    if request.contains("/getSimilarSongs") {
+                        while similar_held.load(Ordering::SeqCst) {
+                            std::thread::sleep(Duration::from_millis(5));
+                        }
+                        let ids = similar.lock().map(|ids| ids.clone()).unwrap_or_default();
+                        if !ids.is_empty() {
+                            return give_similar(stream, &ids);
+                        }
+                    }
+                    answer(stream, &request, &wav, &up, paced, not_audio);
+                });
             }
         });
         server
@@ -177,26 +200,60 @@ impl Server {
         self.not_audio.store(not_audio, Ordering::SeqCst);
     }
 
+    /// Songs with these ids are similar to any from now on.
+    pub(crate) fn set_similar(&self, ids: &[&str]) {
+        *self.similar.lock().expect("similar songs") =
+            ids.iter().map(|id| id.to_string()).collect();
+    }
+
+    /// Requests for similar songs wait for their answer, or get it now.
+    pub(crate) fn hold_similar(&self, held: bool) {
+        self.similar_held.store(held, Ordering::SeqCst);
+    }
+
     /// The first lines of the requests that came so far.
     pub(crate) fn requests(&self) -> Vec<String> {
         self.requests.lock().map(|r| r.clone()).unwrap_or_default()
     }
 }
 
+/// The request, its first line noted in `requests`.
+fn read_request(stream: &mut TcpStream, requests: &std::sync::Mutex<Vec<String>>) -> String {
+    let mut request = [0u8; 4096];
+    let read = stream.read(&mut request).unwrap_or(0);
+    let request = String::from_utf8_lossy(&request[..read]).into_owned();
+    if let (Some(first), Ok(mut requests)) = (request.lines().next(), requests.lock()) {
+        requests.push(first.to_owned());
+    }
+    request
+}
+
+/// The Subsonic answer to getSimilarSongs: the songs `ids`.
+fn give_similar(mut stream: TcpStream, ids: &[String]) {
+    let songs: Vec<String> = ids
+        .iter()
+        .map(|id| format!(r#"{{"id":"{id}","title":"{id}"}}"#))
+        .collect();
+    let body = format!(
+        r#"{{"subsonic-response":{{"status":"ok","version":"1.16.1","similarSongs":{{"song":[{}]}}}}}}"#,
+        songs.join(",")
+    );
+    let _ = write!(
+        stream,
+        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\
+         Connection: close\r\n\r\n{body}",
+        body.len()
+    );
+}
+
 fn answer(
     mut stream: TcpStream,
+    request: &str,
     wav: &[u8],
     up: &AtomicBool,
     paced: bool,
     not_audio: bool,
-    requests: &std::sync::Mutex<Vec<String>>,
 ) {
-    let mut request = [0u8; 4096];
-    let read = stream.read(&mut request).unwrap_or(0);
-    let request = String::from_utf8_lossy(&request[..read]);
-    if let (Some(first), Ok(mut requests)) = (request.lines().next(), requests.lock()) {
-        requests.push(first.to_owned());
-    }
     let (kind, whole): (&str, &[u8]) = if not_audio {
         ("text/plain", b"This is not a sound.")
     } else {

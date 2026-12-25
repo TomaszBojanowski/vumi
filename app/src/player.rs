@@ -63,6 +63,9 @@ pub(crate) struct Player {
     /// Counts the user's commands (play, stop, changes to the queue). Requests
     /// to the server remember it; an answer for an older command is dropped.
     command: Cell<u64>,
+    /// Counts what ends a wait for Endless Radio (a track loaded, a jump,
+    /// Stop): its answer counts only while the player still waits for it.
+    radio_wait: Cell<u64>,
     /// Where to jump once the new track is ready (resuming playback), and,
     /// after a failed stream, where Play goes on from.
     pending_seek: Cell<Option<f64>>,
@@ -243,6 +246,7 @@ impl Player {
                 seek_listeners: Listeners::new(),
                 leave_listeners: Listeners::new(),
                 command: Cell::new(0),
+                radio_wait: Cell::new(0),
                 pending_seek: Cell::new(None),
                 checking: Cell::new(false),
                 waits_for_server: Cell::new(false),
@@ -575,6 +579,7 @@ impl Player {
         self.pending_seek.set(None);
         // Nor may a gapless switch of the previous one move this track on.
         self.forget_switch();
+        self.end_radio_wait();
         let song = self.queue.borrow().get(index).cloned();
         let client = self.client.borrow().clone();
         let (Some(song), Some(client)) = (song, client) else {
@@ -587,7 +592,7 @@ impl Player {
                 && endless_radio()
                 && crate::similar::available()
             {
-                self.extend_with_similar();
+                self.extend_with_similar(index == self.position.get());
                 return;
             }
             // Past the end of the queue: stop. The last track stays current,
@@ -756,6 +761,8 @@ impl Player {
         if self.is_active() {
             self.jumped_from.set(self.position_secs());
         }
+        // Back in the track: at its end the radio is asked again.
+        self.end_radio_wait();
         self.jump(seconds);
     }
 
@@ -1382,33 +1389,37 @@ impl Player {
     /// (as the server finds them: AudioMuse-AI, Last.fm and the like), adds
     /// those not in the queue yet and plays on, however few. Stops if there are
     /// none, and says so: a silent stop would look like a fault. If something
-    /// else was started while waiting, the answer is dropped.
-    fn extend_with_similar(&self) {
-        let queue = self.queue.borrow().clone();
-        let command = self.command.get();
-        let (Some(last), Some(client)) = (queue.last().cloned(), self.client.borrow().clone())
-        else {
+    /// else was started while waiting, the answer is dropped; after a pause
+    /// the next track waits too. `removed`: the last track was removed, so the
+    /// place in the queue is already that of the next one.
+    fn extend_with_similar(&self, removed: bool) {
+        let wait = self.radio_wait.get();
+        let last = self.queue.borrow().last().cloned();
+        let (Some(last), Some(client)) = (last, self.client.borrow().clone()) else {
             return;
         };
         gst::glib::spawn_future_local(async move {
-            let request = client.clone();
-            let last_id = last.id.clone();
             let result = crate::runtime()
-                .spawn(async move { request.similar_songs(&last_id, 50).await })
+                .spawn(async move { client.similar_songs(&last.id, 50).await })
                 .await;
 
             let player = get();
-            // Something else happened meanwhile (another queue, Stop): this
-            // answer is stale.
-            if !player.is_current(command) || !Rc::ptr_eq(&*player.queue.borrow(), &queue) {
+            if player.radio_wait.get() != wait {
                 return;
             }
+            let play = !player.next_waits();
 
-            // Repeat was turned on meanwhile: it decides what plays.
-            match repeat_mode().as_str() {
-                "queue" => return player.play_at(0),
-                "track" => return player.play_at(player.position.get()),
-                _ => {}
+            // A track was added or Repeat turned on meanwhile: that decides
+            // what plays.
+            let queue = player.queue();
+            let position = player.position.get();
+            let next = if removed {
+                player.in_queue(position)
+            } else {
+                player.following(position)
+            };
+            if next < queue.len() || repeat_mode() != "none" {
+                return player.load(next, play);
             }
 
             let known: std::collections::HashSet<&str> =
@@ -1446,8 +1457,19 @@ impl Player {
             let mut songs = queue.to_vec();
             songs.extend(new);
             player.queue.replace(songs.into());
-            player.play_at(start);
+            player.load(start, play);
         });
+    }
+
+    /// The player no longer waits for Endless Radio: an answer on its way is
+    /// dropped.
+    fn end_radio_wait(&self) {
+        self.radio_wait.set(self.radio_wait.get() + 1);
+    }
+
+    /// After a pause or Stop a track that comes next waits for Play.
+    fn next_waits(&self) -> bool {
+        matches!(*self.state.borrow(), State::Paused | State::Ended)
     }
 
     /// True if there is a track after the current one (MPRIS: CanGoNext).
@@ -1461,9 +1483,10 @@ impl Player {
 
     /// Stop (MPRIS): like reaching the end of the queue; Play starts it again.
     pub(crate) fn stop(&self) {
-        if self.current().is_some() {
+        if *self.state.borrow() != State::Idle {
             self.leave();
             self.new_command();
+            self.end_radio_wait();
             self.undo.take();
             let _ = self.playbin.set_state(gst::State::Null);
             self.set_state(State::Ended);
@@ -1578,10 +1601,9 @@ impl Player {
         let position = self.position.get();
         self.queue.replace(songs.into());
         if index == position {
-            let waits = matches!(*self.state.borrow(), State::Paused | State::Ended);
             // The next track now sits at this index; past the end, the queue
             // starts again when it repeats, or ends.
-            self.load(self.in_queue(position), !waits);
+            self.load(self.in_queue(position), !self.next_waits());
         } else {
             if index < position {
                 self.position.set(position - 1);
@@ -1692,6 +1714,7 @@ impl Player {
     /// start the old account's music again.
     pub(crate) fn reset(&self) {
         self.new_command();
+        self.end_radio_wait();
         let _ = self.playbin.set_state(gst::State::Null);
         self.pending_seek.set(None);
         self.undo.take();
@@ -2279,6 +2302,141 @@ pub(crate) mod tests {
             ));
         }
         repeat("none");
+        crate::settings()
+            .set_boolean("endless-radio", false)
+            .expect("endless-radio cannot be set");
+        player.stop();
+    }
+
+    /// With a real playbin (playbin_tests.rs runs it): while Endless Radio
+    /// waits for the server, a pause, Stop or another track counts and the
+    /// answer does not play over it; a change to the queue leaves the radio
+    /// going.
+    pub(crate) fn what_is_done_while_endless_radio_waits_counts(failures: &mut Vec<String>) {
+        use crate::playbin_tests::{Server, run_until, silent_wav};
+        use gtk::gio::prelude::*;
+        use std::time::Duration;
+        crate::settings()
+            .set_boolean("endless-radio", true)
+            .expect("endless-radio cannot be set");
+        let server = Server::start(silent_wav(24));
+        server.set_similar(&["n1", "n2"]);
+        let client = subsonic::Client::new(&server.url, "user", "password");
+        let asked = || {
+            server
+                .requests()
+                .iter()
+                .filter(|r| r.contains("getSimilarSongs"))
+                .count()
+        };
+        let player = get();
+        type Case<'a> = (&'a str, bool, &'a dyn Fn(), State, &'a str);
+        // What is done, whether the wait began with the last track removed
+        // (else with its end), and what is there after the answer.
+        let cases: [Case; 11] = [
+            ("nothing", false, &|| {}, State::Playing, "n1"),
+            (
+                "a pause",
+                false,
+                &|| player.toggle_pause(),
+                State::Paused,
+                "n1",
+            ),
+            (
+                "a pause and Play",
+                false,
+                &|| {
+                    player.toggle_pause();
+                    run_until(Duration::from_millis(100), || false);
+                    player.toggle_pause();
+                },
+                State::Playing,
+                "n1",
+            ),
+            (
+                "a pause, the last track removed",
+                true,
+                &|| player.toggle_pause(),
+                State::Paused,
+                "n1",
+            ),
+            ("Stop", false, &|| player.stop(), State::Ended, "r2"),
+            (
+                "Stop, the last track removed",
+                true,
+                &|| player.stop(),
+                State::Ended,
+                "",
+            ),
+            ("Next", false, &|| player.next(), State::Playing, "n1"),
+            (
+                "a jump back",
+                false,
+                &|| player.seek(2.0),
+                State::Playing,
+                "r2",
+            ),
+            (
+                "another track",
+                false,
+                &|| player.play_index(0),
+                State::Playing,
+                "r1",
+            ),
+            (
+                "Clear Queue",
+                false,
+                &|| player.clear_rest(),
+                State::Playing,
+                "n1",
+            ),
+            (
+                "Add to Queue",
+                false,
+                &|| {
+                    player.enqueue(client.clone(), songs(&["added"])[0].clone());
+                },
+                State::Playing,
+                "added",
+            ),
+        ];
+        for (done, removed, act, state, plays) in cases {
+            server.hold_similar(true);
+            let before = asked();
+            player.play(
+                client.clone(),
+                songs(&["r1", "r2"]).into(),
+                1,
+                QueueOf::Songs,
+            );
+            let started = run_until(Duration::from_secs(15), || {
+                player.position_secs().unwrap_or(0.0) > 0.0
+            });
+            if removed {
+                player.remove(1);
+            } else {
+                player.seek(23.8);
+            }
+            let waits = run_until(Duration::from_secs(10), || asked() > before);
+            act();
+            server.hold_similar(false);
+            // Long enough for an answer that must not play to show itself.
+            run_until(Duration::from_millis(600), || false);
+            let current = player.current().map(|song| song.id).unwrap_or_default();
+            let now = player.state.borrow().clone();
+            let sounds = player.playbin.current_state() == gst::State::Playing
+                && player.position_secs().is_some_and(|at| at < 20.0);
+            if !started
+                || !waits
+                || now != state
+                || current != plays
+                || sounds != (state == State::Playing)
+            {
+                failures.push(format!(
+                    "{done} while the radio waits: started {started}, asked {waits}, {now:?} ({current}), sound {sounds}"
+                ));
+            }
+        }
         crate::settings()
             .set_boolean("endless-radio", false)
             .expect("endless-radio cannot be set");
