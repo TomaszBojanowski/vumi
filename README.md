@@ -111,6 +111,15 @@ The GNOME runtime it needs comes from Flathub. Update with
 You need a Navidrome server, or another server that speaks the Subsonic or
 OpenSubsonic API (tested with Navidrome 0.66).
 
+**Self-signed certificates:** if your server uses a certificate you created yourself,
+Vumi shows its fingerprint the first time you connect. Compare it with the one on the server:
+
+```sh
+openssl x509 -in /path/to/certificate.pem -noout -fingerprint -sha256
+```
+
+If they match, choose **Trust and Connect**. Vumi asks again if the certificate changes.
+
 To install without the repository, download `vumi-X.Y.Z.flatpak` from
 [Releases](https://github.com/TomaszBojanowski/vumi/releases) and install it
 with `flatpak install --user vumi-X.Y.Z.flatpak`. A bundle does not
