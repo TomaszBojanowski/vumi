@@ -20,7 +20,7 @@ jobs:
         run: >
           dnf install -y --setopt=install_weak_deps=False
           git gcc pkgconf-pkg-config
-          cargo rust clippy rustfmt
+          cargo rust clippy rustfmt openssl
           gtk4-devel libadwaita-devel blueprint-compiler glib2-devel
           gstreamer1-devel gstreamer1-plugins-base-devel
           gstreamer1-plugins-good libsoup3

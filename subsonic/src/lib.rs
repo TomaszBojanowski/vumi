@@ -1,5 +1,5 @@
 use serde::Deserialize;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 const API_VERSION: &str = "1.16.1";
@@ -62,6 +62,9 @@ pub struct Client {
     /// Whether the server takes parameters in a POST body (the OpenSubsonic
     /// formPost extension); asked once, by the first call that sends a list.
     form_post: Arc<std::sync::OnceLock<bool>>,
+    /// Where the server's redirects led the last call, if anywhere: a stream
+    /// goes there at once, as the player follows none from https.
+    led_to: Arc<Mutex<Option<String>>>,
 }
 
 /// How long an answer may take. A NAS waking its disks, or busy with other
@@ -75,11 +78,36 @@ pub const ANSWER_TIMEOUT: Duration = Duration::from_secs(35);
 fn http_client(keep: bool) -> reqwest::Client {
     let mut builder = reqwest::Client::builder()
         .connect_timeout(Duration::from_secs(5))
-        .timeout(ANSWER_TIMEOUT);
+        .timeout(ANSWER_TIMEOUT)
+        .redirect(reqwest::redirect::Policy::custom(follow));
     if !keep {
         builder = builder.pool_max_idle_per_host(0);
     }
     builder.build().expect("failed to create HTTP client")
+}
+
+/// Redirects are followed, ten at most, but never from https to http: the
+/// login in the address would go out for anyone on the way to read.
+fn follow(attempt: reqwest::redirect::Attempt) -> reqwest::redirect::Action {
+    let from_https = attempt
+        .previous()
+        .last()
+        .is_some_and(|url| url.scheme() == "https");
+    if from_https && attempt.url().scheme() != "https" {
+        attempt.error("redirected from https to http")
+    } else if attempt.previous().len() > 10 {
+        attempt.error("too many redirects")
+    } else {
+        attempt.follow()
+    }
+}
+
+/// The server address in the URL of a call to `endpoint`.
+fn address_of(url: &reqwest::Url, endpoint: &str) -> Option<String> {
+    let mut url = url.clone();
+    url.set_query(None);
+    let address = url.as_str().strip_suffix(endpoint)?;
+    Some(address.strip_suffix("/rest/")?.to_owned())
 }
 
 #[derive(Deserialize)]
@@ -234,6 +262,7 @@ impl Client {
             http: http_client(true),
             fresh: Arc::default(),
             form_post: Arc::default(),
+            led_to: Arc::default(),
         }
     }
 
@@ -258,13 +287,20 @@ impl Client {
 
     /// Builds a full endpoint URL with auth and extra query parameters.
     fn build_url(&self, endpoint: &str, extra: &[(&'static str, String)]) -> Result<reqwest::Url> {
+        self.build_url_at(&self.base_url, endpoint, extra)
+    }
+
+    /// build_url() at the server address `base_url`.
+    fn build_url_at(
+        &self,
+        base_url: &str,
+        endpoint: &str,
+        extra: &[(&'static str, String)],
+    ) -> Result<reqwest::Url> {
         let mut params = self.auth_params();
         params.extend_from_slice(extra);
-        let url = reqwest::Url::parse_with_params(
-            &format!("{}/rest/{}", self.base_url, endpoint),
-            &params,
-        )
-        .map_err(|e| Error::InvalidAddress(e.to_string()))?;
+        let url = reqwest::Url::parse_with_params(&format!("{base_url}/rest/{endpoint}"), &params)
+            .map_err(|e| Error::InvalidAddress(e.to_string()))?;
         // "localhost:4533" parses too, as the scheme "localhost".
         if !matches!(url.scheme(), "http" | "https") {
             return Err(Error::InvalidAddress(format!(
@@ -327,13 +363,10 @@ impl Client {
         extra: &[(&'static str, String)],
     ) -> Result<Response> {
         let url = self.build_url(endpoint, extra)?;
-        let envelope: Envelope = http
-            .get(url)
-            .send()
-            .await?
-            .error_for_status()?
-            .json()
-            .await?;
+        let answer = http.get(url.clone()).send().await?.error_for_status()?;
+        let led_to = (*answer.url() != url).then(|| address_of(answer.url(), endpoint));
+        let envelope: Envelope = answer.json().await?;
+        *self.led_to.lock().unwrap_or_else(PoisonError::into_inner) = led_to.flatten();
         let response = envelope.response;
         if response.status == "ok" {
             return Ok(response);
@@ -394,7 +427,9 @@ impl Client {
     /// Stream URL for a song; format=raw asks for the original file, no transcoding.
     /// No network call here, so it stays synchronous.
     pub fn stream_url(&self, song_id: &str) -> Result<reqwest::Url> {
-        self.build_url(
+        let led_to = self.led_to.lock().unwrap_or_else(PoisonError::into_inner);
+        self.build_url_at(
+            led_to.as_deref().unwrap_or(&self.base_url),
             "stream",
             &[("id", song_id.to_string()), ("format", "raw".to_string())],
         )

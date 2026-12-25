@@ -17,6 +17,9 @@ rusqlite = "0.40.2"
 subsonic = { version = "0.2.1", path = "../subsonic" }
 tokio = { version = "1.53.1", features = ["fs", "rt-multi-thread", "signal", "sync"] }
 
+[dev-dependencies]
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+
 [[bin]]
 name = "vumi"
 path = "src/main.rs"

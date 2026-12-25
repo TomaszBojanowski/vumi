@@ -12,6 +12,9 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
+#[path = "../../subsonic/tests/tls/mod.rs"]
+pub(crate) mod tls;
+
 #[test]
 fn scenarios_with_a_real_playbin() {
     let _schemas = settings_in_memory();
@@ -32,6 +35,7 @@ fn scenarios_with_a_real_playbin() {
     crate::player::tests::a_listen_goes_on_after_a_failed_stream(&mut failures);
     crate::player::tests::repeat_keeps_endless_radio_out(&mut failures);
     crate::player::tests::what_is_done_while_endless_radio_waits_counts(&mut failures);
+    crate::player::tests::a_stream_never_goes_from_https_to_http(&mut failures);
     if !failures.is_empty() {
         keep_failures(&failures);
     }

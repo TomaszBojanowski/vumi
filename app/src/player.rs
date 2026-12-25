@@ -185,12 +185,18 @@ impl Player {
 
         // A stream waits as long for the server as the other requests do
         // (subsonic::ANSWER_TIMEOUT), not GStreamer's own 15 seconds: a
-        // server waking its disks is slow, not gone.
+        // server waking its disks is slow, not gone. A stream over https
+        // follows no redirect: one to http would send the login unencrypted
+        // (the client has already found where harmless ones lead).
         playbin.connect("source-setup", false, |values| {
             if let Ok(source) = values[1].get::<gst::Element>()
                 && source.has_property("timeout")
             {
                 source.set_property("timeout", subsonic::ANSWER_TIMEOUT.as_secs() as u32);
+                let https = source
+                    .property::<Option<String>>("location")
+                    .is_some_and(|url| url.starts_with("https:"));
+                source.set_property("automatic-redirect", !https);
             }
             None
         });
@@ -2322,6 +2328,39 @@ pub(crate) mod tests {
         crate::settings()
             .set_boolean("endless-radio", false)
             .expect("endless-radio cannot be set");
+        player.stop();
+    }
+
+    /// With a real playbin (playbin_tests.rs runs it): a stream over https sent
+    /// on to http stops there, and the login in its address goes nowhere.
+    pub(crate) fn a_stream_never_goes_from_https_to_http(failures: &mut Vec<String>) {
+        use crate::playbin_tests::{run_until, silent_wav, tls};
+        use std::time::Duration;
+        let certificates = tls::Certificates::new();
+        let secure = tls::Server::https(&certificates.self_signed("secure"));
+        let plain = tls::Server::http();
+        plain.set_sound(silent_wav(4));
+        secure.redirect_to(&plain.url("http"));
+        let player = get();
+        // The certificate is not what this is about.
+        let any = player.playbin.connect("source-setup", false, |values| {
+            let source = values[1].get::<gst::Element>().expect("a source");
+            source.set_property("ssl-strict", false);
+            None
+        });
+        let client = subsonic::Client::new(&secure.url("https"), "user", "password");
+        player.play(client, songs(&["s"]).into(), 0, QueueOf::Songs);
+        let stopped = run_until(Duration::from_secs(10), || {
+            !player.is_active() && !player.is_checking()
+        });
+        if !stopped || !secure.got_a_login() || plain.connections() > 0 {
+            failures.push(format!(
+                "https sent on to http: stopped {stopped}, https asked {}, http got {:?}",
+                secure.requests().len(),
+                plain.requests()
+            ));
+        }
+        player.playbin.disconnect(any);
         player.stop();
     }
 
