@@ -112,6 +112,7 @@
           <li>Options in Preferences are no longer cut off with large text.</li>
           <li>Stars changed during a sync no longer come back or disappear.</li>
           <li>Pause now works while Endless Radio is waiting for the next song.</li>
+          <li>Vumi can save your password again after the system keyring has been reset.</li>
         </ul>
       </description>
     </release>
