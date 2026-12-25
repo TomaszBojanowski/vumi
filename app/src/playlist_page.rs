@@ -545,7 +545,7 @@ impl PlaylistPage {
                     }
                 }
                 let note = match &error {
-                    Some(e @ subsonic::Error::Unreachable(_)) => {
+                    Some(e) if e.is_connection() => {
                         reconnect::request_failed();
                         crate::error_note(e)
                     }
@@ -726,7 +726,7 @@ impl PlaylistPage {
     /// A note for a failed request: the offline text when the server could
     /// not be reached, `text` otherwise.
     fn failed_note(&self, e: &subsonic::Error, text: &str) {
-        if matches!(e, subsonic::Error::Unreachable(_)) {
+        if e.is_connection() {
             reconnect::request_failed();
             crate::toast(self, &crate::error_note(e));
         } else {

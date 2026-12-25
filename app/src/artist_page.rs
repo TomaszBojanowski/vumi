@@ -158,6 +158,9 @@ impl ArtistPage {
                 Ok(Ok(artist)) => page.show_artist(artist, client_for_cards),
                 Ok(Err(e)) => {
                     eprintln!("Could not fetch the artist: {e}");
+                    if e.is_connection() {
+                        crate::reconnect::request_failed();
+                    }
                     page.show_error(&error_message(&e));
                 }
                 Err(_) => page.show_error(&gettext("Something went wrong. Please try again.")),

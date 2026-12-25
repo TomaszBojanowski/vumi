@@ -414,7 +414,7 @@ impl Player {
                 return;
             }
             match answer {
-                Ok(Err(subsonic::Error::Unreachable(_))) => player.server_gone(),
+                Ok(Err(e)) if e.is_connection() => player.server_gone(),
                 _ => player.track_failed(),
             }
         });
@@ -1073,7 +1073,7 @@ impl Player {
                 .await;
             match result {
                 Ok(Ok(())) | Err(_) => {}
-                Ok(Err(subsonic::Error::Unreachable(e))) => {
+                Ok(Err(e)) if e.is_connection() => {
                     eprintln!("Could not scrobble {id}, kept for later: {e}");
                     keep_unsent(&account, &id, time.unwrap_or(0));
                 }
@@ -1208,8 +1208,8 @@ pub(crate) fn send_unsent_listens(client: subsonic::Client) {
                 .spawn(async move { request.scrobble(&song, true, Some(time as u64)).await })
                 .await;
             match result {
-                Ok(Err(subsonic::Error::Unreachable(_) | subsonic::Error::WrongCredentials))
-                | Err(_) => break,
+                Ok(Err(subsonic::Error::WrongCredentials)) | Err(_) => break,
+                Ok(Err(e)) if e.is_connection() => break,
                 Ok(Err(e)) => eprintln!("The server refused the listen of {id}: {e}"),
                 Ok(Ok(())) => {}
             }

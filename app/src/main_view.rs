@@ -722,7 +722,9 @@ impl MainView {
             if view.session() != session {
                 return;
             }
-            if let Ok(Err(e @ subsonic::Error::Unreachable(_))) = result {
+            if let Ok(Err(e)) = result
+                && e.is_connection()
+            {
                 view.show_offline(&e);
             }
         });
@@ -1237,6 +1239,9 @@ impl MainView {
                     Ok(Ok(songs)) => songs,
                     Ok(Err(e)) => {
                         eprintln!("Could not sync songs: {e}");
+                        if e.is_connection() {
+                            crate::reconnect::request_failed();
+                        }
                         return;
                     }
                     Err(_) => return,
@@ -1586,7 +1591,12 @@ impl MainView {
                     view.imp().playlists.replace(playlists);
                     view.refresh_playlists();
                 }
-                Ok(Err(e)) => eprintln!("Could not fetch the playlists: {e}"),
+                Ok(Err(e)) => {
+                    eprintln!("Could not fetch the playlists: {e}");
+                    if e.is_connection() {
+                        crate::reconnect::request_failed();
+                    }
+                }
                 Err(_) => {}
             }
         });
@@ -1908,6 +1918,9 @@ impl MainView {
                     let message = match failed {
                         Ok(Err(e)) => {
                             eprintln!("Could not fetch the playlist: {e}");
+                            if e.is_connection() {
+                                crate::reconnect::request_failed();
+                            }
                             crate::error_note(&e)
                         }
                         _ => gettext("Something went wrong"),

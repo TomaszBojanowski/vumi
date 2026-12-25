@@ -255,7 +255,7 @@ impl AlbumPage {
             };
             // The server did not answer: the main view asks it once whether it
             // is still there.
-            if matches!(result, Ok(Err(subsonic::Error::Unreachable(_)))) {
+            if matches!(&result, Ok(Err(e)) if e.is_connection()) {
                 crate::reconnect::request_failed();
             }
             match result {
