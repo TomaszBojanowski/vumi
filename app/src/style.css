@@ -166,10 +166,10 @@ listview.song-list.queue-list > row > box.song-row.last {
   background: color-mix(in srgb, var(--accent-bg-color) 20%, transparent);
 }
 
-/* Favourite star: yellow when set, no pressed-button background. */
+/* Favourite star, full when set: no pressed-button background, and the text
+   colour, which reads on every cover's colour (tint.rs). */
 .star-button:checked {
   background: none;
-  color: #f6d32d;
 }
 
 /* Artist name on the album page: looks like text, works like a link. */

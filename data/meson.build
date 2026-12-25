@@ -45,8 +45,10 @@ endif
 # The application icon in every size, and its symbolic variant.
 subdir('icons')
 
-# Symbolic icons the app uses inside (the Radio button), next to the app icon.
+# Symbolic icons the app uses inside (the Radio button, the star of what is not
+# a favourite), next to the app icon.
 install_data(
   'icons/vumi-radio-symbolic.svg',
+  'icons/vumi-star-outline-symbolic.svg',
   install_dir: get_option('datadir') / 'icons' / 'hicolor' / 'symbolic' / 'apps',
 )

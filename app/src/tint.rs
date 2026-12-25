@@ -474,6 +474,38 @@ mod tests {
     }
 
     #[test]
+    fn both_stars_read_on_any_cover() {
+        // Full or an outline, a star is drawn in the text colour, whole.
+        let outline = include_str!("../../data/icons/vumi-star-outline-symbolic.svg");
+        assert!(!outline.contains("opacity"), "the outline is see-through");
+        for rule in include_str!("style.css").split('}') {
+            let (selector, body) = rule.rsplit_once('{').unwrap_or_default();
+            let colored = body.lines().any(|line| line.trim().starts_with("color:"));
+            assert!(!(selector.contains("star") && colored), "{selector}");
+        }
+        for (dark, cover) in [true, false]
+            .into_iter()
+            .flat_map(|d| covers().map(move |c| (d, c)))
+        {
+            let top = (page_stops(cover, dark)[0].rgba[3] * 100.0).round() as u32;
+            let page = mix(rgb(cover), top, style(dark).window);
+            // The rows of tracks lie on cards of their own, without the colour.
+            let white = (255.0, 255.0, 255.0);
+            let row = blend(white, if dark { 0.08 } else { 1.0 }, style(dark).window);
+            for (place, surface) in [
+                ("player", player(rgb(cover), dark).card),
+                ("page", page),
+                ("row", row),
+            ] {
+                assert!(
+                    contrast(text_on(surface, 1.0, dark), surface) >= PART,
+                    "{place}: {cover:?}, dark {dark}"
+                );
+            }
+        }
+    }
+
+    #[test]
     fn a_cover_that_reads_keeps_its_full_share() {
         // The cover of Travel, a strong red.
         let red = (231, 52, 41);

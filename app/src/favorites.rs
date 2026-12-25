@@ -301,7 +301,8 @@ fn update_icon(button: &gtk::ToggleButton) {
     button.set_icon_name(if button.is_active() {
         "starred-symbolic"
     } else {
-        "non-starred-symbolic"
+        // GNOME's non-starred-symbolic is see-through, too faint on a colour.
+        "vumi-star-outline-symbolic"
     });
 }
 

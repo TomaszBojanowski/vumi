@@ -305,7 +305,7 @@ impl MainView {
         view.setup_retry();
         // An empty star, as on the star buttons of songs not yet starred.
         view.imp().favorites.set_empty(
-            "non-starred-symbolic",
+            "vumi-star-outline-symbolic",
             &gettext("No Favorites"),
             &gettext("Star albums and songs to see them here."),
         );
