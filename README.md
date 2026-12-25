@@ -41,7 +41,7 @@ Website: [vumi.bojanowski.me](https://vumi.bojanowski.me/)
 
 - **Instant start:** after the first login, the library opens from a local SQLite cache
   without waiting for the server.
-- **Local full-text search** (FTS5) over the whole library.
+- **Local full-text search** (FTS5) for artists, albums and songs, with or without accents.
 - **Albums, artists, playlists and favorites**, with composers on album pages.
 - **Offline browsing:** without a connection, you can still browse and search the library
   saved on this computer. Playing music needs the server.
