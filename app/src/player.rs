@@ -801,6 +801,9 @@ impl Player {
 
     fn on_message(&self, message: &gst::Message) {
         match message.view() {
+            // Late words of a track already given up (stopped, or waiting for
+            // the server): what the user was told stays.
+            gst::MessageView::Eos(..) | gst::MessageView::Error(..) if !self.is_active() => {}
             gst::MessageView::Eos(..) => self.play_at(self.following(self.position.get())),
             // A track has begun: if about-to-finish queued it, this is the gapless
             // step to the next track in the queue.
@@ -2058,6 +2061,20 @@ pub(crate) mod tests {
                 failures.push(format!(
                     "a track ended offline: current {:?}, failure {:?}, told {:?}",
                     player.current().map(|song| song.id),
+                    player.failure(),
+                    told.borrow()
+                ));
+            }
+            // The server went while GStreamer was fetching c2: its error comes
+            // when the end of c1 has already told that playing waits.
+            let error = gst::message::Error::new(gst::StreamError::Failed, "no data");
+            player.on_message(&error);
+            player.on_message(&gst::message::Eos::new());
+            if *told.borrow() != [offline.clone()]
+                || player.failure().as_deref() != Some(offline.as_str())
+            {
+                failures.push(format!(
+                    "a late error of a track given up: failure {:?}, told {:?}",
                     player.failure(),
                     told.borrow()
                 ));
