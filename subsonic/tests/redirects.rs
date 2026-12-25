@@ -8,9 +8,8 @@ use tls::{Certificates, Server};
 
 #[tokio::test]
 async fn a_redirect_never_takes_the_login_from_https_to_http() {
-    let certificates = Certificates::new();
     // SAFETY: the only test of this program, before it starts any thread.
-    unsafe { std::env::set_var("SSL_CERT_FILE", certificates.authority()) };
+    let certificates = unsafe { Certificates::trusted_by_this_program() };
     let secure = Server::https(&certificates.trusted("secure"));
     let plain = Server::http();
     let client = Client::new(&secure.url("https"), "user", "password");

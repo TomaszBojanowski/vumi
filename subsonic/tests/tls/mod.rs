@@ -14,10 +14,17 @@ use std::time::Duration;
 use rustls::pki_types::pem::PemObject;
 use rustls::pki_types::{CertificateDer, PrivateKeyDer};
 
-/// A directory of certificates, removed with it.
-pub struct Certificates(PathBuf);
+/// An authority, and the certificates it signs. Only in memory: openssl gets
+/// its files in a directory that goes right after.
+pub struct Certificates {
+    authority: Vec<u8>,
+    key: Vec<u8>,
+}
 
-impl Drop for Certificates {
+/// A directory of openssl's files, removed with it.
+struct Files(PathBuf);
+
+impl Drop for Files {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.0);
     }
@@ -31,15 +38,8 @@ pub struct Certificate {
 
 impl Certificates {
     pub fn new() -> Self {
-        static NUMBER: AtomicU32 = AtomicU32::new(0);
-        let dir = std::env::temp_dir().join(format!(
-            "vumi-certificates-{}-{}",
-            std::process::id(),
-            NUMBER.fetch_add(1, Ordering::SeqCst)
-        ));
-        std::fs::create_dir_all(&dir).expect("no temporary directory");
-        let certificates = Self(dir);
-        certificates.openssl(&[
+        let files = Files::new();
+        files.openssl(&[
             "req",
             "-x509",
             "-newkey",
@@ -56,37 +56,53 @@ impl Certificates {
             "-days",
             "3650",
         ]);
-        certificates
+        Self {
+            authority: files.read("ca.pem"),
+            key: files.read("ca.key"),
+        }
     }
 
-    /// The authority behind trusted(), for SSL_CERT_FILE.
-    pub fn authority(&self) -> PathBuf {
-        self.0.join("ca.pem")
+    /// The same, the only authority this program trusts from now on.
+    ///
+    /// # Safety
+    /// It changes the environment: no other thread may use it meanwhile, and
+    /// no client may have been made before.
+    pub unsafe fn trusted_by_this_program() -> Self {
+        let certificates = Self::new();
+        let files = Files::new();
+        files.write("ca.pem", &certificates.authority);
+        // SAFETY: the caller's word.
+        unsafe { std::env::set_var("SSL_CERT_FILE", files.0.join("ca.pem")) };
+        // The first client reads the authorities, once for the program.
+        subsonic::Client::new("https://localhost", "", "");
+        // SAFETY: as above.
+        unsafe { std::env::remove_var("SSL_CERT_FILE") };
+        certificates
     }
 
     /// Signed by itself, as made on a server at home.
     pub fn self_signed(&self, name: &str) -> Certificate {
-        self.make(name, &[], ["20250101000000Z", "21000101000000Z"])
+        self.make(name, false, ["20250101000000Z", "21000101000000Z"])
     }
 
     pub fn self_signed_expired(&self, name: &str) -> Certificate {
-        self.make(name, &[], ["20200101000000Z", "20210101000000Z"])
+        self.make(name, false, ["20200101000000Z", "20210101000000Z"])
     }
 
     /// Signed by the authority.
     pub fn trusted(&self, name: &str) -> Certificate {
-        let ca = ["-CA", "ca.pem", "-CAkey", "ca.key"];
-        self.make(name, &ca, ["20250101000000Z", "21000101000000Z"])
+        self.make(name, true, ["20250101000000Z", "21000101000000Z"])
     }
 
     /// Signed by the authority, and expired since.
     pub fn trusted_expired(&self, name: &str) -> Certificate {
-        let ca = ["-CA", "ca.pem", "-CAkey", "ca.key"];
-        self.make(name, &ca, ["20250101000000Z", "20250601000000Z"])
+        self.make(name, true, ["20250101000000Z", "20250601000000Z"])
     }
 
-    fn make(&self, name: &str, signed: &[&str], valid: [&str; 2]) -> Certificate {
-        let (key, pem) = (format!("{name}.key"), format!("{name}.pem"));
+    fn make(&self, name: &str, signed: bool, valid: [&str; 2]) -> Certificate {
+        let files = Files::new();
+        files.write("ca.pem", &self.authority);
+        files.write("ca.key", &self.key);
         let subject = format!("/CN={name}");
         let mut arguments = vec![
             "req",
@@ -97,9 +113,9 @@ impl Certificates {
             "ec_paramgen_curve:P-256",
             "-nodes",
             "-keyout",
-            &key,
+            "own.key",
             "-out",
-            &pem,
+            "own.pem",
             "-subj",
             &subject,
             "-not_before",
@@ -111,9 +127,32 @@ impl Certificates {
             "-addext",
             "basicConstraints=critical,CA:FALSE",
         ];
-        arguments.extend(signed);
-        self.openssl(&arguments);
-        load(&self.0.join(pem), &self.0.join(key))
+        if signed {
+            arguments.extend(["-CA", "ca.pem", "-CAkey", "ca.key"]);
+        }
+        files.openssl(&arguments);
+        load(&files.0.join("own.pem"), &files.0.join("own.key"))
+    }
+}
+
+impl Files {
+    fn new() -> Self {
+        static NUMBER: AtomicU32 = AtomicU32::new(0);
+        let dir = std::env::temp_dir().join(format!(
+            "vumi-certificates-{}-{}",
+            std::process::id(),
+            NUMBER.fetch_add(1, Ordering::SeqCst)
+        ));
+        std::fs::create_dir_all(&dir).expect("no temporary directory");
+        Self(dir)
+    }
+
+    fn read(&self, name: &str) -> Vec<u8> {
+        std::fs::read(self.0.join(name)).expect("openssl made no file")
+    }
+
+    fn write(&self, name: &str, content: &[u8]) {
+        std::fs::write(self.0.join(name), content).expect("no file could be written");
     }
 
     fn openssl(&self, arguments: &[&str]) {

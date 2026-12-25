@@ -2,6 +2,14 @@ use serde::Deserialize;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+use trust::Insecure;
+
+mod find;
+mod trust;
+
+pub use find::find_server;
+pub use trust::{Refused, Trust};
+
 const API_VERSION: &str = "1.16.1";
 const CLIENT_NAME: &str = "vumi";
 
@@ -16,6 +24,12 @@ pub enum Error {
     Server { code: i32, message: String },
     #[error("cannot reach the server: {0}")]
     Unreachable(String),
+    /// The server's certificate is not trusted: nothing was sent.
+    #[error(transparent)]
+    Certificate(Box<Refused>),
+    /// No secure connection could be made, or the server led away from it.
+    #[error("no secure connection: {0}")]
+    NotSecure(String),
     #[error("unexpected response from the server: {0}")]
     BadResponse(String),
     #[error("invalid server address: {0}")]
@@ -24,6 +38,17 @@ pub enum Error {
 
 pub type Result<T> = std::result::Result<T, Error>;
 
+impl Error {
+    /// True when the server is not there for us: it does not answer, or not
+    /// over a connection that is secure enough.
+    pub fn is_connection(&self) -> bool {
+        matches!(
+            self,
+            Error::Unreachable(_) | Error::Certificate(_) | Error::NotSecure(_)
+        )
+    }
+}
+
 impl From<reqwest::Error> for Error {
     fn from(e: reqwest::Error) -> Self {
         if let Some(status) = e.status() {
@@ -31,7 +56,11 @@ impl From<reqwest::Error> for Error {
         } else if e.is_decode() {
             Error::BadResponse(describe(&e.without_url()))
         } else {
-            Error::Unreachable(describe(&e.without_url()))
+            match trust::insecure(&e) {
+                Some(Insecure::Refused(refused)) => Error::Certificate(Box::new(refused)),
+                Some(Insecure::Other) => Error::NotSecure(describe(&e.without_url())),
+                None => Error::Unreachable(describe(&e.without_url())),
+            }
         }
     }
 }
@@ -65,6 +94,7 @@ pub struct Client {
     /// Where the server's redirects led the last call, if anywhere: a stream
     /// goes there at once, as the player follows none from https.
     led_to: Arc<Mutex<Option<String>>>,
+    trust: Trust,
 }
 
 /// How long an answer may take. A NAS waking its disks, or busy with other
@@ -73,13 +103,19 @@ pub struct Client {
 /// request and never answers waits this long.
 pub const ANSWER_TIMEOUT: Duration = Duration::from_secs(35);
 
-/// An HTTP client with the app's timeouts; `keep` false: no connection is
-/// kept for the next request.
-fn http_client(keep: bool) -> reqwest::Client {
+/// An HTTP client for the server at `address`, with the app's timeouts;
+/// `keep` false: no connection is kept for the next request.
+fn http_client(
+    address: &str,
+    trust: &Trust,
+    keep: bool,
+    redirect: reqwest::redirect::Policy,
+) -> reqwest::Client {
     let mut builder = reqwest::Client::builder()
         .connect_timeout(Duration::from_secs(5))
         .timeout(ANSWER_TIMEOUT)
-        .redirect(reqwest::redirect::Policy::custom(follow));
+        .use_preconfigured_tls(trust::tls_config(address, trust))
+        .redirect(redirect);
     if !keep {
         builder = builder.pool_max_idle_per_host(0);
     }
@@ -87,19 +123,25 @@ fn http_client(keep: bool) -> reqwest::Client {
 }
 
 /// Redirects are followed, ten at most, but never from https to http: the
-/// login in the address would go out for anyone on the way to read.
-fn follow(attempt: reqwest::redirect::Attempt) -> reqwest::redirect::Action {
-    let from_https = attempt
-        .previous()
-        .last()
-        .is_some_and(|url| url.scheme() == "https");
-    if from_https && attempt.url().scheme() != "https" {
-        attempt.error("redirected from https to http")
-    } else if attempt.previous().len() > 10 {
-        attempt.error("too many redirects")
-    } else {
-        attempt.follow()
-    }
+/// login in the address would go out for anyone on the way to read. Nor away
+/// from the server at `address` while its certificate is an accepted one: the
+/// user has trusted that server alone.
+fn redirects(address: &str, trust: &Trust) -> reqwest::redirect::Policy {
+    let (address, trust) = (address.to_owned(), trust.clone());
+    reqwest::redirect::Policy::custom(move |attempt| {
+        let Some(from) = attempt.previous().last() else {
+            return attempt.follow();
+        };
+        let downgrade = from.scheme() == "https" && attempt.url().scheme() != "https";
+        let away = attempt.url().origin() != from.origin();
+        if downgrade || (away && trust.accepted_at(&address).is_some()) {
+            attempt.error(trust::UnsafeRedirect)
+        } else if attempt.previous().len() > 10 {
+            attempt.error("too many redirects")
+        } else {
+            attempt.follow()
+        }
+    })
 }
 
 /// The server address in the URL of a call to `endpoint`.
@@ -254,15 +296,24 @@ pub struct Song {
 }
 
 impl Client {
+    /// A client that accepts what the computer trusts, and no other
+    /// certificate.
     pub fn new(base_url: &str, user: &str, password: &str) -> Self {
+        Self::with_trust(base_url, user, password, &Trust::default())
+    }
+
+    /// A client that also accepts the certificate `trust` has for the address.
+    pub fn with_trust(base_url: &str, user: &str, password: &str, trust: &Trust) -> Self {
+        let address = base_url.trim_end_matches('/');
         Self {
-            base_url: base_url.trim_end_matches('/').into(),
+            base_url: address.into(),
             user: user.into(),
             password: password.into(),
-            http: http_client(true),
+            http: http_client(address, trust, true, redirects(address, trust)),
             fresh: Arc::default(),
             form_post: Arc::default(),
             led_to: Arc::default(),
+            trust: trust.clone(),
         }
     }
 
@@ -397,7 +448,10 @@ impl Client {
     /// either side knowing (the network went away), and a request on it waits
     /// out the whole timeout; a new one fails at once.
     pub async fn ping_fresh(&self) -> Result<Response> {
-        let http = self.fresh.get_or_init(|| http_client(false));
+        let http = self.fresh.get_or_init(|| {
+            let redirect = redirects(&self.base_url, &self.trust);
+            http_client(&self.base_url, &self.trust, false, redirect)
+        });
         self.call_with(http, "ping", &[]).await
     }
 

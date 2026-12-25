@@ -647,6 +647,10 @@ fn error_message(e: &subsonic::Error) -> String {
         Unreachable(_) => {
             gettext("Cannot reach the server. Check the address and your connection.")
         }
+        NotSecure(_) => gettext(
+            "Could not make a secure connection to the server. Check the address and the certificate on the server.",
+        ),
+        Certificate(_) => gettext("Offline — the server’s certificate needs to be checked"),
         InvalidAddress(_) => {
             gettext("Invalid server address. It should start with http:// or https://")
         }
@@ -669,7 +673,7 @@ pub(crate) fn error_note(e: &subsonic::Error) -> String {
     use subsonic::Error::*;
     match e {
         WrongCredentials => gettext("Wrong username or password"),
-        Unreachable(_) => gettext("Cannot reach the server"),
+        Unreachable(_) | NotSecure(_) | Certificate(_) => gettext("Cannot reach the server"),
         InvalidAddress(_) => gettext("Invalid server address"),
         BadResponse(_) => gettext("Not a Subsonic-compatible server"),
         Server { .. } => error_message(e),

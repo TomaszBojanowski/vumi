@@ -1,0 +1,254 @@
+//! Finding the server and trusting its certificate, against real servers:
+//! what the client sends is read from their logs.
+
+mod tls;
+
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::{Arc, LazyLock};
+
+use subsonic::{Client, Error, Refused, Trust, find_server};
+use tls::{Certificates, Server};
+
+/// Every test starts here, before it makes a client.
+static CERTIFICATES: LazyLock<Certificates> = LazyLock::new(|| {
+    // SAFETY: the other tests wait for this value before they go on.
+    unsafe { Certificates::trusted_by_this_program() }
+});
+
+fn refused<T>(result: subsonic::Result<T>) -> Refused {
+    match result {
+        Err(Error::Certificate(refused)) => *refused,
+        Err(error) => panic!("another error: {error}"),
+        Ok(_) => panic!("the certificate was accepted"),
+    }
+}
+
+fn client(server: &Server, trust: &Trust) -> Client {
+    Client::with_trust(&server.url("https"), "user", "password", trust)
+}
+
+#[tokio::test]
+async fn nothing_goes_out_before_the_certificate_is_accepted() {
+    let certificate = CERTIFICATES.self_signed("home");
+    let server = Server::https(&certificate);
+    let trust = Trust::default();
+    let asked = refused(find_server(&server.address(), &trust).await);
+    assert_eq!(asked.address, server.url("https"));
+    assert_eq!(asked.certificate, certificate.der);
+    assert_eq!(asked.expired, None);
+    refused(client(&server, &trust).ping().await);
+    assert!(server.connections() >= 2);
+    assert_eq!(server.requests(), Vec::<String>::new());
+
+    trust.accept(&asked.address, asked.certificate);
+    let address = find_server(&server.address(), &trust).await.unwrap();
+    assert_eq!(address, server.url("https"));
+    assert!(!server.got_a_login(), "{:?}", server.requests());
+    client(&server, &trust).ping().await.unwrap();
+    assert!(server.got_a_login());
+}
+
+#[tokio::test]
+async fn another_certificate_is_refused_by_the_clients_in_use() {
+    let first = CERTIFICATES.self_signed("first");
+    let server = Server::https(&first);
+    let trust = Trust::default();
+    trust.accept(&server.url("https"), first.der.clone());
+    let client = client(&server, &trust);
+    client.ping().await.unwrap();
+    let before = server.requests().len();
+
+    let second = CERTIFICATES.self_signed("second");
+    server.set_certificate(&second);
+    assert_eq!(refused(client.ping().await).certificate, second.der);
+    refused(client.ping_fresh().await);
+    refused(client.cover_art("c", 300).await);
+    assert_eq!(server.requests().len(), before);
+
+    // Accepted, it works for the same client; the first no longer does.
+    trust.accept(&server.url("https"), second.der.clone());
+    client.ping().await.unwrap();
+    server.set_certificate(&first);
+    refused(client.ping().await);
+}
+
+#[tokio::test]
+async fn a_certificate_is_accepted_at_one_address_only() {
+    let certificate = CERTIFICATES.self_signed("two-ports");
+    let (one, other) = (Server::https(&certificate), Server::https(&certificate));
+    let trust = Trust::default();
+    trust.accept(&one.url("https"), certificate.der);
+    client(&one, &trust).ping().await.unwrap();
+    refused(client(&other, &trust).ping().await);
+    // Nor does the server take the login there by a redirect.
+    one.redirect_to(&other.url("https"));
+    let error = client(&one, &trust).ping().await.err().unwrap();
+    assert!(matches!(error, Error::NotSecure(_)), "{error}");
+    assert!(other.requests().is_empty());
+}
+
+#[tokio::test]
+async fn an_expired_certificate_says_so_when_nothing_else_is_wrong() {
+    let expired = CERTIFICATES.trusted_expired("expired");
+    let server = Server::https(&expired);
+    let trust = Trust::default();
+    let asked = refused(find_server(&server.address(), &trust).await);
+    // 2025-06-01 00:00 UTC
+    assert_eq!(asked.expired, Some(1_748_736_000));
+    trust.accept(&asked.address, asked.certificate);
+    client(&server, &trust).ping().await.unwrap();
+
+    // Signed by itself it is unknown first of all; once accepted, that it has
+    // expired changes nothing.
+    let old = CERTIFICATES.self_signed_expired("old");
+    server.set_certificate(&old);
+    assert_eq!(refused(client(&server, &trust).ping().await).expired, None);
+    trust.accept(&server.url("https"), old.der);
+    client(&server, &trust).ping().await.unwrap();
+}
+
+#[tokio::test]
+async fn a_normal_certificate_ends_the_consent() {
+    let own = CERTIFICATES.self_signed("own");
+    let server = Server::https(&own);
+    let told = Arc::new(AtomicU32::new(0));
+    let count = told.clone();
+    let trust = Trust::new(move || {
+        count.fetch_add(1, Ordering::SeqCst);
+    });
+    trust.accept(&server.url("https"), own.der.clone());
+    let client = client(&server, &trust);
+    client.ping().await.unwrap();
+    assert_eq!(told.load(Ordering::SeqCst), 0);
+
+    server.set_certificate(&CERTIFICATES.trusted("normal"));
+    client.ping().await.unwrap();
+    client.ping().await.unwrap();
+    assert_eq!(told.load(Ordering::SeqCst), 1);
+    assert_eq!(trust.accepted_at(&server.url("https")), None);
+
+    server.set_certificate(&own);
+    let before = server.requests().len();
+    refused(client.ping().await);
+    assert_eq!(server.requests().len(), before);
+}
+
+#[tokio::test]
+async fn a_forgotten_consent_is_asked_for_again() {
+    let certificate = CERTIFICATES.self_signed("forgotten");
+    let server = Server::https(&certificate);
+    let trust = Trust::default();
+    trust.accept(&server.url("https"), certificate.der);
+    client(&server, &trust).ping().await.unwrap();
+    trust.forget();
+    refused(find_server(&server.url("https"), &trust).await);
+}
+
+#[tokio::test]
+async fn http_is_found_only_where_https_does_not_work() {
+    let _ = &*CERTIFICATES;
+    let trust = Trust::default();
+    let plain = Server::http();
+    for typed in [
+        plain.address(),
+        plain.url("HTTP"),
+        format!(" {}/ ", plain.address()),
+    ] {
+        let address = find_server(&typed, &trust).await.unwrap();
+        assert_eq!(address, plain.url("http"), "{typed}");
+    }
+    assert!(!plain.got_a_login(), "{:?}", plain.requests());
+    // https asked for by name: never http instead.
+    let before = plain.requests().len();
+    let error = find_server(&plain.url("https"), &trust)
+        .await
+        .err()
+        .unwrap();
+    assert!(matches!(error, Error::NotSecure(_)), "{error}");
+    assert_eq!(plain.requests().len(), before);
+
+    let secure = Server::https(&CERTIFICATES.trusted("found"));
+    let address = find_server(&secure.address(), &trust).await.unwrap();
+    assert_eq!(address, secure.url("https"));
+    assert!(!secure.got_a_login());
+}
+
+#[tokio::test]
+async fn redirects_are_believed_only_towards_more_security() {
+    let _ = &*CERTIFICATES;
+    let trust = Trust::default();
+    let secure = Server::https(&CERTIFICATES.trusted("redirects"));
+    let plain = Server::http();
+    // From http to the same server over https: that address is kept.
+    plain.redirect_to(&secure.url("https"));
+    let address = find_server(&plain.url("http"), &trust).await.unwrap();
+    assert_eq!(address, secure.url("https"));
+    // To another one: it stays a connection over http.
+    plain.redirect_to(&format!("https://localhost:{}", secure.port));
+    let address = find_server(&plain.url("http"), &trust).await.unwrap();
+    assert_eq!(address, plain.url("http"));
+    // From https to https: where it ends.
+    let end = Server::https(&CERTIFICATES.trusted("end"));
+    secure.redirect_to(&end.url("https"));
+    let address = find_server(&secure.address(), &trust).await.unwrap();
+    assert_eq!(address, end.url("https"));
+    // From https to http: not followed.
+    let other = Server::http();
+    secure.redirect_to(&other.url("http"));
+    let error = find_server(&secure.address(), &trust).await.err().unwrap();
+    assert!(matches!(error, Error::NotSecure(_)), "{error}");
+    assert_eq!(other.connections(), 0);
+    assert!(!plain.got_a_login() && !secure.got_a_login() && !end.got_a_login());
+}
+
+#[tokio::test]
+async fn what_is_not_a_subsonic_server_is_told_apart() {
+    let _ = &*CERTIFICATES;
+    let trust = Trust::default();
+    let program = Server::http();
+    program.be_another_program();
+    let error = find_server(&program.address(), &trust).await.err().unwrap();
+    assert!(matches!(error, Error::BadResponse(_)), "{error}");
+    let secure = Server::https(&CERTIFICATES.trusted("program"));
+    secure.be_another_program();
+    let error = find_server(&secure.address(), &trust).await.err().unwrap();
+    assert!(matches!(error, Error::BadResponse(_)), "{error}");
+
+    let nobody = {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        listener.local_addr().unwrap().to_string()
+    };
+    let error = find_server(&nobody, &trust).await.err().unwrap();
+    assert!(matches!(error, Error::Unreachable(_)), "{error}");
+    for typed in [
+        "",
+        "music example.com",
+        "ftp://music.example.com",
+        "https://",
+        "a/?b=c",
+    ] {
+        let error = find_server(typed, &trust).await.err().unwrap();
+        assert!(
+            matches!(error, Error::InvalidAddress(_)),
+            "{typed}: {error}"
+        );
+    }
+}
+
+/// An account saved by 0.2: the address as it was, http too, and no consent.
+#[tokio::test]
+async fn a_saved_account_connects_without_a_question() {
+    let secure = Server::https(&CERTIFICATES.trusted("saved"));
+    let plain = Server::http();
+    for address in [secure.url("https"), plain.url("http")] {
+        let client = Client::with_trust(&address, "user", "password", &Trust::default());
+        client.ping().await.unwrap();
+    }
+    assert!(secure.got_a_login() && plain.got_a_login());
+    // Its certificate expires: from then on the server gets nothing.
+    secure.set_certificate(&CERTIFICATES.trusted_expired("saved"));
+    let before = secure.requests().len();
+    let error = refused(client(&secure, &Trust::default()).ping().await);
+    assert!(error.expired.is_some());
+    assert_eq!(secure.requests().len(), before);
+}
