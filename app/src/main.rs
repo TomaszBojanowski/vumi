@@ -269,7 +269,7 @@ fn build_ui(app: &adw::Application) {
         if main.shows_player() {
             main.announce(&text, gtk::AccessibleAnnouncementPriority::Medium);
         } else {
-            let toast = plain_toast(&text);
+            let toast = text_toast(&toasts, &text, None);
             said.set(Some(&toast));
             toasts.add_toast(toast);
         }
@@ -325,7 +325,7 @@ fn build_ui(app: &adw::Application) {
         if shown {
             return;
         }
-        let toast = plain_toast(message);
+        let toast = text_toast(&toasts, message, None);
         last.replace(Some((message.to_owned(), toast.downgrade())));
         toasts.add_toast(toast);
     });
@@ -696,7 +696,7 @@ pub(crate) fn toast(near: &impl IsA<gtk::Widget>, text: &str) {
         .ancestor(adw::ToastOverlay::static_type())
         .and_downcast::<adw::ToastOverlay>()
     {
-        toasts.add_toast(plain_toast(text));
+        toasts.add_toast(text_toast(&toasts, text, None));
     }
 }
 
@@ -704,10 +704,15 @@ pub(crate) fn toast(near: &impl IsA<gtk::Widget>, text: &str) {
 /// and dialog fits it.
 const WINDOW_MIN_WIDTH: i32 = 360;
 
-/// What a toast's title has in the narrowest window: the window less the
-/// toast's own margins, padding and close button, 94 px (measured on
-/// Adwaita's toast at 366 and at 360 px, 2026-11-06 and 07).
-const TOAST_TITLE_WIDTH: i32 = WINDOW_MIN_WIDTH - 94;
+/// A toast's own margins, padding and close button (measured on Adwaita's
+/// toast at 366 and at 360 px, 2026-11-06 and 07).
+const TOAST_AROUND_TITLE: i32 = 94;
+
+/// Between the parts of a toast: its title, button and close button.
+const TOAST_SPACING: i32 = 6;
+
+/// What a toast's title has in the narrowest window.
+const TOAST_TITLE_WIDTH: i32 = WINDOW_MIN_WIDTH - TOAST_AROUND_TITLE;
 
 /// A note with a button (Undo, say) at the bottom of the window `near` is
 /// in; `clicked` runs when the button is used. Returns the toast, so the
@@ -721,8 +726,7 @@ pub(crate) fn toast_with_button(
     let toasts = near
         .ancestor(adw::ToastOverlay::static_type())
         .and_downcast::<adw::ToastOverlay>()?;
-    let toast = plain_toast(text);
-    toast.set_button_label(Some(button));
+    let toast = text_toast(&toasts, text, Some(button));
     toast.connect_button_clicked(move |_| clicked());
     toasts.add_toast(toast.clone());
     Some(toast)
@@ -748,23 +752,10 @@ pub(crate) fn toast_with_name(near: &impl IsA<gtk::Widget>, template: &str, name
         TOAST_TITLE_WIDTH,
     );
     if shown == full {
-        toasts.add_toast(plain_toast(&full));
+        toasts.add_toast(text_toast(&toasts, &full, None));
         return;
     }
-    // The title as Adwaita makes it: a "heading" label, cut at its end.
-    let title = gtk::Label::builder()
-        .label(shown.as_str())
-        .css_classes(["heading"])
-        .ellipsize(gtk::pango::EllipsizeMode::End)
-        .xalign(0.0)
-        .build();
-    toasts.add_toast(adw::Toast::builder().custom_title(&title).build());
-    // From the window: Orca ignored it from the toast overlay (2026-11-06).
-    if let Some(window) = toasts.root() {
-        window
-            .upcast_ref::<gtk::Widget>()
-            .announce(&full, gtk::AccessibleAnnouncementPriority::Medium);
-    }
+    toasts.add_toast(toast_with_label(&toasts, &shown, 0, &full));
 }
 
 /// The width of `text` as a toast's title (Adwaita's "heading": bold).
@@ -829,11 +820,87 @@ fn fit_name(
     }
 }
 
-/// A toast that shows `text` as it is. A toast reads its title as Pango markup
-/// unless told otherwise, and then a "&" or "<" in a name from the server (a
-/// playlist, an error) keeps the whole message from showing.
-fn plain_toast(text: &str) -> adw::Toast {
-    adw::Toast::builder().use_markup(false).title(text).build()
+/// How far a title of several lines stays from the toast's round edge, more
+/// than one of a single line.
+const TOAST_LINES_MARGIN: i32 = 6;
+
+/// A toast for the overlay (or dialog) `near`, with `button` if given. A toast
+/// keeps its title to one line: a text too long for it, as with large text, is
+/// broken into lines here.
+pub(crate) fn text_toast(
+    near: &impl IsA<gtk::Widget>,
+    text: &str,
+    button: Option<&str>,
+) -> adw::Toast {
+    let mut room = TOAST_TITLE_WIDTH.max(near.width() - TOAST_AROUND_TITLE);
+    if let Some(button) = button {
+        let button = gtk::Button::with_label(button);
+        room -= button.measure(gtk::Orientation::Horizontal, -1).1 + TOAST_SPACING;
+    }
+    let toast = if toast_title_width(near, text) <= room {
+        // Not as Pango markup, which it is unless told otherwise: a "&" or "<"
+        // in a name from the server (a playlist, an error) would keep the
+        // whole message from showing.
+        adw::Toast::builder().use_markup(false).title(text).build()
+    } else {
+        let lines = in_lines(
+            text,
+            |line| toast_title_width(near, line),
+            room - TOAST_LINES_MARGIN,
+        );
+        toast_with_label(near, &lines, TOAST_LINES_MARGIN, text)
+    };
+    toast.set_button_label(button);
+    toast
+}
+
+/// A toast with `shown` as its title in a label of its own; a screen reader
+/// hears `text`: announced, as a toast reads out only a plain title.
+fn toast_with_label(
+    near: &impl IsA<gtk::Widget>,
+    shown: &str,
+    margin: i32,
+    text: &str,
+) -> adw::Toast {
+    // The title as Adwaita makes it: a "heading" label, cut at its end.
+    let title = gtk::Label::builder()
+        .label(shown)
+        .css_classes(["heading"])
+        .ellipsize(gtk::pango::EllipsizeMode::End)
+        .margin_start(margin)
+        .xalign(0.0)
+        .build();
+    // From the window: Orca ignored it from the toast overlay (2026-11-06).
+    if let Some(window) = near.root() {
+        window
+            .upcast_ref::<gtk::Widget>()
+            .announce(text, gtk::AccessibleAnnouncementPriority::Medium);
+    }
+    adw::Toast::builder().custom_title(&title).build()
+}
+
+/// `text` in lines no wider than `max` (by `width`), three at most: what is
+/// left stays on the last. A word of one letter goes with the next one, as
+/// Polish has it.
+fn in_lines(text: &str, width: impl Fn(&str) -> i32, max: i32) -> String {
+    let mut lines: Vec<String> = Vec::new();
+    let mut words = text.split_whitespace();
+    while let Some(word) = words.next() {
+        let mut word = word.to_owned();
+        while word.chars().rev().take_while(|c| *c != ' ').count() == 1
+            && let Some(next) = words.next()
+        {
+            word = format!("{word} {next}");
+        }
+        let last = lines.len() == 3;
+        match lines.last_mut() {
+            Some(line) if last || width(&format!("{line} {word}")) <= max => {
+                *line = format!("{line} {word}");
+            }
+            _ => lines.push(word),
+        }
+    }
+    lines.join("\n")
 }
 
 /// When the process started, to measure how fast the library shows up.
@@ -1002,6 +1069,29 @@ fn show_shortcuts(parent: &impl gtk::prelude::IsA<gtk::Widget>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_long_message_is_broken_between_words() {
+        let chars = |text: &str| text.chars().count() as i32;
+        let lines = |text, max| in_lines(text, chars, max);
+        assert_eq!(
+            lines("Could not save the playlist", 20),
+            "Could not save the\nplaylist"
+        );
+        // Neither "z" nor "w" nor "i" ends a line.
+        assert_eq!(lines("Usunięto z listy", 10), "Usunięto\nz listy");
+        assert_eq!(
+            lines("Nie zapisano hasła w bazie", 21),
+            "Nie zapisano hasła\nw bazie"
+        );
+        assert_eq!(lines("tu i w domu", 6), "tu\ni w domu");
+        // Three lines at most; a word wider than a line stays whole.
+        assert_eq!(
+            lines("one two three four five", 5),
+            "one\ntwo\nthree four five"
+        );
+        assert_eq!(lines("Donaudampfschiff ahoy", 8), "Donaudampfschiff\nahoy");
+    }
 
     /// Cuts at every character, widths in characters: fit_name's rules
     /// without a screen (the app cuts at glyph clusters, measured in pixels).

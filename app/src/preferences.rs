@@ -492,7 +492,11 @@ impl Preferences {
                 if let Some(dialog) = dialog.upgrade() {
                     dialog.update_cache_size();
                     if !matches!(result, Ok(Ok(()))) {
-                        dialog.add_toast(crate::plain_toast(&gettext("Could not clear the cache")));
+                        dialog.add_toast(crate::text_toast(
+                            &dialog,
+                            &gettext("Could not clear the cache"),
+                            None,
+                        ));
                     }
                 }
                 if let Some(button) = button.upgrade() {
