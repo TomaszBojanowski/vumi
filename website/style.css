@@ -291,20 +291,24 @@ figcaption {
 
 .stats {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(6, 1fr);
   gap: 16px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
+/* Five tiles: two above three, both rows full. */
 .stats li {
+  grid-column: span 2;
   background: var(--card);
   border: 1px solid var(--border);
   border-radius: 14px;
   padding: 16px 20px;
   color: var(--dim);
 }
+
+.stats li:nth-child(-n+2) { grid-column: span 3; }
 
 .stats strong {
   display: block;
@@ -406,6 +410,7 @@ footer p { margin: 0 0 12px; }
     gap: 18px;
   }
   .cards { grid-template-columns: 1fr; grid-auto-rows: auto; }
-  .stats { grid-template-columns: repeat(2, 1fr); }
+  .stats li { grid-column: span 3; }
+  .stats li:last-child { grid-column: 1 / -1; }
   .needs { grid-template-columns: 1fr; }
 }

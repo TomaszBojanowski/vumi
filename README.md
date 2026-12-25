@@ -26,8 +26,8 @@
 </p>
 
 <p align="center">
-  <b>0.22&nbsp;s</b> from launch to my library on screen (0.41&nbsp;s on a cold start) · <b>133&nbsp;MB</b> of memory while idle<br>
-  <sub>Vumi 0.1.3, 651 albums from a Navidrome server on my local network, medians of 5 runs; see <a href="#speed">Speed</a></sub>
+  <b>0.19&nbsp;s</b> from launch to my library on screen (0.30&nbsp;s on a cold start) · <b>140&nbsp;MB</b> of memory while idle<br>
+  <sub>Vumi 0.2.1, 651 albums and 11,333 songs from a Navidrome 0.66 server on my local network, medians of 5 runs on a PC with an AMD Ryzen 7 9700X; see <a href="#speed">Speed</a></sub>
 </p>
 
 Website: [vumi.bojanowski.me](https://vumi.bojanowski.me/)
@@ -85,20 +85,19 @@ Website: [vumi.bojanowski.me](https://vumi.bojanowski.me/)
 ## Speed
 
 Vumi is a native GTK 4 app written in Rust, with no web browser inside. Measured on my
-library: 651 albums and 11,333 songs from a Navidrome server on my local network.
+library: 651 albums and 11,333 songs from a Navidrome 0.66 server on my local network.
 
-| Measurement | Vumi 0.1.3 |
+| Measurement | Vumi 0.2.1 |
 |---|---|
-| From launch to the library on screen (with a saved login) | 0.22 s (0.41 s on a cold start) |
-| From first login to the albums on screen | 0.53 s |
-| The window's first frame | 166 ms (282 ms on a cold start) |
-| CPU while idle | under 0.03% of one core |
-| Memory while idle | 133 MB (all of Vumi's processes, PSS) |
-| From typing a phrase to search results | 186 ms (150 ms of that is the search field's typing delay) |
-| CPU while music plays, window in the background | 0.45% of one core |
-| CPU while music plays, album page on screen | 1.3% of one core |
+| From launch to the library on screen (with a saved login) | 0.19 s (0.30 s on a cold start) |
+| From first login to the albums on screen | 0.48 s |
+| CPU while idle | 0.03% of one core |
+| Memory while idle | 140 MB (all of Vumi's processes, PSS) |
+| From typing a phrase to search results | 179 ms (150 ms of that is the search field's typing delay) |
+| CPU while music plays, window in the background | 0.7% of one core |
+| CPU while music plays, album page on screen | 1.65% of one core |
 
-Vumi 0.1.3, medians of 5 runs on my PC (AMD Ryzen 7 9700X), in a test compositor at 120 Hz.
+Vumi 0.2.1, medians of 5 runs on my PC (AMD Ryzen 7 9700X), in a test compositor at 120 Hz.
 
 ## Install
 
@@ -110,7 +109,7 @@ The GNOME runtime it needs comes from Flathub. Update with
 `flatpak update` or in GNOME Software.
 
 You need a Navidrome server, or another server that speaks the Subsonic or
-OpenSubsonic API (tested with Navidrome 0.64).
+OpenSubsonic API (tested with Navidrome 0.66).
 
 To install without the repository, download `vumi-X.Y.Z.flatpak` from
 [Releases](https://github.com/TomaszBojanowski/vumi/releases) and install it
