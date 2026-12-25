@@ -26,11 +26,51 @@ template $VumiLoginPage: Adw.NavigationPage {
           orientation: vertical;
           spacing: 24;
 
-          Adw.PreferencesGroup group {
-            Adw.EntryRow url_row {
-              title: _("Server Address");
+          Box {
+            orientation: vertical;
+            spacing: 6;
+
+            Adw.PreferencesGroup address_group {
+              Adw.EntryRow url_row {
+                title: _("Server Address");
+
+                accessibility {
+                  described-by: [
+                    address_hint,
+                  ];
+                }
+              }
             }
 
+            Label address_hint {
+              label: _("For example, 192.168.1.10:4533 or music.example.com");
+              xalign: 0;
+              wrap: true;
+              margin-start: 12;
+              margin-end: 12;
+
+              styles [
+                "caption",
+                "dim-label",
+              ]
+            }
+
+            // In the hint's place when nothing at the address will do.
+            Label address_error {
+              accessible-role: alert;
+              xalign: 0;
+              wrap: true;
+              margin-start: 12;
+              margin-end: 12;
+              visible: false;
+
+              styles [
+                "error",
+              ]
+            }
+          }
+
+          Adw.PreferencesGroup login_group {
             Adw.EntryRow user_row {
               title: _("Username");
             }
@@ -40,7 +80,7 @@ template $VumiLoginPage: Adw.NavigationPage {
             }
           }
 
-          // Hidden until a connection attempt fails.
+          // Hidden until a login fails.
           // An alert: a screen reader says it as it appears.
           Label error_label {
             accessible-role: alert;

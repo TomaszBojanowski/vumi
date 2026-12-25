@@ -203,6 +203,9 @@ mod imp {
         /// The offline state is a lost connection (not a server error): the
         /// banners say so in their own words.
         pub offline_lost: Cell<bool>,
+        /// The certificate the server showed, while it is why Vumi is offline:
+        /// the banners offer to check it.
+        pub refused: RefCell<Option<subsonic::Refused>>,
         /// Retry was pressed and its attempt is on its way: "Connecting…".
         pub user_retrying: Cell<bool>,
         /// A check after a failed request: one at a time, at most every 5 s.
@@ -510,6 +513,10 @@ impl MainView {
 
     /// The server could not be reached, or did not answer as it should.
     pub(crate) fn show_offline(&self, error: &subsonic::Error) {
+        self.imp().refused.replace(match error {
+            subsonic::Error::Certificate(refused) => Some((**refused).clone()),
+            _ => None,
+        });
         self.go_offline(
             &error_message(error),
             matches!(error, subsonic::Error::Unreachable(_)),
@@ -518,6 +525,7 @@ impl MainView {
 
     /// The same, with a message of its own (a failure that is not the server's).
     pub(crate) fn show_offline_message(&self, message: &str) {
+        self.imp().refused.replace(None);
         self.go_offline(message, false);
     }
 
@@ -555,9 +563,32 @@ impl MainView {
                 Some(&gettext("Retry")),
             );
         } else {
-            // A server error or an answer that is not Subsonic: the error itself.
-            crate::offline_banner::show(true, &message, Some(&gettext("Retry")));
+            // A server error, an answer that is not Subsonic, a certificate
+            // that is not trusted: the error itself.
+            let button = if imp.refused.borrow().is_some() {
+                // Translators: a button on the banner; it opens a dialog with the server's certificate.
+                gettext("Check…")
+            } else {
+                gettext("Retry")
+            };
+            crate::offline_banner::show(true, &message, Some(&button));
         }
+    }
+
+    /// Check in the banners: shows the certificate the server has now. Trusted,
+    /// it is kept, and Vumi connects at once.
+    fn check_certificate(&self) {
+        let Some(refused) = self.imp().refused.borrow().clone() else {
+            return;
+        };
+        let view = self.clone();
+        let session = self.session();
+        glib::spawn_future_local(async move {
+            if crate::certificate::ask(&view, &refused).await && view.session() == session {
+                crate::certificate::save(&refused.address);
+                view.retry_now(false);
+            }
+        });
     }
 
     /// How Vumi connects with the saved login (main.rs), for Retry and for
@@ -785,7 +816,11 @@ impl MainView {
         let view = self.downgrade();
         crate::offline_banner::set_retry(move || {
             if let Some(view) = view.upgrade() {
-                view.retry_now(false);
+                if view.imp().refused.borrow().is_some() {
+                    view.check_certificate();
+                } else {
+                    view.retry_now(false);
+                }
             }
         });
         let pages = self.imp().views.pages();

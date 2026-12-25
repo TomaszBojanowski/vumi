@@ -1,7 +1,8 @@
 //! The offline banner: one under the header bar of every page (the sections,
 //! album, artist and playlist pages, search results), all showing the same
-//! connection state, with Retry. The main view sets the state (show()); a page
-//! only adds its banner (attach()).
+//! connection state, with Retry (Check, for a certificate that is not
+//! trusted). The main view sets the state (show()); a page only adds its
+//! banner (attach()).
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -76,7 +77,7 @@ pub(crate) fn attach(page: &impl IsA<adw::NavigationPage>) {
     });
 }
 
-/// What every banner shows: hidden, or `title` with a Retry button labelled
+/// What every banner shows: hidden, or `title` with a button labelled
 /// `button` (none while an attempt is on its way).
 pub(crate) fn show(revealed: bool, title: &str, button: Option<&str>) {
     STATE.with(|state| {
@@ -95,7 +96,8 @@ pub(crate) fn show(revealed: bool, title: &str, button: Option<&str>) {
     });
 }
 
-/// What Retry does (the main view: an attempt to connect now).
+/// What the button does (the main view: an attempt to connect now, or the
+/// certificate to check).
 pub(crate) fn set_retry(retry: impl Fn() + 'static) {
     ON_RETRY.with(|r| r.replace(Some(Rc::new(retry))));
 }

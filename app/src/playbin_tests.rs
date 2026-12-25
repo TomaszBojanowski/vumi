@@ -18,6 +18,8 @@ pub(crate) mod tls;
 #[test]
 fn scenarios_with_a_real_playbin() {
     let _schemas = settings_in_memory();
+    // SAFETY: as in settings_in_memory(), which has just run.
+    let certificates = unsafe { tls::Certificates::trusted_by_this_program() };
     let context = glib::MainContext::default();
     let _owner = context.acquire().expect("the main context is taken");
     crate::settings()
@@ -35,7 +37,15 @@ fn scenarios_with_a_real_playbin() {
     crate::player::tests::a_listen_goes_on_after_a_failed_stream(&mut failures);
     crate::player::tests::repeat_keeps_endless_radio_out(&mut failures);
     crate::player::tests::what_is_done_while_endless_radio_waits_counts(&mut failures);
-    crate::player::tests::a_stream_never_goes_from_https_to_http(&mut failures);
+    crate::player::tests::a_stream_never_goes_from_https_to_http(&certificates, &mut failures);
+    crate::player::tests::a_changed_certificate_lets_only_what_has_come_play(
+        &certificates,
+        &mut failures,
+    );
+    crate::certificate::tests::the_trusted_certificate_is_kept_until_it_is_not_needed(
+        &certificates,
+        &mut failures,
+    );
     if !failures.is_empty() {
         keep_failures(&failures);
     }

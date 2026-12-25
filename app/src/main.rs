@@ -6,6 +6,7 @@ mod artist_avatar;
 mod artist_card;
 mod artist_page;
 mod background;
+mod certificate;
 mod continue_tile;
 mod cover_image;
 mod covers;
@@ -405,6 +406,7 @@ fn build_ui(app: &adw::Application) {
             }
             let url = settings.string("server-url").to_string();
             let user = settings.string("username").to_string();
+            certificate::forget();
             let login = login_page.clone();
             gtk::glib::spawn_future_local(async move {
                 let result = crate::runtime()
@@ -572,7 +574,8 @@ fn auto_connect(
                         return Saved::Unreadable;
                     }
                 };
-                let client = subsonic::Client::new(&url, &user, &password);
+                let client =
+                    subsonic::Client::with_trust(&url, &user, &password, certificate::trust());
                 let ping = client.ping().await;
                 Saved::Ping(client, Box::new(ping))
             })
@@ -650,13 +653,13 @@ fn error_message(e: &subsonic::Error) -> String {
         NotSecure(_) => gettext(
             "Could not make a secure connection to the server. Check the address and the certificate on the server.",
         ),
+        // The banner on every page, while the server's certificate is not
+        // trusted; its button shows the certificate.
         Certificate(_) => gettext("Offline — the server’s certificate needs to be checked"),
-        InvalidAddress(_) => {
-            gettext("Invalid server address. It should start with http:// or https://")
-        }
-        BadResponse(_) => {
-            gettext("The server answered, but it does not look like a Subsonic server.")
-        }
+        InvalidAddress(_) => gettext("This address is not valid. Check it for typos."),
+        BadResponse(_) => gettext(
+            "There is a server at this address, but it is not Navidrome or another Subsonic-compatible server. Check the address.",
+        ),
         // A server may send only its error code.
         Server { code, message } if message.trim().is_empty() => {
             // Translators: {code} is the number of the error sent by the server.

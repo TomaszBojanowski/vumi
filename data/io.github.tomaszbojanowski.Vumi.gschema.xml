@@ -21,6 +21,11 @@
       <default>""</default>
       <summary>Username on that server</summary>
     </key>
+    <key name="trusted-certificate" type="(say)">
+      <default>("", [])</default>
+      <summary>Certificate of that server the user has trusted</summary>
+      <description>The address and the certificate (DER) the user has accepted although the computer does not trust it. Empty when there is none.</description>
+    </key>
     <key name="welcome-shown" type="b">
       <default>false</default>
       <summary>Whether the welcome carousel was already completed</summary>

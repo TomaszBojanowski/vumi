@@ -3,6 +3,11 @@
   box-shadow: 0 6px 20px alpha(black, 0.35);
 }
 
+/* A certificate's fingerprint, to compare pair by pair. */
+row.fingerprint label.subtitle {
+  font-family: monospace;
+}
+
 /* Song lists in a list view (search, Favorites, playlists): the rows are
    drawn as one boxed list, as Adwaita draws "list.boxed-list". A list view has
    no such style, and the card cannot be the list itself: that is the part

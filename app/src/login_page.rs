@@ -1,12 +1,14 @@
 //! Login page: server address, username and password, with clear errors.
 //! The layout lives in login_page.blp; this file only holds the behaviour.
 
+use std::cell::RefCell;
+
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use gettextrs::gettext;
 use gtk::{gio, glib};
 
-use crate::{MainView, error_message, runtime, secrets};
+use crate::{MainView, certificate, error_message, runtime, secrets};
 
 mod imp {
     use super::*;
@@ -16,7 +18,13 @@ mod imp {
     #[template(file = "src/login_page.blp")]
     pub struct LoginPage {
         #[template_child]
-        pub group: gtk::TemplateChild<adw::PreferencesGroup>,
+        pub address_group: gtk::TemplateChild<adw::PreferencesGroup>,
+        #[template_child]
+        pub login_group: gtk::TemplateChild<adw::PreferencesGroup>,
+        #[template_child]
+        pub address_hint: gtk::TemplateChild<gtk::Label>,
+        #[template_child]
+        pub address_error: gtk::TemplateChild<gtk::Label>,
         #[template_child]
         pub url_row: gtk::TemplateChild<adw::EntryRow>,
         #[template_child]
@@ -27,6 +35,9 @@ mod imp {
         pub error_label: gtk::TemplateChild<gtk::Label>,
         #[template_child]
         pub connect_button: gtk::TemplateChild<gtk::Button>,
+        /// The server the user agreed to reach over http: asked once, also
+        /// when the password has to be typed again.
+        pub unencrypted: RefCell<Option<String>>,
     }
 
     #[glib::object_subclass]
@@ -92,9 +103,9 @@ impl LoginPage {
         let nav = nav.clone();
         let settings = settings.clone();
         let main = main.clone();
-        imp.connect_button.connect_clicked(move |button| {
+        imp.connect_button.connect_clicked(move |_| {
             if let Some(page) = page_weak.upgrade() {
-                page.try_connect(button, &nav, &settings, &main);
+                page.try_connect(&nav, &settings, &main);
             }
         });
 
@@ -124,33 +135,32 @@ impl LoginPage {
         imp.error_label.set_visible(true);
     }
 
-    fn try_connect(
-        &self,
-        button: &gtk::Button,
-        nav: &adw::NavigationView,
-        settings: &gio::Settings,
-        main: &MainView,
-    ) {
+    fn try_connect(&self, nav: &adw::NavigationView, settings: &gio::Settings, main: &MainView) {
         let imp = self.imp();
-        let url = imp.url_row.text().trim().to_string();
+        let url = imp.url_row.text().to_string();
         let user = imp.user_row.text().trim().to_string();
         let password = imp.password_row.text().to_string();
 
-        // Busy state: spinner instead of the label, form locked.
-        button.set_sensitive(false);
-        button.set_child(Some(&adw::Spinner::new()));
-        imp.group.set_sensitive(false);
+        self.set_busy(true);
         imp.error_label.set_visible(false);
+        self.show_address_error(None);
 
         let page = self.clone();
-        let button = button.clone();
         let nav = nav.clone();
         let settings = settings.clone();
         let main = main.clone();
 
-        // Runs on the GTK main loop; only the network call goes to tokio.
+        // Runs on the GTK main loop; only the network calls go to tokio.
         glib::spawn_future_local(async move {
-            let client = subsonic::Client::new(&url, &user, &password);
+            let found = page.find_server(&url).await;
+            let Ok(Some(url)) = found else {
+                page.set_busy(false);
+                if let Err(e) = found {
+                    page.show_address_error(Some(&e));
+                }
+                return;
+            };
+            let client = subsonic::Client::with_trust(&url, &user, &password, certificate::trust());
             let result = runtime()
                 .spawn({
                     let client = client.clone();
@@ -158,15 +168,14 @@ impl LoginPage {
                 })
                 .await;
 
+            page.set_busy(false);
             let imp = page.imp();
-            button.set_label(&gettext("Connect"));
-            button.set_sensitive(true);
-            imp.group.set_sensitive(true);
 
             match result {
                 Ok(Ok(response)) => {
                     // Saved only after success, so a typo is never remembered.
                     let _ = settings.set_string("server-url", &url);
+                    certificate::save(&url);
                     let _ = settings.set_string("username", &user);
                     // In the background. If the keyring refuses it, the next
                     // start asks for the password again: the window says so.
@@ -192,6 +201,7 @@ impl LoginPage {
                     main.show_connected(&response, client);
                     nav.replace(&[main.clone().upcast()]);
                 }
+                Ok(Err(e)) if e.is_connection() => page.show_address_error(Some(&e)),
                 Ok(Err(e)) => {
                     imp.error_label.set_label(&error_message(&e));
                     imp.error_label.set_visible(true);
@@ -204,11 +214,68 @@ impl LoginPage {
             }
         });
     }
-}
 
-impl LoginPage {
-    /// Empties the password field (after logging out).
+    /// The server at the typed address, with what the user has to agree to
+    /// first. None: they did not. The login has gone nowhere yet.
+    async fn find_server(&self, typed: &str) -> subsonic::Result<Option<String>> {
+        let mut address = typed.to_owned();
+        loop {
+            let asked = address.clone();
+            let found = runtime()
+                .spawn(async move { subsonic::find_server(&asked, certificate::trust()).await })
+                .await
+                .unwrap_or_else(|e| Err(subsonic::Error::Unreachable(e.to_string())));
+            match found {
+                Err(subsonic::Error::Certificate(refused)) => {
+                    if !certificate::ask(self, &refused).await {
+                        return Ok(None);
+                    }
+                    address = refused.address;
+                }
+                Ok(url) if url.starts_with("http:") => {
+                    let agreed = self.imp().unencrypted.borrow().as_ref() == Some(&url);
+                    if !agreed && !certificate::ask_unencrypted(self, &url).await {
+                        return Ok(None);
+                    }
+                    self.imp().unencrypted.replace(Some(url.clone()));
+                    return Ok(Some(url));
+                }
+                found => return found.map(Some),
+            }
+        }
+    }
+
+    /// While connecting: a spinner instead of the button's label, the form
+    /// locked.
+    fn set_busy(&self, busy: bool) {
+        let imp = self.imp();
+        if busy {
+            imp.connect_button.set_child(Some(&adw::Spinner::new()));
+        } else {
+            imp.connect_button.set_label(&gettext("Connect"));
+        }
+        imp.connect_button.set_sensitive(!busy);
+        imp.address_group.set_sensitive(!busy);
+        imp.login_group.set_sensitive(!busy);
+    }
+
+    /// Under the address, in the hint's place: why nothing there will do.
+    fn show_address_error(&self, error: Option<&subsonic::Error>) {
+        let imp = self.imp();
+        if let Some(error) = error {
+            imp.address_error.set_label(&error_message(error));
+            imp.url_row.add_css_class("error");
+        } else {
+            imp.url_row.remove_css_class("error");
+        }
+        imp.address_error.set_visible(error.is_some());
+        imp.address_hint.set_visible(error.is_none());
+    }
+
+    /// Empties the password field (after logging out); the next login over
+    /// http asks again.
     pub(crate) fn clear_password(&self) {
         self.imp().password_row.set_text("");
+        self.imp().unencrypted.replace(None);
     }
 }

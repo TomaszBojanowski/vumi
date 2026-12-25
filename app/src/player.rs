@@ -193,10 +193,18 @@ impl Player {
                 && source.has_property("timeout")
             {
                 source.set_property("timeout", subsonic::ANSWER_TIMEOUT.as_secs() as u32);
-                let https = source
+                let address = source
                     .property::<Option<String>>("location")
-                    .is_some_and(|url| url.starts_with("https:"));
-                source.set_property("automatic-redirect", !https);
+                    .unwrap_or_default();
+                source.set_property("automatic-redirect", !address.starts_with("https:"));
+                // Asked only about a certificate the computer does not trust.
+                source.connect("accept-certificate", false, move |values| {
+                    let certificate = values[1].get::<gtk::gio::TlsCertificate>().ok()?;
+                    let shown: Option<gst::glib::ByteArray> = certificate.property("certificate");
+                    let trusted = crate::certificate::trust().accepted_at(&address);
+                    let same = trusted.is_some() && trusted.as_deref() == shown.as_deref();
+                    Some(same.to_value())
+                });
             }
             None
         });
@@ -2333,10 +2341,12 @@ pub(crate) mod tests {
 
     /// With a real playbin (playbin_tests.rs runs it): a stream over https sent
     /// on to http stops there, and the login in its address goes nowhere.
-    pub(crate) fn a_stream_never_goes_from_https_to_http(failures: &mut Vec<String>) {
+    pub(crate) fn a_stream_never_goes_from_https_to_http(
+        certificates: &crate::playbin_tests::tls::Certificates,
+        failures: &mut Vec<String>,
+    ) {
         use crate::playbin_tests::{run_until, silent_wav, tls};
         use std::time::Duration;
-        let certificates = tls::Certificates::new();
         let secure = tls::Server::https(&certificates.self_signed("secure"));
         let plain = tls::Server::http();
         plain.set_sound(silent_wav(4));
@@ -2361,6 +2371,54 @@ pub(crate) mod tests {
             ));
         }
         player.playbin.disconnect(any);
+        player.stop();
+    }
+
+    /// With a real playbin (playbin_tests.rs runs it): a server whose
+    /// certificate the user has trusted plays; when it changes, the track goes
+    /// on to the end of what has come, and nothing more is asked for.
+    pub(crate) fn a_changed_certificate_lets_only_what_has_come_play(
+        certificates: &crate::playbin_tests::tls::Certificates,
+        failures: &mut Vec<String>,
+    ) {
+        use crate::playbin_tests::{run_until, silent_wav, tls};
+        use std::time::Duration;
+        let first = certificates.self_signed("first");
+        let server = tls::Server::https(&first);
+        server.set_sound(silent_wav(4));
+        let address = server.url("https");
+        let trust = crate::certificate::trust();
+        let client = || subsonic::Client::with_trust(&address, "user", "password", trust);
+        let player = get();
+        let waits = |what: &dyn Fn() -> bool| run_until(Duration::from_secs(10), what);
+
+        player.play(client(), songs(&["s", "n"]).into(), 0, QueueOf::Songs);
+        let refused = waits(&|| !player.is_active() && !player.is_checking());
+        if !refused || !server.requests().is_empty() {
+            failures.push(format!(
+                "not trusted yet: stopped {refused}, the server got {:?}",
+                server.requests()
+            ));
+        }
+
+        trust.accept(&address, first.der);
+        let started = std::time::Instant::now();
+        player.play(client(), songs(&["s"]).into(), 0, QueueOf::Songs);
+        let plays = waits(&|| player.is_playing() && player.position_secs() > Some(0.5));
+        server.set_certificate(&certificates.self_signed("second"));
+        let before = server.requests().len();
+        let ends = waits(&|| *player.state.borrow() == State::Ended);
+        let took = started.elapsed();
+        player.play(client(), songs(&["n"]).into(), 0, QueueOf::Songs);
+        let stops = waits(&|| !player.is_active() && !player.is_checking());
+        let after = server.requests().len();
+        if !plays || !ends || took < Duration::from_secs(3) || !stops || after != before {
+            failures.push(format!(
+                "a changed certificate: played {plays}, to the end {ends} after {took:?}, \
+                 the next one stopped {stops}, requests {before} then {after}"
+            ));
+        }
+        trust.forget();
         player.stop();
     }
 

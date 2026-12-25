@@ -28,6 +28,7 @@ app/src/search_page.blp
 app/src/preferences.blp
 app/src/preferences.rs
 app/src/background.rs
+app/src/certificate.rs
 app/src/results_view.blp
 app/src/results_view.rs
 app/src/queue_page.blp
