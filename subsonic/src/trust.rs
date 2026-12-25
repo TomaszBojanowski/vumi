@@ -4,23 +4,9 @@
 use rustls::client::WebPkiServerVerifier;
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
 use rustls::crypto::{CryptoProvider, verify_tls12_signature, verify_tls13_signature};
-use rustls::pki_types::pem::PemObject;
 use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
 use rustls::{CertificateError, DigitallySignedStruct, OtherError, SignatureScheme};
-use std::path::PathBuf;
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
-
-/// Where systems keep the authorities they trust, in one file.
-const AUTHORITIES: [&str; 4] = [
-    // Fedora, and the GNOME runtime of the Flatpak.
-    "/etc/pki/ca-trust/extracted/pem/tls-ca-bundle.pem",
-    // Debian, Ubuntu, Arch.
-    "/etc/ssl/certs/ca-certificates.crt",
-    // openSUSE.
-    "/etc/ssl/ca-bundle.pem",
-    // Alpine.
-    "/etc/ssl/cert.pem",
-];
 
 /// The certificate the user has accepted, shared by all the clients of the
 /// account and by the player: accepting another one reaches them all.
@@ -116,37 +102,19 @@ impl std::fmt::Debug for Refused {
     }
 }
 
-/// The authorities the computer trusts; SSL_CERT_FILE, as for OpenSSL, names
-/// another file of them. Read once.
+/// The authorities the computer trusts, read once.
 fn authorities() -> Arc<rustls::RootCertStore> {
     static ROOTS: OnceLock<Arc<rustls::RootCertStore>> = OnceLock::new();
     let read = || {
+        let found = rustls_native_certs::load_native_certs();
+        for e in &found.errors {
+            eprintln!("Could not read the trusted authorities: {e}");
+        }
         let mut roots = rustls::RootCertStore::empty();
-        roots.add_parsable_certificates(read_authorities());
+        roots.add_parsable_certificates(found.certs);
         Arc::new(roots)
     };
     ROOTS.get_or_init(read).clone()
-}
-
-fn read_authorities() -> Vec<CertificateDer<'static>> {
-    let file = std::env::var_os("SSL_CERT_FILE")
-        .map(PathBuf::from)
-        .or_else(|| {
-            AUTHORITIES
-                .map(PathBuf::from)
-                .into_iter()
-                .find(|file| file.exists())
-        });
-    let Some(file) = file else {
-        return Vec::new();
-    };
-    match CertificateDer::pem_file_iter(&file) {
-        Ok(certificates) => certificates.filter_map(Result::ok).collect(),
-        Err(e) => {
-            eprintln!("Could not read {}: {e}", file.display());
-            Vec::new()
-        }
-    }
 }
 
 /// The TLS settings of a client for the server at `address`.
