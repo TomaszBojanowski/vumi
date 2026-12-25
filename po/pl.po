@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: vumi\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-25 13:23+0100\n"
+"POT-Creation-Date: 2026-12-25 13:37+0100\n"
 "PO-Revision-Date: 2026-09-27 20:40+0200\n"
 "Last-Translator: Tomasz Bojanowski <tomasz@bojanowski.me>\n"
 "Language-Team: Polish\n"
@@ -535,7 +535,7 @@ msgid "Sort"
 msgstr "Sortuj"
 
 #: app/src/main_view.blp:213 app/src/main_view.blp:219
-#: app/src/main_view.blp:239 app/src/search_page.blp:27
+#: app/src/main_view.blp:239 app/src/search_page.blp:37
 msgid "Artists"
 msgstr "Wykonawcy"
 
@@ -1333,15 +1333,15 @@ msgstr "%-e %B %Y"
 msgid "Songs"
 msgstr "Utwory"
 
-#: app/src/results_view.rs:564
+#: app/src/results_view.rs:562
 msgid "Move Up"
 msgstr "Przesuń w górę"
 
-#: app/src/results_view.rs:567
+#: app/src/results_view.rs:565
 msgid "Move Down"
 msgstr "Przesuń w dół"
 
-#: app/src/results_view.rs:570
+#: app/src/results_view.rs:568
 msgid "Remove from Playlist"
 msgstr "Usuń z listy odtwarzania"
 
@@ -1512,19 +1512,19 @@ msgstr "Za mało podobnych utworów"
 msgid "No similar songs found"
 msgstr "Nie znaleziono podobnych utworów"
 
-#: app/src/search_page.rs:64
+#: app/src/search_page.rs:66
 msgid "No Results"
 msgstr "Brak wyników"
 
-#: app/src/search_page.rs:65
+#: app/src/search_page.rs:67
 msgid "Try other words"
 msgstr "Można spróbować innych słów"
 
-#: app/src/search_page.rs:71
+#: app/src/search_page.rs:73
 msgid "Previous Artists"
 msgstr "Wyświetl poprzednich wykonawców"
 
-#: app/src/search_page.rs:72
+#: app/src/search_page.rs:74
 msgid "Next Artists"
 msgstr "Wyświetl następnych wykonawców"
 

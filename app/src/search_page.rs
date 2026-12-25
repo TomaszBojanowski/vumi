@@ -26,6 +26,8 @@ mod imp {
         #[template_child]
         pub results: gtk::TemplateChild<ResultsView>,
         #[template_child]
+        pub narrow: gtk::TemplateChild<adw::Breakpoint>,
+        #[template_child]
         pub artists_section: gtk::TemplateChild<gtk::Box>,
         #[template_child]
         pub artists_arrows: gtk::TemplateChild<gtk::Box>,
@@ -91,6 +93,16 @@ mod imp {
                 }
             ));
             self.artists_row.add_controller(keys);
+            self.narrow.connect_apply(glib::clone!(
+                #[weak(rename_to = results)]
+                self.results,
+                move |_| results.set_narrow(true)
+            ));
+            self.narrow.connect_unapply(glib::clone!(
+                #[weak(rename_to = results)]
+                self.results,
+                move |_| results.set_narrow(false)
+            ));
         }
     }
     impl WidgetImpl for SearchPage {}

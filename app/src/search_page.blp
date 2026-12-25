@@ -11,7 +11,17 @@ template $VumiSearchPage: Adw.NavigationPage {
     [top]
     Adw.HeaderBar {}
 
-    content: $VumiResultsView results {};
+    // The bin tells the page when it is narrow (ResultsView::set_narrow).
+    content: Adw.BreakpointBin {
+      width-request: 300;
+      height-request: 200;
+
+      child: $VumiResultsView results {};
+
+      Adw.Breakpoint narrow {
+        condition ("max-width: 520sp")
+      }
+    };
   };
 }
 

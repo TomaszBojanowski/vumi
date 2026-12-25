@@ -78,8 +78,9 @@ impl AlbumCard {
         glib::Object::new()
     }
 
-    /// In the album grid the card is as wide as its cell, and the cover with
-    /// it. Elsewhere (shelves, flow boxes) the cover keeps its 160 px.
+    /// In the album grid, Favorites and the search results the card is as wide
+    /// as its cell, and the cover with it. Elsewhere (shelves, the artist
+    /// page) the cover keeps its 160 px.
     pub(crate) fn set_cover_grows(&self, grows: bool) {
         self.imp().cover_frame.set_grows(grows);
     }

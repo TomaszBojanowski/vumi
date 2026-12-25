@@ -45,15 +45,15 @@ Box header {
     }
 
     // The cards as in the album grid: each in a cell of its own that
-    // lights up under the pointer and takes the keyboard focus, packed
-    // from the start of the line (a few albums do not spread over it).
+    // lights up under the pointer and takes the keyboard focus, at least two
+    // in a line; the cells and the covers in them fill the line.
     // A cover stands 9 px inside its cell (the cell's padding and the
     // card's margin): the box starts that much earlier (style.css), so the
     // covers line up with the heading.
     FlowBox albums_box {
       selection-mode: none;
       homogeneous: true;
-      halign: start;
+      min-children-per-line: 2;
       max-children-per-line: 12;
 
       styles [

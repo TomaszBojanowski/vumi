@@ -91,11 +91,11 @@ listview.song-list > row > box.song-row:drop(active) {
   outline-offset: -1px;
 }
 
-/* A narrow Favorites page: less room around its list, so two album cards
-   fit side by side (results_view.rs: set_narrow). */
+/* Narrow Favorites and search results: less room around the list, so two album
+   cards fit side by side in a 360 px window (results_view.rs: set_narrow). */
 .narrow listview.song-list > row {
-  margin-left: 12px;
-  margin-right: 12px;
+  margin-left: 10px;
+  margin-right: 10px;
 }
 
 /* The queue panel is narrow: less room around its list. */

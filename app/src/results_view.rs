@@ -449,10 +449,10 @@ impl ResultsView {
         }
     }
 
-    /// A narrow view (the Favorites page below its breakpoint): 12 px around
-    /// the list instead of 24 (style.css), so two album cards fit side by
-    /// side as in the album grid, and the widget at the end of the "Songs"
-    /// heading goes under it, as wide as the list.
+    /// A narrow view (Favorites and the search results below their
+    /// breakpoints): 10 px around the list instead of 24 (style.css), so two
+    /// album cards fit side by side as in the album grid, and the widget at
+    /// the end of the "Songs" heading goes under it, as wide as the list.
     pub(crate) fn set_narrow(&self, narrow: bool) {
         let imp = self.imp();
         if imp.narrow.replace(narrow) == narrow {
@@ -748,6 +748,7 @@ impl ResultsView {
         imp.albums_box.remove_all();
         for album in &albums {
             let card = AlbumCard::new();
+            card.set_cover_grows(true);
             card.set_album(album, client.clone());
             imp.albums_box.append(&card);
         }
