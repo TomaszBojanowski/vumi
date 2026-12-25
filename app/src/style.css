@@ -166,6 +166,12 @@ listview.song-list.queue-list > row > box.song-row.last {
   background: color-mix(in srgb, var(--accent-bg-color) 20%, transparent);
 }
 
+/* Toggles one under another (Preferences with large text in a narrow window):
+   each as tall as a whole toggle group in one line. */
+toggle-group.vertical > toggle {
+  min-height: 34px;
+}
+
 /* Favourite star, full when set: no pressed-button background, and the text
    colour, which reads on every cover's colour (tint.rs). */
 .star-button:checked {

@@ -343,4 +343,19 @@ template $VumiPreferences: Adw.PreferencesDialog {
       logout_below.visible: true;
     }
   }
+
+  // Large text in a narrow window: the toggles stand one under another, or
+  // their labels would be cut short. Below 360sp, so never with normal text.
+  Adw.Breakpoint {
+    condition ("max-width: 359sp")
+
+    setters {
+      logout_side.visible: false;
+      logout_below.visible: true;
+      color_scheme.orientation: vertical;
+      color_scheme.margin-top: 12;
+      color_scheme.margin-bottom: 12;
+      replay_gain.orientation: vertical;
+    }
+  }
 }
