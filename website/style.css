@@ -209,7 +209,8 @@ main > .shots { padding-top: 0; }
 
 a[data-zoom] { display: block; cursor: zoom-in; }
 
-/* A screenshot at its full size; where the window is smaller, it scrolls. */
+/* A screenshot over the page, whole, at most at its full size; the button has
+   a strip of its own above it. */
 .zoom {
   max-width: 100vw;
   max-height: 100vh;
@@ -220,11 +221,29 @@ a[data-zoom] { display: block; cursor: zoom-in; }
   cursor: zoom-out;
 }
 
+/* The page under it keeps its place and its width. */
+:root:has(.zoom[open]) {
+  overflow: hidden;
+  scrollbar-gutter: stable;
+}
+
 .zoom::backdrop { background: rgb(0 0 0 / 80%); }
 
 .zoom img {
   display: block;
-  max-width: none;
+  width: auto;
+  height: auto;
+  max-width: 100%;
+  max-height: calc(100vh - 64px);
+  max-height: calc(100dvh - 64px);
+}
+
+/* On a phone, held either way, a wide one would be too small to read: half
+   its size, to be scrolled. */
+@media (max-width: 699px), (max-height: 500px) and (pointer: coarse) {
+  .zoom img[width="1400"] { width: 700px; }
+  .zoom img[width="1200"] { width: 600px; }
+  .zoom img:is([width="1400"], [width="1200"]) { max-width: none; max-height: none; }
 }
 
 .zoom form {
@@ -232,7 +251,7 @@ a[data-zoom] { display: block; cursor: zoom-in; }
   top: 0;
   left: 0;
   width: min(100%, 100vw);
-  height: 0;
+  height: 60px;
   text-align: right;
 }
 
