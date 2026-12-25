@@ -218,6 +218,10 @@ mod imp {
         /// sync (favorites::changes): once it has stored the server's stars,
         /// the earlier ones follow them (favorites::settle).
         pub stars_since: Cell<u64>,
+        /// The same for the stars in the database (library::star_changes):
+        /// those changed later outlast what the sync stores
+        /// (library::keep_stars).
+        pub stored_stars_since: Cell<usize>,
         /// What the running full sync stores of the scan status it began with
         /// (library::scan_to_store).
         pub scan_to_store: RefCell<Option<String>>,
@@ -806,6 +810,7 @@ impl MainView {
         let generation = self.imp().sync_generation.get() + 1;
         self.imp().sync_generation.set(generation);
         self.imp().stars_since.set(crate::favorites::changes());
+        self.imp().stored_stars_since.set(library::star_changes());
         self.set_syncing(true);
         self.imp().client.replace(Some(client.clone()));
         // Covers on the Start page can now come from the server too.
@@ -893,8 +898,11 @@ impl MainView {
                     }
                     view.imp().synced.set(true);
                     let to_save = albums.clone();
+                    let since = view.imp().stored_stars_since.get();
                     runtime().spawn_blocking(move || {
-                        if let Err(e) = library::save_albums(&server, &to_save) {
+                        let saved = library::save_albums(&server, &to_save)
+                            .and_then(|()| library::keep_stars(&server, since));
+                        if let Err(e) = saved {
                             eprintln!("Could not save the library database: {e}");
                         }
                     });
@@ -1216,6 +1224,7 @@ impl MainView {
         let server = client.server_key();
         let generation = self.imp().sync_generation.get();
         let last_scan = self.imp().scan_to_store.borrow().clone();
+        let since = self.imp().stored_stars_since.get();
         let view = self.downgrade();
         glib::spawn_future_local(async move {
             // Whatever happens inside, the sync is over when this block ends.
@@ -1245,6 +1254,7 @@ impl MainView {
                     // The songs come last: with them stored, the sync is done.
                     .spawn_blocking(move || {
                         library::save_songs(&server, &songs)?;
+                        library::keep_stars(&server, since)?;
                         library::mark_synced(&server, last_scan.as_deref())
                     })
                     .await;
@@ -2132,6 +2142,7 @@ impl MainView {
             "Library not scanned since the last full sync: stars, playlists and artists only"
         );
         let server = client.server_key();
+        let since = self.imp().stored_stars_since.get();
         let view = self.downgrade();
         glib::spawn_future_local(async move {
             let started = Instant::now();
@@ -2142,6 +2153,7 @@ impl MainView {
                     runtime()
                         .spawn_blocking(move || {
                             library::set_stars(&account, &starred)?;
+                            library::keep_stars(&account, since)?;
                             library::mark_checked(&account)?;
                             library::load_albums(&account)
                         })

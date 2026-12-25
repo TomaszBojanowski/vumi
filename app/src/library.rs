@@ -7,7 +7,7 @@
 //! next start simply runs it again.
 
 use gtk::glib;
-use rusqlite::{Connection, params};
+use rusqlite::{Connection, TransactionBehavior, params};
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -32,6 +32,18 @@ thread_local! {
 /// the life of the process, by the first connection (at startup, when the
 /// local library is read).
 static PREPARED: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
+
+/// A star changed in this session (set_starred), as written to the database.
+struct StarChange {
+    server: String,
+    table: &'static str,
+    id: String,
+    value: Option<String>,
+}
+
+/// The stars changed in this session, in order: a sync puts back those that
+/// changed after it began (keep_stars).
+static STAR_CHANGES: Mutex<Vec<StarChange>> = Mutex::new(Vec::new());
 
 /// Runs `f` with this thread's connection to the database.
 fn with_connection<T>(
@@ -711,12 +723,60 @@ pub(crate) fn set_starred(
             .map(|s| s.to_string())
             .unwrap_or_else(|| "1".to_string())
     });
+    // Noted before it is written: keep_stars reads the notes with the database
+    // locked, so it either has this one or this write comes after its own.
+    STAR_CHANGES
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .push(StarChange {
+            server: server.to_owned(),
+            table,
+            id: id.to_owned(),
+            value: value.clone(),
+        });
+    with_connection(|conn| write_star(conn, table, server, id, value.as_deref()))
+}
+
+fn write_star(
+    conn: &Connection,
+    table: &str,
+    server: &str,
+    id: &str,
+    value: Option<&str>,
+) -> rusqlite::Result<()> {
+    conn.execute(
+        &format!("UPDATE {table} SET starred = ?1 WHERE server = ?2 AND id = ?3"),
+        params![value, server, id],
+    )?;
+    Ok(())
+}
+
+/// How many stars changed in this session; a sync takes it when it begins
+/// (keep_stars).
+pub(crate) fn star_changes() -> usize {
+    STAR_CHANGES
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .len()
+}
+
+/// After a sync that began at `since` (star_changes) has stored what it read:
+/// the stars changed meanwhile come back, as the server may have been read
+/// before them.
+pub(crate) fn keep_stars(server: &str, since: usize) -> rusqlite::Result<()> {
     with_connection(|conn| {
-        conn.execute(
-            &format!("UPDATE {table} SET starred = ?1 WHERE server = ?2 AND id = ?3"),
-            params![value, server, id],
-        )?;
-        Ok(())
+        let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        let changes = STAR_CHANGES.lock().unwrap_or_else(PoisonError::into_inner);
+        for change in changes[since..].iter().filter(|c| c.server == server) {
+            write_star(
+                &tx,
+                change.table,
+                server,
+                &change.id,
+                change.value.as_deref(),
+            )?;
+        }
+        tx.commit()
     })
 }
 
@@ -1147,6 +1207,54 @@ mod tests {
         let other = load_starred(OTHER).unwrap();
         assert_eq!(other.album_ids, ["a"]);
         assert_eq!(ids(&other.songs), ["s1"]);
+    }
+
+    #[test]
+    fn stars_changed_while_a_sync_runs_outlast_what_it_read_before_them() {
+        let _temporary = Temporary::new("stars-in-sync");
+        // The stars changed in this session are shared by all tests: an
+        // account of its own.
+        const ACCOUNT: &str = "stars-in-sync@http://server";
+        let starred = || Some("2020-01-01T00:00:00Z".to_string());
+        let mut b = (*album("b", "B", "X", 2000)).clone();
+        b.starred = starred();
+        let albums = [album("a", "A", "X", 2000), Arc::new(b.clone())];
+        let mut s2 = song("s2", "Unstarred in the sync", "a", 1, 2);
+        s2.starred = starred();
+        let mut s4 = song("s4", "Unstarred elsewhere", "a", 1, 4);
+        s4.starred = starred();
+        let s1 = song("s1", "Starred in the sync", "a", 1, 1);
+        let mut songs = [s1, s2.clone(), song("s3", "Not", "a", 1, 3), s4];
+        save_albums(ACCOUNT, &albums).unwrap();
+        save_songs(ACCOUNT, &songs).unwrap();
+        // Starred before the sync, unstarred by another client since.
+        set_starred(ACCOUNT, false, "s3", true).unwrap();
+
+        // The sync has read the server; then the stars change here.
+        let since = star_changes();
+        songs[3].starred = None;
+        set_starred(ACCOUNT, true, "a", true).unwrap();
+        set_starred(ACCOUNT, true, "b", false).unwrap();
+        set_starred(ACCOUNT, false, "s1", true).unwrap();
+        set_starred(ACCOUNT, false, "s2", false).unwrap();
+        let check = |sync: &str| {
+            let found = load_starred(ACCOUNT).unwrap();
+            assert_eq!(found.album_ids, ["a"], "albums after {sync}");
+            assert_eq!(ids(&found.songs), ["s1"], "songs after {sync}");
+        };
+
+        save_albums(ACCOUNT, &albums).unwrap();
+        save_songs(ACCOUNT, &songs).unwrap();
+        keep_stars(ACCOUNT, since).unwrap();
+        check("a full sync");
+
+        let read = subsonic::Starred {
+            album: vec![b],
+            song: vec![s2],
+        };
+        set_stars(ACCOUNT, &read).unwrap();
+        keep_stars(ACCOUNT, since).unwrap();
+        check("a light sync");
     }
 
     #[test]
