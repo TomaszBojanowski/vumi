@@ -100,6 +100,21 @@
   </screenshots>
 
   <releases>
+    <release version="0.3.0" date="2026-12-25">
+      <description>
+        <ul>
+          <li>You can now type a server address without http or https.</li>
+          <li>Vumi works with self-signed certificates. It asks before the first connection, and again if the certificate changes.</li>
+          <li>When you log in, Vumi asks before it uses an unencrypted connection. It never follows a redirect from https to http.</li>
+          <li>Search now shows artists and ignores all accents, including letters like ø and đ.</li>
+          <li>Stars are easier to see on cover colors.</li>
+          <li>Search and Favorites show albums in two columns in narrow windows.</li>
+          <li>Options in Preferences are no longer cut off with large text.</li>
+          <li>Stars changed during a sync no longer come back or disappear.</li>
+          <li>Pause now works while Endless Radio is waiting for the next song.</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.2.1" date="2026-12-25">
       <description>
         <ul>
