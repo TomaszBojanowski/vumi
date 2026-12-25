@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: vumi\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-25 21:53+0100\n"
+"POT-Creation-Date: 2026-12-25 22:47+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -53,10 +53,10 @@ msgstr ""
 #: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:13
 msgid ""
 "With 651 albums and 11,333 songs from a Navidrome 0.66 server on the local "
-"network, the library is on screen 0.19 s after launch (0.30 s on a cold "
-"start), a first login shows the albums in 0.48 s, and while music plays in "
-"the background Vumi uses 0.7% of one CPU core. These are medians of 5 runs "
-"of Vumi 0.2.1 on a PC with an AMD Ryzen 7 9700X. It is a native GTK 4 app, "
+"network, the library is on screen 0.22 s after launch (0.33 s on a cold "
+"start), a first login shows the albums in 0.44 s, and while music plays in "
+"the background Vumi uses 0.7% of one CPU core. These are medians of 3 runs "
+"of Vumi 0.3.0 on a PC with an AMD Ryzen 7 9700X. It is a native GTK 4 app, "
 "with no web browser inside."
 msgstr ""
 
@@ -148,140 +148,146 @@ msgid ""
 "Vumi can save your password again after the system keyring has been reset."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:122
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:116
+msgid ""
+"Search results appear sooner: in 0.13 s instead of 0.18 s with a library of "
+"651 albums."
+msgstr ""
+
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:123
 msgid ""
 "Repeat is now a button in the player: off, the queue or one track. You can "
 "also press Ctrl+Shift+R."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:123
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:124
 msgid "Endless Radio has moved from the main menu to the queue."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:124
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:125
 msgid "Text, buttons and the progress bar are easier to read on cover colors."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:125
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:126
 msgid "Pages fit narrow windows when you use large text."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:126
-msgid "Recently Played on the Start page is now called Continue Listening."
-msgstr ""
-
 #: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:127
-msgid ""
-"Continue Listening cards and song lists have clear outlines in high contrast."
+msgid "Recently Played on the Start page is now called Continue Listening."
 msgstr ""
 
 #: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:128
 msgid ""
-"Progress on the Continue Listening covers now shows in the accent color."
+"Continue Listening cards and song lists have clear outlines in high contrast."
 msgstr ""
 
 #: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:129
+msgid ""
+"Progress on the Continue Listening covers now shows in the accent color."
+msgstr ""
+
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:130
 msgid "Endless Radio no longer starts while Repeat is on."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:135
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:136
 msgid ""
 "Vumi 0.2 lets you change your playlists and keeps working without the "
 "network."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:137
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:138
 msgid ""
 "Playlists can be renamed and deleted, and their songs removed with Undo or "
 "moved."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:138
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:139
 msgid ""
 "Offline, the library saved on this computer stays at hand, and Vumi connects "
 "again by itself."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:139
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:140
 msgid "Listens recorded while offline are sent once the connection is back."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:140
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:141
 msgid "The window narrows to 360 px, with large text too."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:141
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:142
 msgid "A new album page, with the genre and the record label."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:142
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:143
 msgid "Add to Favorites and Remove from Favorites in every song menu."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:143
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:144
 msgid "Screen readers announce cards and buttons and follow the player."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:149
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:150
 msgid ""
 "Vumi 0.1.3 starts faster and uses less memory. On a library of 651 albums "
 "from a Navidrome server in the local network:"
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:151
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:152
 msgid ""
 "With a saved login, the library is on screen in 0.22 s instead of 0.45 s."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:152
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:153
 msgid "While idle, Vumi uses 133 MB of memory instead of 224 MB."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:153
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:154
 msgid "The start is smoother, and so is the first time Artists opens."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:159
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:160
 msgid ""
 "Vumi 0.1.2 is about speed. On a library of 651 albums from a Navidrome "
 "server in the local network:"
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:161
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:162
 msgid ""
 "While music plays in the background, Vumi uses 0.45 % of one CPU core "
 "instead of 6.8 %."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:162
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:163
 msgid "Search results are on screen in 186 ms instead of 387 ms."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:163
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:164
 msgid ""
 "Album pages open and close more smoothly, and so does a change of year on "
 "the Tuner."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:164
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:165
 msgid ""
 "Fixes from a code audit: the screen after a failed login, server errors "
 "without a message, the same song twice in a list, album lengths, and Log Out."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:165
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:166
 msgid ""
 "One permission fewer: the media controls' bus name, which Flatpak grants "
 "anyway."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:171
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:172
 msgid ""
 "Vumi's media controls (MPRIS) now use its app ID as the player name, and "
 "About Vumi links to the new website, vumi.bojanowski.me."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:176
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:177
 msgid ""
 "The first release: a fast player for Navidrome and other Subsonic servers, "
 "with the library kept on the computer, gapless playback, and similar songs "

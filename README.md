@@ -26,8 +26,8 @@
 </p>
 
 <p align="center">
-  <b>0.19&nbsp;s</b> from launch to my library on screen (0.30&nbsp;s on a cold start) · <b>140&nbsp;MB</b> of memory while idle<br>
-  <sub>Vumi 0.2.1, 651 albums and 11,333 songs from a Navidrome 0.66 server on my local network, medians of 5 runs on a PC with an AMD Ryzen 7 9700X; see <a href="#speed">Speed</a></sub>
+  <b>0.22&nbsp;s</b> from launch to the library on screen (0.33&nbsp;s on a cold start) · about <b>140&nbsp;MB</b> of memory while idle<br>
+  <sub>Vumi 0.3.0, 651 albums and 11,333 songs from a Navidrome 0.66 server on the local network, medians of 3 runs on a PC with an AMD Ryzen 7 9700X; see <a href="#speed">Speed</a></sub>
 </p>
 
 Website: [vumi.bojanowski.me](https://vumi.bojanowski.me/)
@@ -84,20 +84,22 @@ Website: [vumi.bojanowski.me](https://vumi.bojanowski.me/)
 
 ## Speed
 
-Vumi is a native GTK 4 app written in Rust, with no web browser inside. Measured on my
-library: 651 albums and 11,333 songs from a Navidrome 0.66 server on my local network.
+Vumi is a native GTK 4 app written in Rust, with no web browser inside. Measured on a
+library of 651 albums and 11,333 songs, from a Navidrome 0.66 server on the local network.
 
-| Measurement | Vumi 0.2.1 |
+| Measurement | Vumi 0.3.0 |
 |---|---|
-| From launch to the library on screen (with a saved login) | 0.19 s (0.30 s on a cold start) |
-| From first login to the albums on screen | 0.48 s |
+| From launch to the library on screen (with a saved login) | 0.22 s (0.33 s on a cold start) |
+| From first login to the albums on screen | 0.44 s |
+| From first login to all 11,333 songs in the local library | 2.7 s |
 | CPU while idle | 0.03% of one core |
-| Memory while idle | 140 MB (all of Vumi's processes, PSS) |
-| From typing a phrase to search results | 179 ms (150 ms of that is the search field's typing delay) |
+| Memory while idle | About 140 MB (all of Vumi's processes, PSS) |
+| From typing a phrase to search results | 0.13 s (0.1 s of that is the search field's typing delay) |
 | CPU while music plays, window in the background | 0.7% of one core |
-| CPU while music plays, album page on screen | 1.65% of one core |
+| CPU while music plays, album page on screen | 1.75% of one core |
 
-Vumi 0.2.1, medians of 5 runs on my PC (AMD Ryzen 7 9700X), in a test compositor at 120 Hz.
+Vumi 0.3.0, medians of 3 runs on a PC with an AMD Ryzen 7 9700X, in a test compositor at 120 Hz.
+First login is timed from the last click, once Vumi has found the server.
 
 ## Install
 

@@ -10,7 +10,7 @@
   <description>
     <p>Vumi plays the music on your own Navidrome or Subsonic server. The library is kept on your computer, so it opens at once and stays quick even with thousands of albums.</p>
     <p>Pick up albums where you left them, go through the library year by year with the Tuner, and with AudioMuse-AI on the server, play similar songs and endless radio. Playback is gapless, and the music keeps playing when the window is closed. Search finds artists, albums and songs, with or without accents.</p>
-    <p>With 651 albums and 11,333 songs from a Navidrome 0.66 server on the local network, the library is on screen 0.19 s after launch (0.30 s on a cold start), a first login shows the albums in 0.48 s, and while music plays in the background Vumi uses 0.7% of one CPU core. These are medians of 5 runs of Vumi 0.2.1 on a PC with an AMD Ryzen 7 9700X. It is a native GTK 4 app, with no web browser inside.</p>
+    <p>With 651 albums and 11,333 songs from a Navidrome 0.66 server on the local network, the library is on screen 0.22 s after launch (0.33 s on a cold start), a first login shows the albums in 0.44 s, and while music plays in the background Vumi uses 0.7% of one CPU core. These are medians of 3 runs of Vumi 0.3.0 on a PC with an AMD Ryzen 7 9700X. It is a native GTK 4 app, with no web browser inside.</p>
     <p>The album covers in the screenshots belong to their authors. Credits and licenses are listed in the CREDITS.md file in the source repository.</p>
   </description>
 
@@ -113,6 +113,7 @@
           <li>Stars changed during a sync no longer come back or disappear.</li>
           <li>Pause now works while Endless Radio is waiting for the next song.</li>
           <li>Vumi can save your password again after the system keyring has been reset.</li>
+          <li>Search results appear sooner: in 0.13 s instead of 0.18 s with a library of 651 albums.</li>
         </ul>
       </description>
     </release>
