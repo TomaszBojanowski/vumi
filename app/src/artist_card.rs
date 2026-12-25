@@ -161,7 +161,7 @@ impl ArtistCard {
                 let label = gtk::Label::builder()
                     .halign(gtk::Align::Start)
                     .valign(gtk::Align::Start)
-                    .css_classes(["title-3"])
+                    .css_classes(["title-3", "artist-letter"])
                     .accessible_role(gtk::AccessibleRole::Presentation)
                     .build();
                 imp.overlay.add_overlay(&label);

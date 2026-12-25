@@ -270,6 +270,14 @@ button.cover-button:active {
   background-color: var(--view-bg-color);
 }
 
+/* The letter over an artist's circle, in the corner beside it. With large text
+   it moves out of the corner by as much as it has grown (20px: its size with
+   normal text), or it would lie on the circle. */
+.artist-letter {
+  margin-top: min(0px, 20px - 1em);
+  margin-left: min(0px, 20px - 1em);
+}
+
 /* The letters above the Artists grid: small, so the alphabet fits one line. */
 button.artists-letter {
   min-width: 24px;
