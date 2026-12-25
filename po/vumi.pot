@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: vumi\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-25 20:28+0100\n"
+"POT-Creation-Date: 2026-12-25 20:39+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -295,7 +295,7 @@ msgstr ""
 msgid "Could not read the password from the keyring"
 msgstr ""
 
-#: app/src/main.rs:619 app/src/login_page.rs:211 app/src/album_page.rs:282
+#: app/src/main.rs:619 app/src/login_page.rs:212 app/src/album_page.rs:282
 #: app/src/artist_page.rs:166 app/src/playlist_page.rs:312
 msgid "Something went wrong. Please try again."
 msgstr ""
@@ -397,7 +397,7 @@ msgstr ""
 msgid "Change Repeat Mode"
 msgstr ""
 
-#: app/src/main.rs:977 app/src/main_view.blp:151 app/src/preferences.blp:174
+#: app/src/main.rs:977 app/src/main_view.blp:155 app/src/preferences.blp:174
 #: app/src/preferences.blp:185
 msgid "Library"
 msgstr ""
@@ -406,7 +406,7 @@ msgstr ""
 msgid "Search Library"
 msgstr ""
 
-#: app/src/main.rs:980 app/src/main_view.blp:57 app/src/main_view.blp:511
+#: app/src/main.rs:980 app/src/main_view.blp:57 app/src/main_view.blp:515
 msgid "Sync Library"
 msgstr ""
 
@@ -414,15 +414,15 @@ msgstr ""
 msgid "General"
 msgstr ""
 
-#: app/src/main.rs:986 app/src/main_view.blp:518
+#: app/src/main.rs:986 app/src/main_view.blp:522
 msgid "Preferences"
 msgstr ""
 
-#: app/src/main.rs:987 app/src/main_view.blp:523
+#: app/src/main.rs:987 app/src/main_view.blp:527
 msgid "Keyboard Shortcuts"
 msgstr ""
 
-#: app/src/main.rs:988 app/src/main_view.blp:533
+#: app/src/main.rs:988 app/src/main_view.blp:537
 msgid "Quit"
 msgstr ""
 
@@ -474,7 +474,7 @@ msgstr ""
 msgid "Title"
 msgstr ""
 
-#: app/src/main_view.rs:1670 app/src/main_view.blp:482 app/src/song_menu.rs:476
+#: app/src/main_view.rs:1670 app/src/main_view.blp:486 app/src/song_menu.rs:476
 msgid "Artist"
 msgstr ""
 
@@ -496,88 +496,88 @@ msgstr ""
 msgid "Main Menu"
 msgstr ""
 
-#: app/src/main_view.blp:68
+#: app/src/main_view.blp:68 app/src/main_view.blp:75
 msgctxt "placeholder"
 msgid "Search Library"
 msgstr ""
 
-#: app/src/main_view.blp:114 app/src/main_view.blp:120
-#: app/src/main_view.blp:126
+#: app/src/main_view.blp:118 app/src/main_view.blp:124
+#: app/src/main_view.blp:130
 msgid "Start"
 msgstr ""
 
-#: app/src/main_view.blp:132 app/src/main_view.blp:164
-#: app/src/main_view.blp:227 app/src/main_view.blp:322
-#: app/src/main_view.blp:362
+#: app/src/main_view.blp:136 app/src/main_view.blp:168
+#: app/src/main_view.blp:231 app/src/main_view.blp:326
+#: app/src/main_view.blp:366
 msgid "Show Sidebar"
 msgstr ""
 
-#: app/src/main_view.blp:148 app/src/main_view.blp:156
-#: app/src/main_view.blp:183 app/src/artist_page.blp:95
+#: app/src/main_view.blp:152 app/src/main_view.blp:160
+#: app/src/main_view.blp:187 app/src/artist_page.blp:95
 #: app/src/results_view.blp:28
 msgid "Albums"
 msgstr ""
 
-#: app/src/main_view.blp:172
+#: app/src/main_view.blp:176
 msgid "Sort"
 msgstr ""
 
-#: app/src/main_view.blp:213 app/src/main_view.blp:219
-#: app/src/main_view.blp:239 app/src/search_page.blp:37
+#: app/src/main_view.blp:217 app/src/main_view.blp:223
+#: app/src/main_view.blp:243 app/src/search_page.blp:37
 msgid "Artists"
 msgstr ""
 
-#: app/src/main_view.blp:266
+#: app/src/main_view.blp:270
 msgid "Jump to Letter"
 msgstr ""
 
-#: app/src/main_view.blp:304 app/src/main_view.blp:312
+#: app/src/main_view.blp:308 app/src/main_view.blp:316
 #: app/src/favorites_header.blp:64
 msgid "Favorites"
 msgstr ""
 
-#: app/src/main_view.blp:307
+#: app/src/main_view.blp:311
 msgid "Collections"
 msgstr ""
 
-#: app/src/main_view.blp:348 app/src/main_view.blp:354 app/src/song_menu.rs:412
+#: app/src/main_view.blp:352 app/src/main_view.blp:358 app/src/song_menu.rs:412
 msgid "Playlists"
 msgstr ""
 
-#: app/src/main_view.blp:374
+#: app/src/main_view.blp:378
 msgid "No Playlists"
 msgstr ""
 
-#: app/src/main_view.blp:375
+#: app/src/main_view.blp:379
 msgid "Playlists from the server appear here"
 msgstr ""
 
-#: app/src/main_view.blp:476 app/src/queue_page.rs:416
+#: app/src/main_view.blp:480 app/src/queue_page.rs:416
 #: app/src/playlist_page.rs:587
 msgid "Name"
 msgstr ""
 
-#: app/src/main_view.blp:488
+#: app/src/main_view.blp:492
 msgid "Year (Newest)"
 msgstr ""
 
-#: app/src/main_view.blp:494
+#: app/src/main_view.blp:498
 msgid "Year (Oldest)"
 msgstr ""
 
-#: app/src/main_view.blp:500 app/src/start_page.blp:103
+#: app/src/main_view.blp:504 app/src/start_page.blp:103
 msgid "Recently Added"
 msgstr ""
 
-#: app/src/main_view.blp:528
+#: app/src/main_view.blp:532
 msgid "About Vumi"
 msgstr ""
 
-#: app/src/login_page.rs:196
+#: app/src/login_page.rs:197
 msgid "Could not save the password"
 msgstr ""
 
-#: app/src/login_page.rs:255 app/src/login_page.blp:7 app/src/login_page.blp:97
+#: app/src/login_page.rs:257 app/src/login_page.blp:7 app/src/login_page.blp:97
 msgid "Connect"
 msgstr ""
 
