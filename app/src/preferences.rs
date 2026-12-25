@@ -28,6 +28,12 @@ mod imp {
         pub server_dot: gtk::TemplateChild<gtk::Box>,
         #[template_child]
         pub server_warning: gtk::TemplateChild<gtk::Image>,
+        #[template_child]
+        pub encryption: gtk::TemplateChild<gtk::Box>,
+        #[template_child]
+        pub encryption_icon: gtk::TemplateChild<gtk::Image>,
+        #[template_child]
+        pub encryption_text: gtk::TemplateChild<gtk::Label>,
         /// The main view and the handlers that listen to it (connection,
         /// library), taken off again when the dialog closes.
         pub listening: RefCell<Option<(glib::WeakRef<MainView>, Vec<glib::SignalHandlerId>)>>,
@@ -262,6 +268,23 @@ impl Preferences {
             .set_visible(matches!(connection, Connection::Connected { .. }));
         imp.server_warning
             .set_visible(matches!(connection, Connection::Offline(_)));
+
+        let address = crate::settings().string("server-url");
+        let words = if address.starts_with("http:") {
+            Some(("channel-insecure-symbolic", gettext("Not encrypted")))
+        } else if crate::certificate::trust().accepted_at(&address).is_some() {
+            Some((
+                "channel-secure-symbolic",
+                gettext("Encrypted, with a certificate you trusted"),
+            ))
+        } else {
+            None
+        };
+        imp.encryption.set_visible(words.is_some());
+        if let Some((icon, text)) = words {
+            imp.encryption_icon.set_icon_name(Some(icon));
+            imp.encryption_text.set_label(&text);
+        }
     }
 }
 

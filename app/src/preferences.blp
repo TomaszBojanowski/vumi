@@ -111,6 +111,34 @@ template $VumiPreferences: Adw.PreferencesDialog {
                     ]
                   }
                 }
+
+                // Shown unless the connection is an ordinary encrypted one.
+                Box encryption {
+                  spacing: 6;
+                  visible: false;
+
+                  Image encryption_icon {
+                    pixel-size: 12;
+                    valign: start;
+                    margin-top: 2;
+                    accessible-role: presentation;
+
+                    styles [
+                      "dim-label",
+                    ]
+                  }
+
+                  Label encryption_text {
+                    xalign: 0;
+                    hexpand: true;
+                    wrap: true;
+                    wrap-mode: word_char;
+
+                    styles [
+                      "subtitle",
+                    ]
+                  }
+                }
               }
             }
 
