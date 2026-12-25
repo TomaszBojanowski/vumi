@@ -41,8 +41,8 @@ async fn nothing_goes_out_before_the_certificate_is_accepted() {
     assert_eq!(server.requests(), Vec::<String>::new());
 
     trust.accept(&asked.address, asked.certificate);
-    let address = find_server(&server.address(), &trust).await.unwrap();
-    assert_eq!(address, server.url("https"));
+    let found = find_server(&server.address(), &trust).await.unwrap();
+    assert_eq!(found.address, server.url("https"));
     assert!(!server.got_a_login(), "{:?}", server.requests());
     client(&server, &trust).ping().await.unwrap();
     assert!(server.got_a_login());
@@ -154,7 +154,7 @@ async fn http_is_found_only_where_https_does_not_work() {
         plain.url("HTTP"),
         format!(" {}/ ", plain.address()),
     ] {
-        let address = find_server(&typed, &trust).await.unwrap();
+        let address = find_server(&typed, &trust).await.unwrap().address;
         assert_eq!(address, plain.url("http"), "{typed}");
     }
     assert!(!plain.got_a_login(), "{:?}", plain.requests());
@@ -168,7 +168,10 @@ async fn http_is_found_only_where_https_does_not_work() {
     assert_eq!(plain.requests().len(), before);
 
     let secure = Server::https(&CERTIFICATES.trusted("found"));
-    let address = find_server(&secure.address(), &trust).await.unwrap();
+    let address = find_server(&secure.address(), &trust)
+        .await
+        .unwrap()
+        .address;
     assert_eq!(address, secure.url("https"));
     assert!(!secure.got_a_login());
 }
@@ -181,16 +184,25 @@ async fn redirects_are_believed_only_towards_more_security() {
     let plain = Server::http();
     // From http to the same server over https: that address is kept.
     plain.redirect_to(&secure.url("https"));
-    let address = find_server(&plain.url("http"), &trust).await.unwrap();
+    let address = find_server(&plain.url("http"), &trust)
+        .await
+        .unwrap()
+        .address;
     assert_eq!(address, secure.url("https"));
     // To another one: it stays a connection over http.
     plain.redirect_to(&format!("https://localhost:{}", secure.port));
-    let address = find_server(&plain.url("http"), &trust).await.unwrap();
+    let address = find_server(&plain.url("http"), &trust)
+        .await
+        .unwrap()
+        .address;
     assert_eq!(address, plain.url("http"));
     // From https to https: where it ends.
     let end = Server::https(&CERTIFICATES.trusted("end"));
     secure.redirect_to(&end.url("https"));
-    let address = find_server(&secure.address(), &trust).await.unwrap();
+    let address = find_server(&secure.address(), &trust)
+        .await
+        .unwrap()
+        .address;
     assert_eq!(address, end.url("https"));
     // From https to http: not followed.
     let other = Server::http();
@@ -232,6 +244,27 @@ async fn what_is_not_a_subsonic_server_is_told_apart() {
             matches!(error, Error::InvalidAddress(_)),
             "{typed}: {error}"
         );
+    }
+}
+
+#[tokio::test]
+async fn the_login_goes_on_the_connection_the_server_was_found_on() {
+    let own = CERTIFICATES.self_signed("one-connection");
+    let trust = Trust::default();
+    let (secure, plain) = (Server::https(&own), Server::http());
+    trust.accept(&secure.url("https"), own.der);
+    for server in [&secure, &plain] {
+        server.keep_connections();
+        let address = server.url(if server.port == plain.port {
+            "http"
+        } else {
+            "https"
+        });
+        let found = find_server(&address, &trust).await.unwrap();
+        assert!(!server.got_a_login());
+        found.client("user", "password").ping().await.unwrap();
+        assert!(server.got_a_login());
+        assert_eq!(server.connections(), 1);
     }
 }
 

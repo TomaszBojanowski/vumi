@@ -7,7 +7,7 @@ use trust::Insecure;
 mod find;
 mod trust;
 
-pub use find::find_server;
+pub use find::{Server, find_server};
 pub use trust::{Refused, Trust};
 
 const API_VERSION: &str = "1.16.1";
@@ -105,17 +105,12 @@ pub const ANSWER_TIMEOUT: Duration = Duration::from_secs(35);
 
 /// An HTTP client for the server at `address`, with the app's timeouts;
 /// `keep` false: no connection is kept for the next request.
-fn http_client(
-    address: &str,
-    trust: &Trust,
-    keep: bool,
-    redirect: reqwest::redirect::Policy,
-) -> reqwest::Client {
+fn http_client(address: &str, trust: &Trust, keep: bool) -> reqwest::Client {
     let mut builder = reqwest::Client::builder()
         .connect_timeout(Duration::from_secs(5))
         .timeout(ANSWER_TIMEOUT)
         .use_preconfigured_tls(trust::tls_config(address, trust))
-        .redirect(redirect);
+        .redirect(redirects(address, trust));
     if !keep {
         builder = builder.pool_max_idle_per_host(0);
     }
@@ -125,13 +120,18 @@ fn http_client(
 /// Redirects are followed, ten at most, but never from https to http: the
 /// login in the address would go out for anyone on the way to read. Nor away
 /// from the server at `address` while its certificate is an accepted one: the
-/// user has trusted that server alone.
+/// user has trusted that server alone. The question who is there, without a
+/// login, follows none: it looks where they lead (find.rs).
 fn redirects(address: &str, trust: &Trust) -> reqwest::redirect::Policy {
     let (address, trust) = (address.to_owned(), trust.clone());
     reqwest::redirect::Policy::custom(move |attempt| {
         let Some(from) = attempt.previous().last() else {
             return attempt.follow();
         };
+        let first = &attempt.previous()[0];
+        if !first.query_pairs().any(|(key, _)| key == "u") {
+            return attempt.stop();
+        }
         let downgrade = from.scheme() == "https" && attempt.url().scheme() != "https";
         let away = attempt.url().origin() != from.origin();
         if downgrade || (away && trust.accepted_at(&address).is_some()) {
@@ -305,11 +305,17 @@ impl Client {
     /// A client that also accepts the certificate `trust` has for the address.
     pub fn with_trust(base_url: &str, user: &str, password: &str, trust: &Trust) -> Self {
         let address = base_url.trim_end_matches('/');
+        let http = http_client(address, trust, true);
+        Self::on(http, address, user, password, trust)
+    }
+
+    /// A client on the connections of `http`, made for the same address.
+    fn on(http: reqwest::Client, address: &str, user: &str, password: &str, trust: &Trust) -> Self {
         Self {
             base_url: address.into(),
             user: user.into(),
             password: password.into(),
-            http: http_client(address, trust, true, redirects(address, trust)),
+            http,
             fresh: Arc::default(),
             form_post: Arc::default(),
             led_to: Arc::default(),
@@ -448,10 +454,9 @@ impl Client {
     /// either side knowing (the network went away), and a request on it waits
     /// out the whole timeout; a new one fails at once.
     pub async fn ping_fresh(&self) -> Result<Response> {
-        let http = self.fresh.get_or_init(|| {
-            let redirect = redirects(&self.base_url, &self.trust);
-            http_client(&self.base_url, &self.trust, false, redirect)
-        });
+        let http = self
+            .fresh
+            .get_or_init(|| http_client(&self.base_url, &self.trust, false));
         self.call_with(http, "ping", &[]).await
     }
 

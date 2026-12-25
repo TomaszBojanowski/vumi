@@ -153,14 +153,15 @@ impl LoginPage {
         // Runs on the GTK main loop; only the network calls go to tokio.
         glib::spawn_future_local(async move {
             let found = page.find_server(&url).await;
-            let Ok(Some(url)) = found else {
+            let Ok(Some(server)) = found else {
                 page.set_busy(false);
                 if let Err(e) = found {
                     page.show_address_error(Some(&e));
                 }
                 return;
             };
-            let client = subsonic::Client::with_trust(&url, &user, &password, certificate::trust());
+            let client = server.client(&user, &password);
+            let url = server.address;
             let result = runtime()
                 .spawn({
                     let client = client.clone();
@@ -217,7 +218,7 @@ impl LoginPage {
 
     /// The server at the typed address, with what the user has to agree to
     /// first. None: they did not. The login has gone nowhere yet.
-    async fn find_server(&self, typed: &str) -> subsonic::Result<Option<String>> {
+    async fn find_server(&self, typed: &str) -> subsonic::Result<Option<subsonic::Server>> {
         let mut address = typed.to_owned();
         loop {
             let asked = address.clone();
@@ -232,13 +233,14 @@ impl LoginPage {
                     }
                     address = refused.address;
                 }
-                Ok(url) if url.starts_with("http:") => {
-                    let agreed = self.imp().unencrypted.borrow().as_ref() == Some(&url);
-                    if !agreed && !certificate::ask_unencrypted(self, &url).await {
+                Ok(server) if server.address.starts_with("http:") => {
+                    let url = &server.address;
+                    let agreed = self.imp().unencrypted.borrow().as_ref() == Some(url);
+                    if !agreed && !certificate::ask_unencrypted(self, url).await {
                         return Ok(None);
                     }
                     self.imp().unencrypted.replace(Some(url.clone()));
-                    return Ok(Some(url));
+                    return Ok(Some(server));
                 }
                 found => return found.map(Some),
             }

@@ -197,6 +197,8 @@ struct Behaviour {
     redirect: Option<String>,
     /// Another program's web page instead of a Subsonic server.
     other: bool,
+    /// More than one request on a connection.
+    keep: bool,
     /// The song every stream gives.
     sound: Arc<Vec<u8>>,
 }
@@ -277,6 +279,10 @@ impl Server {
         self.behaviour.lock().unwrap().other = true;
     }
 
+    pub fn keep_connections(&self) {
+        self.behaviour.lock().unwrap().keep = true;
+    }
+
     pub fn set_sound(&self, sound: Vec<u8>) {
         self.behaviour.lock().unwrap().sound = Arc::new(sound);
     }
@@ -343,11 +349,19 @@ fn answer(stream: &mut (impl Read + Write), behaviour: &Behaviour, requests: &Mu
             r#"{"subsonic-response":{"status":"failed","version":"1.16.1","type":"navidrome","serverVersion":"0.66.0","error":{"code":10,"message":"missing parameter: 'u'"}}}"#,
         )
     };
+    let connection = if behaviour.keep {
+        "keep-alive"
+    } else {
+        "close"
+    };
     let _ = write!(
         stream,
-        "HTTP/1.1 200 OK\r\nContent-Type: {kind}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+        "HTTP/1.1 200 OK\r\nContent-Type: {kind}\r\nContent-Length: {}\r\nConnection: {connection}\r\n\r\n{body}",
         body.len()
     );
+    if behaviour.keep {
+        answer(stream, behaviour, requests);
+    }
 }
 
 /// The sound from the byte asked for ("Range: bytes=N-"), at about four times

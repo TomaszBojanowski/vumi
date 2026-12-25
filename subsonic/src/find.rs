@@ -2,15 +2,37 @@
 //! anywhere: who is there is asked without the user name and the password.
 
 use crate::trust::Trust;
-use crate::{API_VERSION, CLIENT_NAME, Error, Result, address_of, http_client};
+use crate::{API_VERSION, CLIENT_NAME, Client, Error, Result, address_of, http_client};
 
 /// How much of an answer is read: enough to know a Subsonic server by.
 const ANSWER: usize = 64 * 1024;
 
-/// The address, with its scheme, of the Subsonic server at `typed`. Without a
-/// scheme https is tried first, then http. A certificate the computer does not
-/// know and `trust` has not accepted there gives Error::Certificate.
-pub async fn find_server(typed: &str, trust: &Trust) -> Result<String> {
+/// A Subsonic server that has answered.
+pub struct Server {
+    /// Its address, with the scheme.
+    pub address: String,
+    /// Has the connection the server answered on.
+    http: reqwest::Client,
+    trust: Trust,
+}
+
+impl Server {
+    /// A client that logs in on the connection there is, without making another.
+    pub fn client(&self, user: &str, password: &str) -> Client {
+        Client::on(
+            self.http.clone(),
+            &self.address,
+            user,
+            password,
+            &self.trust,
+        )
+    }
+}
+
+/// The Subsonic server at `typed`. Without a scheme https is tried first, then
+/// http. A certificate the computer does not know and `trust` has not accepted
+/// there gives Error::Certificate.
+pub async fn find_server(typed: &str, trust: &Trust) -> Result<Server> {
     let typed = typed.trim();
     if let Some((scheme, rest)) = typed.split_once("://") {
         let rest = rest.trim_end_matches('/');
@@ -48,13 +70,14 @@ fn check(address: &str) -> Result<()> {
 }
 
 /// The server at `address`, or where it sends every request.
-async fn server_at(mut address: String, trust: &Trust) -> Result<String> {
+async fn server_at(mut address: String, trust: &Trust) -> Result<Server> {
     // The address to keep although the server sends elsewhere: over http
     // anyone on the way can answer, so only one redirect is believed, to the
     // same server over https.
     let mut kept: Option<String> = None;
     for _ in 0..=10 {
-        let led_to = match who_is_there(&address, trust).await {
+        let http = http_client(&address, trust, true);
+        let led_to = match who_is_there(&http, &address).await {
             Ok(led_to) => led_to,
             // The certificate is not that of the server the login goes to.
             Err(Error::Certificate(refused)) if kept.is_some() => {
@@ -68,7 +91,18 @@ async fn server_at(mut address: String, trust: &Trust) -> Result<String> {
             Err(error) => return Err(error),
         };
         let Some(next) = led_to else {
-            return Ok(kept.unwrap_or(address));
+            let (address, http) = match kept {
+                Some(kept) => {
+                    let http = http_client(&kept, trust, true);
+                    (kept, http)
+                }
+                None => (address, http),
+            };
+            return Ok(Server {
+                address,
+                http,
+                trust: trust.clone(),
+            });
         };
         let secure = |address: &str| address.starts_with("https:");
         if secure(&address) && !secure(&next) {
@@ -88,8 +122,7 @@ fn host(address: &str) -> Option<String> {
 
 /// Asks for a ping without a login. None: a Subsonic server is there (it
 /// refuses, in its own words); else the address it sends to.
-async fn who_is_there(address: &str, trust: &Trust) -> Result<Option<String>> {
-    let http = http_client(address, trust, false, reqwest::redirect::Policy::none());
+async fn who_is_there(http: &reqwest::Client, address: &str) -> Result<Option<String>> {
     let parameters = [("v", API_VERSION), ("c", CLIENT_NAME), ("f", "json")];
     let url = reqwest::Url::parse_with_params(&format!("{address}/rest/ping"), parameters)
         .map_err(|e| Error::InvalidAddress(e.to_string()))?;
