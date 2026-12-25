@@ -1,13 +1,12 @@
-//! One song in a list (search results, Favorites, playlists, the queue): bars
-//! that show while it plays, the title, a line below it, a note where the
+//! One song in a list (search results, Favorites, playlists, the queue): the
+//! title, a line below it with bars while the song plays, a note where the
 //! list has one, the length and whatever the list adds at the end (the ⋮ menu). It is the content of a list
 //! view's row, not the row itself, and carries the look of the row
 //! (style.css). A list view reuses its rows while scrolling, so set_song() is
 //! called many times on the same row.
 //!
 //! A row holds only what it shows: the bars exist in the playing row alone,
-//! the note only in lists that have notes (style.css keeps the room of the
-//! bars before every title, so the titles stay aligned).
+//! the note only in lists that have notes.
 
 use adw::subclass::prelude::*;
 use gtk::glib;
@@ -29,13 +28,15 @@ mod imp {
         #[template_child]
         pub title: gtk::TemplateChild<gtk::Label>,
         #[template_child]
+        pub second_line: gtk::TemplateChild<gtk::Box>,
+        #[template_child]
         pub subtitle: gtk::TemplateChild<gtk::Label>,
         #[template_child]
         pub duration: gtk::TemplateChild<gtk::Label>,
-        /// The bars before the title, while the song is the current one.
+        /// The bars before the subtitle, while the song is the current one.
         pub bars: RefCell<Option<EqBars>>,
-        /// A handle at the start to drag the row by (playlists whose songs
-        /// can be moved), made when first shown.
+        /// A handle at the start to drag the row by (the queue, playlists
+        /// whose songs can be moved), made when first shown.
         pub handle: RefCell<Option<gtk::Image>>,
         /// Actions the list adds to the row's menu (a playlist's Move Up…).
         pub list_actions: RefCell<Option<gtk::gio::SimpleActionGroup>>,
@@ -107,6 +108,8 @@ impl SongRow {
         imp.title.set_label(&song.title);
         imp.subtitle.set_label(subtitle);
         imp.subtitle.set_visible(!subtitle.is_empty());
+        imp.second_line
+            .set_visible(!subtitle.is_empty() || imp.bars.borrow().is_some());
         match song.duration {
             Some(d) => imp.duration.set_label(&crate::format::clock(d.into())),
             None => imp.duration.set_label(""),
@@ -251,8 +254,8 @@ impl SongRow {
             let handle = gtk::Image::builder()
                 .icon_name("list-drag-handle-symbolic")
                 .css_classes(["song-handle"])
-                // Dragging is for the pointer; the ⋮ menu moves songs too
-                // (Move Up, Move Down), for the keyboard and screen readers.
+                // Dragging is for the pointer; the ⋮ menu moves songs too,
+                // for the keyboard and screen readers.
                 .accessible_role(gtk::AccessibleRole::Presentation)
                 .build();
             handle.set_cursor_from_name(Some("grab"));
@@ -302,17 +305,19 @@ impl SongRow {
     /// rest while the player is paused. Only the current row has bars: they
     /// are made when it becomes the current one and go when it stops being it.
     pub(crate) fn set_playing(&self, playing: bool, paused: bool) {
-        let mut bars = self.imp().bars.borrow_mut();
+        let imp = self.imp();
+        let mut bars = imp.bars.borrow_mut();
         if playing {
             let bars = bars.get_or_insert_with(|| {
                 let bars = EqBars::new();
-                // After the handle, where a row has one.
-                bars.insert_after(self, self.imp().handle.borrow().as_ref());
+                imp.second_line.prepend(&bars);
+                imp.second_line.set_visible(true);
                 bars
             });
             bars.set_mode(if paused { Mode::Paused } else { Mode::Moving });
         } else if let Some(bars) = bars.take() {
-            self.remove(&bars);
+            imp.second_line.remove(&bars);
+            imp.second_line.set_visible(imp.subtitle.get_visible());
         }
         if playing {
             self.add_css_class("playing");
@@ -320,7 +325,7 @@ impl SongRow {
             self.remove_css_class("playing");
         }
         drop(bars);
-        self.imp().now.set(match (playing, paused) {
+        imp.now.set(match (playing, paused) {
             (false, _) => Now::Not,
             (true, false) => Now::Playing,
             (true, true) => Now::Paused,

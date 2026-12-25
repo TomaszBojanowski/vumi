@@ -34,19 +34,25 @@ template $VumiSongRow: Box {
       ]
     }
 
-    // One line: a long list of performers must not make a row taller than
-    // the others.
-    Label subtitle {
-      xalign: 0;
-      wrap: true;
-      wrap-mode: word_char;
-      lines: 1;
-      ellipsize: end;
-      accessible-role: presentation;
+    // The bars of the playing song go before the subtitle: no title moves
+    // or gets shorter for them.
+    Box second_line {
+      spacing: 6;
 
-      styles [
-        "subtitle",
-      ]
+      // One line: a long list of performers must not make a row taller than
+      // the others.
+      Label subtitle {
+        xalign: 0;
+        wrap: true;
+        wrap-mode: word_char;
+        lines: 1;
+        ellipsize: end;
+        accessible-role: presentation;
+
+        styles [
+          "subtitle",
+        ]
+      }
     }
   }
 

@@ -8,7 +8,7 @@ template $VumiArtistPage: Adw.NavigationPage {
     [top]
     Adw.HeaderBar {}
 
-    content: ScrolledWindow {
+    content: ScrolledWindow scroller {
       hscrollbar-policy: never;
 
       child: Adw.Clamp {
@@ -87,6 +87,7 @@ template $VumiArtistPage: Adw.NavigationPage {
 
               styles [
                 "flat",
+                "in-line",
               ]
             }
           }

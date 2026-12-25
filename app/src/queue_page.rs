@@ -263,6 +263,7 @@ impl QueuePage {
     fn new_row(&self, item: &gtk::ListItem) -> SongRow {
         let row = SongRow::new();
         row.set_title_lines(1);
+        row.set_handle(true, true);
 
         // A ⋮ menu at the end of the row. Its actions are made on the first
         // click (as in song_menu.rs): most rows are never clicked there. The
@@ -284,7 +285,8 @@ impl QueuePage {
         row.add_suffix(&button);
 
         // Drag and drop: a row carries its index; dropping it on another row
-        // moves the track there. The whole row can be grabbed.
+        // moves the track there. The whole row can be grabbed, not
+        // the handle alone.
         let source = gtk::DragSource::builder()
             .actions(gdk::DragAction::MOVE)
             .build();

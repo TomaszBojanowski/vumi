@@ -5,10 +5,16 @@ use adw::prelude::*;
 use adw::subclass::prelude::*;
 use gettextrs::gettext;
 use gtk::glib;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 
 use crate::album_card::AlbumCard;
 use crate::{about, covers, error_message, runtime};
+
+/// On each side of the name (artist_page.blp).
+const NAME_MARGIN: i32 = 12;
+
+/// The size of a long name: that of Adwaita's title-2, next to title-1.
+const SMALLER_NAME: f64 = 136.0 / 181.0;
 
 mod imp {
     use super::*;
@@ -16,6 +22,8 @@ mod imp {
     #[derive(Default, gtk::CompositeTemplate)]
     #[template(file = "src/artist_page.blp")]
     pub struct ArtistPage {
+        #[template_child]
+        pub scroller: gtk::TemplateChild<gtk::ScrolledWindow>,
         #[template_child]
         pub avatar: gtk::TemplateChild<adw::Avatar>,
         #[template_child]
@@ -39,6 +47,8 @@ mod imp {
         pub client: RefCell<Option<subsonic::Client>>,
         /// Which artist this page shows, so an open page can be found again.
         pub artist_id: RefCell<String>,
+        /// A check of the name's size waits for the next frame.
+        pub name_check: Cell<bool>,
     }
 
     #[glib::object_subclass]
@@ -57,7 +67,27 @@ mod imp {
         }
     }
 
-    impl ObjectImpl for ArtistPage {}
+    impl ObjectImpl for ArtistPage {
+        fn constructed(&self) {
+            self.parent_constructed();
+            let obj = self.obj();
+            // Another width, or another height of the page: its text size too.
+            self.scroller
+                .hadjustment()
+                .connect_page_size_notify(glib::clone!(
+                    #[weak]
+                    obj,
+                    move |_| obj.fit_name()
+                ));
+            self.scroller
+                .vadjustment()
+                .connect_upper_notify(glib::clone!(
+                    #[weak]
+                    obj,
+                    move |_| obj.fit_name()
+                ));
+        }
+    }
     impl WidgetImpl for ArtistPage {}
     impl NavigationPageImpl for ArtistPage {}
 }
@@ -129,6 +159,32 @@ impl ArtistPage {
             None => page.show_albums(local.albums, None, local.picture),
         }
         page
+    }
+
+    /// A name that takes more than two lines at its usual size is a size
+    /// smaller. On the next frame, when the page has its width.
+    fn fit_name(&self) {
+        if self.imp().name_check.replace(true) {
+            return;
+        }
+        let page = self.downgrade();
+        self.add_tick_callback(move |_, _| {
+            let Some(page) = page.upgrade() else {
+                return glib::ControlFlow::Break;
+            };
+            let imp = page.imp();
+            imp.name_check.set(false);
+            // Without the attributes below: always at the usual size.
+            let layout = imp.name.create_pango_layout(Some(&imp.name.text()));
+            layout.set_width((imp.albums.width() - 2 * NAME_MARGIN) * gtk::pango::SCALE);
+            layout.set_wrap(gtk::pango::WrapMode::WordChar);
+            let smaller = gtk::pango::AttrList::new();
+            if layout.line_count() > 2 {
+                smaller.insert(gtk::pango::AttrFloat::new_scale(SMALLER_NAME));
+            }
+            imp.name.set_attributes(Some(&smaller));
+            glib::ControlFlow::Break
+        });
     }
 
     /// The connection is back: a page made offline fetches the artist (its
