@@ -133,26 +133,8 @@ mod imp {
             settings
                 .bind("replay-gain", &*self.replay_gain, "active")
                 .build();
-            // One under another, the toggles take Up and Down: the list around
-            // them would go on to its next row.
             for toggles in [&*self.color_scheme, &*self.replay_gain] {
-                let keys = gtk::EventControllerKey::new();
-                keys.connect_key_pressed(glib::clone!(
-                    #[weak]
-                    toggles,
-                    #[upgrade_or]
-                    glib::Propagation::Proceed,
-                    move |_, key, _, _| {
-                        let direction = match key {
-                            gtk::gdk::Key::Up => gtk::DirectionType::Up,
-                            gtk::gdk::Key::Down => gtk::DirectionType::Down,
-                            _ => return glib::Propagation::Proceed,
-                        };
-                        let upright = toggles.orientation() == gtk::Orientation::Vertical;
-                        (upright && toggles.child_focus(direction)).into()
-                    }
-                ));
-                toggles.add_controller(keys);
+                take_up_and_down(toggles);
             }
         }
     }
@@ -160,6 +142,28 @@ mod imp {
     impl WidgetImpl for Preferences {}
     impl AdwDialogImpl for Preferences {}
     impl PreferencesDialogImpl for Preferences {}
+}
+
+/// One under another, the toggles take Up and Down: the list around them would
+/// go on to its next row.
+pub(crate) fn take_up_and_down(toggles: &adw::ToggleGroup) {
+    let keys = gtk::EventControllerKey::new();
+    keys.connect_key_pressed(glib::clone!(
+        #[weak]
+        toggles,
+        #[upgrade_or]
+        glib::Propagation::Proceed,
+        move |_, key, _, _| {
+            let direction = match key {
+                gtk::gdk::Key::Up => gtk::DirectionType::Up,
+                gtk::gdk::Key::Down => gtk::DirectionType::Down,
+                _ => return glib::Propagation::Proceed,
+            };
+            let upright = toggles.orientation() == gtk::Orientation::Vertical;
+            (upright && toggles.child_focus(direction)).into()
+        }
+    ));
+    toggles.add_controller(keys);
 }
 
 glib::wrapper! {

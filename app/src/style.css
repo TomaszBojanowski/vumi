@@ -166,8 +166,8 @@ listview.song-list.queue-list > row > box.song-row.last {
   background: color-mix(in srgb, var(--accent-bg-color) 20%, transparent);
 }
 
-/* Toggles one under another (Preferences with large text in a narrow window):
-   each as tall as a whole toggle group in one line. */
+/* Toggles one under another (Preferences and Favorites with large text in a
+   narrow window): each as tall as a whole toggle group in one line. */
 toggle-group.vertical > toggle {
   min-height: 34px;
 }

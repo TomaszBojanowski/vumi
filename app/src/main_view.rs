@@ -178,6 +178,8 @@ mod imp {
         #[template_child]
         pub favorites_narrow: gtk::TemplateChild<adw::Breakpoint>,
         #[template_child]
+        pub favorites_upright: gtk::TemplateChild<adw::Breakpoint>,
+        #[template_child]
         pub favorites_toolbar: gtk::TemplateChild<adw::ToolbarView>,
         /// The colour behind the header of the Favorites page.
         pub favorites_layer: OnceCell<crate::tint_layer::TintLayer>,
@@ -1672,6 +1674,7 @@ impl MainView {
             sort.add(adw::Toggle::builder().label(label).build());
         }
         sort.set_active(0);
+        crate::preferences::take_up_and_down(&sort);
         let view = self.downgrade();
         sort.connect_active_notify(move |_| {
             if let Some(view) = view.upgrade() {
@@ -1683,18 +1686,23 @@ impl MainView {
 
         // A narrow page: a smaller header, less room around the list, the
         // sort switch under the heading, and no dates on the rows.
-        let view = self.downgrade();
-        imp.favorites_narrow.connect_apply(move |_| {
-            if let Some(view) = view.upgrade() {
-                view.set_favorites_narrow(true);
-            }
-        });
-        let view = self.downgrade();
-        imp.favorites_narrow.connect_unapply(move |_| {
-            if let Some(view) = view.upgrade() {
-                view.set_favorites_narrow(false);
-            }
-        });
+        // One breakpoint applies at a time: the one for large text does all
+        // the other does.
+        for (breakpoint, orientation) in [
+            (&imp.favorites_narrow, gtk::Orientation::Horizontal),
+            (&imp.favorites_upright, gtk::Orientation::Vertical),
+        ] {
+            breakpoint.connect_apply(glib::clone!(
+                #[weak(rename_to = view)]
+                self,
+                move |_| view.set_favorites_narrow(true, orientation)
+            ));
+            breakpoint.connect_unapply(glib::clone!(
+                #[weak(rename_to = view)]
+                self,
+                move |_| view.set_favorites_narrow(false, gtk::Orientation::Horizontal)
+            ));
+        }
         // The page takes the colour of the header's first cover, fading
         // into its own background below the header.
         if imp.favorites_layer.get().is_none()
@@ -1713,8 +1721,11 @@ impl MainView {
         let _ = imp.favorites_header.set(header);
     }
 
-    fn set_favorites_narrow(&self, narrow: bool) {
+    fn set_favorites_narrow(&self, narrow: bool, sort: gtk::Orientation) {
         let imp = self.imp();
+        if let Some(switch) = imp.favorites_sort.get() {
+            switch.set_orientation(sort);
+        }
         imp.favorites_is_narrow.set(narrow);
         if let Some(header) = imp.favorites_header.get() {
             header.set_compact(narrow);

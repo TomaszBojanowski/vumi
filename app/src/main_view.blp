@@ -341,6 +341,12 @@ template $VumiMainView: Adw.NavigationPage {
                 Adw.Breakpoint favorites_narrow {
                   condition ("max-width: 520sp")
                 }
+
+                // Large text in a narrow window: the toggles of the sort
+                // switch stand one under another, as in Preferences.
+                Adw.Breakpoint favorites_upright {
+                  condition ("max-width: 359sp")
+                }
               };
             };
               }
