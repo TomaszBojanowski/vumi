@@ -72,6 +72,8 @@ mod imp {
         /// The client to play and star with; None while offline (set_client
         /// gives it when the connection comes back). Read when clicked.
         pub client: RefCell<Option<subsonic::Client>>,
+        /// The id of the album's cover, to ask for it again after set_client.
+        pub cover_id: RefCell<Option<String>>,
         /// The album's year and artist, for a refresh after set_client.
         pub year: Cell<Option<i32>>,
         pub album_artist: RefCell<Option<String>>,
@@ -163,6 +165,7 @@ impl AlbumPage {
             .set_label(&album.year.map(|y| y.to_string()).unwrap_or_default());
 
         if let Some(id) = album.cover_art.clone() {
+            page.imp().cover_id.replace(Some(id.clone()));
             page.load_cover(client.clone(), id);
         }
         imp.client.replace(client.clone());
@@ -208,6 +211,10 @@ impl AlbumPage {
             .map(|queue| queue.to_vec())
             .unwrap_or_default();
         self.load_about(client.clone(), id.clone());
+        let cover = imp.cover_id.borrow().clone();
+        if let Some(cover) = cover.filter(|_| imp.cover.paintable().is_none()) {
+            self.load_cover(Some(client.clone()), cover);
+        }
         self.load_tracks(
             client,
             id,

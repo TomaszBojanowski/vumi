@@ -155,6 +155,10 @@ const SCENARIOS: &[Scenario] = &[
         "a result of GNOME's search opens, and a song plays",
         a_result_of_gnomes_search_opens_and_a_song_plays,
     ),
+    (
+        "an album opened without a connection gets its cover with it",
+        an_album_opened_offline_gets_its_cover,
+    ),
 ];
 
 fn check(holds: bool, what: impl Into<String>) -> Outcome {
@@ -1207,4 +1211,19 @@ fn a_result_of_gnomes_search_opens_and_a_song_plays() -> Outcome {
     )?;
     check(shown.is_some(), "the album page went away")?;
     check(found, "the search did not open")
+}
+
+fn an_album_opened_offline_gets_its_cover() -> Outcome {
+    let music = Music::start(&[]);
+    crate::covers::set_server(music.client().server_key());
+    let album = subsonic::Album {
+        cover_art: Some("missed".into()),
+        ..album()
+    };
+    let page = crate::album_page::AlbumPage::new(&album, None, Vec::new());
+    let covers = || music.state.lock().expect("the server's state").covers;
+    run_until(Duration::from_millis(300), || false);
+    check(covers() == 0, "asked without a connection")?;
+    page.set_client(music.client());
+    check(run_until(LONG, || covers() == 1), "never asked for")
 }
