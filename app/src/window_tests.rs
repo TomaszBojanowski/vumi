@@ -151,6 +151,10 @@ const SCENARIOS: &[Scenario] = &[
         "the queue comes back with the connection",
         the_queue_comes_back_with_the_connection,
     ),
+    (
+        "a result of GNOME's search opens, and a song plays",
+        a_result_of_gnomes_search_opens_and_a_song_plays,
+    ),
 ];
 
 fn check(holds: bool, what: impl Into<String>) -> Outcome {
@@ -1142,4 +1146,52 @@ fn the_queue_comes_back_with_the_connection() -> Outcome {
         back && count == 3 && !plays,
         format!("{count} songs, playing: {plays}"),
     )
+}
+
+fn a_result_of_gnomes_search_opens_and_a_song_plays() -> Outcome {
+    let music = Music::start(&[]);
+    synced_view(&music)?.0.destroy();
+    let server = music.client().server_key();
+    let queue = crate::library::SavedQueue {
+        songs: vec!["t1".into()],
+        position: 0,
+        seconds: 0,
+        album_id: None,
+    };
+    crate::library::save_queue(&server, &queue).map_err(|e| e.to_string())?;
+    let player = crate::player::get();
+    player.reset();
+    // Started by the click: the library from the disk, the server not yet.
+    let main = MainView::new();
+    let window = window(&main);
+    main.load_cached(server);
+    main.open_result("song:s2");
+    let album = || {
+        let page = main.imp().library_nav.visible_page();
+        page.and_downcast::<crate::album_page::AlbumPage>()
+            .map(|page| page.album_id())
+    };
+    let opened = run_until(LONG, || album().is_some());
+    let waits = player.current().is_none();
+    connect(&main, &music);
+    run_until(Duration::from_millis(500), || false);
+    let plays = player.current().map(|song| song.id);
+    let queued = player.queue().len();
+    let shown = album();
+    // The search itself, before and with the library on screen.
+    main.search_for("Album");
+    let found = run_until(LONG, || {
+        let page = main.imp().search_page.get();
+        page.is_some_and(|page| page.is_mapped()) && main.imp().search_entry.text() == "Album"
+    });
+    player.reset();
+    window.destroy();
+    check(opened, "no album page")?;
+    check(waits, "something played without a connection")?;
+    check(
+        plays.as_deref() == Some("s2") && queued == 2,
+        format!("plays {plays:?} of {queued}"),
+    )?;
+    check(shown.is_some(), "the album page went away")?;
+    check(found, "the search did not open")
 }

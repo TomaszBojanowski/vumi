@@ -35,6 +35,7 @@ mod reconnect;
 mod results_view;
 mod resume;
 mod search_page;
+mod search_provider;
 mod secrets;
 mod shelf;
 mod similar;
@@ -93,17 +94,26 @@ fn main() -> glib::ExitCode {
     gettextrs::textdomain(GETTEXT_PACKAGE).expect("failed to set text domain");
     load_resources();
 
-    let app = adw::Application::builder().application_id(APP_ID).build();
+    let app: adw::Application = search_provider::App::new().upcast();
     app.connect_startup(|app| {
         load_css();
-        // SIGTERM (the session ends, or the system stops the app): where
-        // playback is gets saved, then the app quits cleanly.
-        let app = app.downgrade();
-        resume::save_on_terminate(move || {
-            if let Some(app) = app.upgrade() {
-                app.quit();
-            }
-        });
+        // Started for a search alone (search_provider): it waits so many
+        // milliseconds for the next question.
+        app.set_inactivity_timeout(10_000);
+    });
+    app.connect_activate(build_ui);
+    app.run()
+}
+
+/// Where playback is gets saved whenever the app ends.
+fn save_at_the_end(app: &adw::Application) {
+    // SIGTERM (the session ends, or the system stops the app): saved, then
+    // the app quits cleanly.
+    let app_weak = app.downgrade();
+    resume::save_on_terminate(move || {
+        if let Some(app) = app_weak.upgrade() {
+            app.quit();
+        }
     });
     app.connect_shutdown(|_| {
         resume::save_now();
@@ -116,8 +126,6 @@ fn main() -> glib::ExitCode {
         resume::save_now();
         player::get().save_volume_now();
     });
-    app.connect_activate(build_ui);
-    app.run()
 }
 
 /// The app's settings: one object for the whole run (on each thread), so
@@ -143,6 +151,9 @@ fn build_ui(app: &adw::Application) {
         window.present();
         return;
     }
+    // From now on the app ends with its window.
+    app.set_inactivity_timeout(0);
+    save_at_the_end(app);
 
     let settings = crate::settings();
 
@@ -357,6 +368,24 @@ fn add_window_actions(app: &adw::Application, window: &adw::ApplicationWindow, m
     });
     window.add_action(&search);
     app.set_accels_for_action("win.search", &["<Control>f"]);
+
+    // From GNOME Shell's search: a result, or the search itself.
+    let open_result = gtk::gio::SimpleAction::new("open-result", Some(glib::VariantTy::STRING));
+    let main_weak = main.downgrade();
+    open_result.connect_activate(move |_, result| {
+        if let (Some(main), Some(result)) = (main_weak.upgrade(), result.and_then(|r| r.str())) {
+            main.open_result(result);
+        }
+    });
+    app.add_action(&open_result);
+    let search_for = gtk::gio::SimpleAction::new("search-for", Some(glib::VariantTy::STRING));
+    let main_weak = main.downgrade();
+    search_for.connect_activate(move |_, text| {
+        if let (Some(main), Some(text)) = (main_weak.upgrade(), text.and_then(|t| t.str())) {
+            main.search_for(text);
+        }
+    });
+    app.add_action(&search_for);
 
     // Preferences (Ctrl+,): a dialog over the window.
     let preferences = gtk::gio::SimpleAction::new("preferences", None);

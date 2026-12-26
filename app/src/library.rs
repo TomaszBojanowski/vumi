@@ -714,12 +714,7 @@ pub(crate) fn load_queue(server: &str) -> rusqlite::Result<Option<SavedQueue<sub
         let Some((ids, current, mut seconds, album_id)) = saved else {
             return Ok(None);
         };
-        let mut stmt = conn.prepare_cached(
-            "SELECT id, title, artist, track, disc_number, album, album_id, duration,
-                    suffix, bit_rate, cover_art, bit_depth, sampling_rate, starred, artist_id,
-                    composer
-             FROM songs WHERE server = ?1 AND id = ?2",
-        )?;
+        let mut stmt = conn.prepare_cached(SONG)?;
         let mut songs = Vec::new();
         let mut position = 0;
         for (index, id) in ids.split('\n').enumerate() {
@@ -747,6 +742,20 @@ pub(crate) fn load_queue(server: &str) -> rusqlite::Result<Option<SavedQueue<sub
     })
 }
 
+/// One song, if the library has it.
+const SONG: &str = "SELECT id, title, artist, track, disc_number, album, album_id, duration,
+                    suffix, bit_rate, cover_art, bit_depth, sampling_rate, starred, artist_id,
+                    composer
+             FROM songs WHERE server = ?1 AND id = ?2";
+
+pub(crate) fn load_song(server: &str, id: &str) -> rusqlite::Result<Option<subsonic::Song>> {
+    with_connection(|conn| {
+        conn.prepare_cached(SONG)?
+            .query_row(params![server, id], song_from_row)
+            .optional()
+    })
+}
+
 /// The songs of one album, in the album's order.
 const ALBUM_SONGS: &str = "SELECT id, title, artist, track, disc_number, album, album_id, duration,
         suffix, bit_rate, cover_art, bit_depth, sampling_rate, starred, artist_id,
@@ -769,6 +778,7 @@ pub(crate) fn or_log<T>(read: Result<rusqlite::Result<T>, tokio::task::JoinError
 
 /// What a search or the favourites found: album ids (the albums themselves
 /// are in memory) and songs, in the order search() and load_starred() give.
+#[derive(Default)]
 pub(crate) struct SearchResults {
     pub(crate) album_ids: Vec<String>,
     pub(crate) songs: Vec<subsonic::Song>,
@@ -921,7 +931,7 @@ pub(crate) fn keep_stars(server: &str, since: usize) -> rusqlite::Result<()> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
 
     thread_local! {
@@ -930,10 +940,10 @@ mod tests {
     }
 
     /// A database file of this test alone, in a directory removed afterwards.
-    struct Temporary(PathBuf);
+    pub(crate) struct Temporary(PathBuf);
 
     impl Temporary {
-        fn new(name: &str) -> Self {
+        pub(crate) fn new(name: &str) -> Self {
             let dir =
                 std::env::temp_dir().join(format!("vumi-library-{}-{name}", std::process::id()));
             let _ = std::fs::remove_dir_all(&dir);
@@ -953,7 +963,7 @@ mod tests {
 
     const SERVER: &str = "user@http://server";
 
-    fn album(id: &str, name: &str, artist: &str, year: i32) -> Arc<subsonic::Album> {
+    pub(crate) fn album(id: &str, name: &str, artist: &str, year: i32) -> Arc<subsonic::Album> {
         Arc::new(subsonic::Album {
             id: id.into(),
             name: name.into(),
@@ -969,7 +979,13 @@ mod tests {
         })
     }
 
-    fn song(id: &str, title: &str, album_id: &str, disc: u32, track: u32) -> subsonic::Song {
+    pub(crate) fn song(
+        id: &str,
+        title: &str,
+        album_id: &str,
+        disc: u32,
+        track: u32,
+    ) -> subsonic::Song {
         subsonic::Song {
             id: id.into(),
             title: title.into(),

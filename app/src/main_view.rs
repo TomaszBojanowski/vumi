@@ -37,7 +37,7 @@ const ARTISTS_FOUND: usize = 12;
 /// a search for `query` shows. Every word of it must start a word of the name,
 /// as in the search of albums and songs. First the names that start with the
 /// whole of it, then the others, each in the order of the list.
-fn artists_found(keys: impl IntoIterator<Item = String>, query: &str) -> Vec<u32> {
+pub(crate) fn artists_found(keys: impl IntoIterator<Item = String>, query: &str) -> Vec<u32> {
     fn words(text: &str) -> impl Iterator<Item = &str> {
         text.split(|c: char| !c.is_alphanumeric())
             .filter(|word| !word.is_empty())
@@ -57,6 +57,67 @@ fn artists_found(keys: impl IntoIterator<Item = String>, query: &str) -> Vec<u32
     found.append(&mut others);
     found.truncate(ARTISTS_FOUND);
     found
+}
+
+/// A result of GNOME Shell's search, as the library has it.
+enum Found {
+    /// The id and the name.
+    Artist(String, String),
+    Album(subsonic::Album),
+    Song(subsonic::Album, AlbumSong),
+}
+
+/// A song in its album: the album's id and songs, and which of them it is.
+pub struct AlbumSong {
+    album: String,
+    songs: Vec<subsonic::Song>,
+    index: usize,
+}
+
+impl AlbumSong {
+    fn play(self, client: subsonic::Client) {
+        crate::player::get().play(
+            client,
+            self.songs.into(),
+            self.index,
+            crate::player::QueueOf::Album(self.album),
+        );
+    }
+}
+
+/// None: a sync has taken it out of the library since the search.
+fn find_result(server: &str, result: &str) -> rusqlite::Result<Option<Found>> {
+    use crate::search_provider::Item;
+    let mut albums = library::load_albums(server)?.into_iter();
+    Ok(match Item::parse(result) {
+        Some(Item::Artist(id)) => albums
+            .find(|album| album.artist_id.as_deref() == Some(id))
+            .and_then(|album| album.artist)
+            .map(|name| Found::Artist(id.to_owned(), name)),
+        Some(Item::Album(id)) => albums.find(|album| album.id == id).map(Found::Album),
+        Some(Item::Song(id)) => {
+            let album = library::load_song(server, id)?.and_then(|song| song.album_id);
+            match albums.find(|found| Some(&found.id) == album.as_ref()) {
+                Some(album) => {
+                    let songs = library::load_album_songs(server, &album.id)?;
+                    let index = songs.iter().position(|song| song.id == id);
+                    index.map(|index| {
+                        let id = album.id.clone();
+                        Found::Song(
+                            album,
+                            AlbumSong {
+                                album: id,
+                                songs,
+                                index,
+                            },
+                        )
+                    })
+                }
+                None => None,
+            }
+        }
+        None => None,
+    })
 }
 
 /// The letter an artist is listed under, from its sort key: the first of the
@@ -170,6 +231,8 @@ mod imp {
         pub sync_generation: Cell<u64>,
         /// The search results, made on first use and reused.
         pub search_page: OnceCell<crate::search_page::SearchPage>,
+        /// A song chosen in GNOME Shell before the connection was there.
+        pub to_play: RefCell<Option<AlbumSong>>,
         /// Bumped by every search; results of an older one are dropped.
         pub search_generation: Cell<u32>,
         #[template_child]
@@ -512,7 +575,11 @@ impl MainView {
         self.set_connection(Connection::from_response(r));
         // Listens finished while the server could not be reached go now.
         crate::player::send_unsent_listens(client.clone());
-        crate::player::get().restore(client.clone());
+        // A song chosen meanwhile comes before the queue of the last run.
+        match imp.to_play.take() {
+            Some(song) => song.play(client.clone()),
+            None => crate::player::get().restore(client.clone()),
+        }
         // Pages opened offline get the client and refresh; those that could
         // not be loaded try again.
         for page in self.open_pages() {
@@ -567,6 +634,9 @@ impl MainView {
         imp.offline_lost.set(lost);
         self.set_connection(Connection::Offline(message.to_string()));
         imp.status.set_description(Some(&gettext("Offline")));
+        if imp.to_play.take().is_some() {
+            crate::toast(self, &gettext("Playback needs a connection"));
+        }
         self.refresh_banners();
         self.schedule_retry();
     }
@@ -1001,6 +1071,10 @@ impl MainView {
         self.refresh_start();
         self.refresh_favorites();
         imp.stack.set_visible_child_name("library");
+        // A search that came before the library finds its artists and albums.
+        if !imp.search_entry.text().is_empty() {
+            self.search_library(&imp.search_entry.text());
+        }
 
         if !imp.reported.replace(true) {
             eprintln!("Library on screen {:.0?} after start", since_start());
@@ -2200,6 +2274,49 @@ impl MainView {
             .collect()
     }
 
+    /// GNOME Shell's search goes on here: the same text in the search field.
+    pub(crate) fn search_for(&self, text: &str) {
+        self.imp().search_entry.set_text(text);
+        self.run_search(text);
+    }
+
+    /// Opens what was chosen in GNOME Shell's search (search_provider::Item).
+    /// A song opens its album and plays it from there, once there is a
+    /// connection.
+    pub(crate) fn open_result(&self, result: &str) {
+        let server = self.imp().server.borrow().clone();
+        let account = server.clone();
+        let result = result.to_owned();
+        let view = self.downgrade();
+        glib::spawn_future_local(async move {
+            let read = runtime()
+                .spawn_blocking(move || find_result(&server, &result))
+                .await;
+            let (Some(view), Some(found)) = (view.upgrade(), library::or_log(read).flatten())
+            else {
+                return;
+            };
+            if *view.imp().server.borrow() != account {
+                return;
+            }
+            let client = view.imp().client.borrow().clone();
+            match found {
+                Found::Artist(id, name) => view.open_artist_from(&view, &id, &name, client),
+                Found::Album(album) => view.open_album_from(&view, album),
+                Found::Song(album, song) => {
+                    view.open_album_from(&view, album);
+                    match client {
+                        Some(client) => song.play(client),
+                        None if view.is_offline() => crate::cannot_play(&view),
+                        None => {
+                            view.imp().to_play.replace(Some(song));
+                        }
+                    }
+                }
+            }
+        });
+    }
+
     /// Ctrl+F: to the search field, sliding the sidebar in on narrow windows.
     pub(crate) fn focus_search(&self) {
         let imp = self.imp();
@@ -2225,6 +2342,7 @@ impl MainView {
         imp.user_retrying.set(false);
         imp.sync_generation.set(imp.sync_generation.get() + 1);
         imp.client.replace(None);
+        imp.to_play.replace(None);
         self.set_connection(Connection::None);
         imp.server.replace(String::new());
         imp.synced.set(false);

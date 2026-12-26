@@ -12,6 +12,19 @@ i18n.merge_file(
   install_dir: get_option('datadir') / 'applications',
 )
 
+# GNOME Shell's search: which app answers, and how D-Bus starts it.
+install_data(
+  application_id + '.search-provider.ini',
+  install_dir: get_option('datadir') / 'gnome-shell' / 'search-providers',
+)
+configure_file(
+  input: application_id + '.service.in',
+  output: application_id + '.service',
+  configuration: {'bindir': get_option('prefix') / get_option('bindir')},
+  install: true,
+  install_dir: get_option('datadir') / 'dbus-1' / 'services',
+)
+
 # What app stores show (GNOME Software, Flathub), translated like the rest.
 metainfo = i18n.merge_file(
   input: application_id + '.metainfo.xml.in',
