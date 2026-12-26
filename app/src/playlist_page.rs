@@ -91,6 +91,9 @@ mod imp {
         /// The change on its way to the server (its number), if one is.
         pub sending: Cell<Option<u64>>,
         pub next_number: Cell<u64>,
+        /// The songs removed on the page, with the number of the change and the
+        /// place each goes back to; it follows the changes made since.
+        pub removed: RefCell<Vec<(u64, usize, subsonic::Song)>>,
         /// Removals that did not happen: their Undo does nothing.
         pub failed: RefCell<HashSet<u64>>,
         /// The note of the last removal, with its number: taken away when
@@ -443,6 +446,7 @@ impl PlaylistPage {
         let Some(number) = self.change(Edit::Remove(index)) else {
             return;
         };
+        self.imp().removed.borrow_mut().push((number, index, song));
         let page = self.downgrade();
         let note = crate::toast_with_button(
             self,
@@ -450,7 +454,7 @@ impl PlaylistPage {
             &gettext("Undo"),
             move || {
                 if let Some(page) = page.upgrade() {
-                    page.undo(number, index, song.clone());
+                    page.undo(number);
                 }
             },
         );
@@ -461,11 +465,20 @@ impl PlaylistPage {
 
     /// Undo of a removal: the song goes back to its place, unless the
     /// removal failed (the song is back already).
-    fn undo(&self, number: u64, index: usize, song: subsonic::Song) {
+    fn undo(&self, number: u64) {
         if self.imp().failed.borrow().contains(&number) {
             return;
         }
-        self.change(Edit::Restore { index, song });
+        let removed = self
+            .imp()
+            .removed
+            .borrow()
+            .iter()
+            .find(|r| r.0 == number)
+            .cloned();
+        if let Some((_, index, song)) = removed {
+            self.change(Edit::Restore { index, song });
+        }
     }
 
     /// Moves the song at `from` to `to`; the focus goes with it, and a
@@ -504,6 +517,9 @@ impl PlaylistPage {
         imp.results.apply_edit(&edit);
         self.show_details(&after);
         imp.songs.replace(Some(after.as_slice().into()));
+        for (_, index, _) in imp.removed.borrow_mut().iter_mut() {
+            *index = edit.place_after(*index);
+        }
         let number = imp.next_number.get() + 1;
         imp.next_number.set(number);
         imp.queue.borrow_mut().push_back(Queued { edit, number });

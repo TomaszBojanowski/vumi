@@ -81,6 +81,28 @@ impl<T: Clone> Edit<T> {
         Some(after)
     }
 
+    /// Where a song taken out at `index` earlier goes back after this change:
+    /// its place moves with the songs around it.
+    pub(crate) fn place_after(&self, index: usize) -> usize {
+        let taken_out = |from: usize| if from < index { index - 1 } else { index };
+        match self {
+            Edit::Remove(removed) => taken_out(*removed),
+            Edit::Move { from, to } => {
+                let place = taken_out(*from);
+                if *to < place { place + 1 } else { place }
+            }
+            Edit::Restore {
+                index: restored, ..
+            } => {
+                if *restored <= index {
+                    index + 1
+                } else {
+                    index
+                }
+            }
+        }
+    }
+
     /// The same change with `song` mapped (a song to its id, say).
     pub(crate) fn map<'a, U>(&'a self, song: impl FnOnce(&'a T) -> U) -> Edit<U> {
         match self {
@@ -221,6 +243,30 @@ mod tests {
         .apply(&after)
         .unwrap();
         assert_eq!(back, list);
+    }
+
+    #[test]
+    fn undo_puts_a_song_back_among_the_same_ones_after_other_changes() {
+        let list = ["a", "b", "c", "d", "e"];
+        let back = |removed: usize, then: Edit<&'static str>| {
+            let after = Edit::Remove(removed).apply(&list).unwrap();
+            let after = then.apply(&after).unwrap();
+            let index = then.place_after(removed);
+            let song = list[removed];
+            Edit::Restore { index, song }.apply(&after).unwrap()
+        };
+        // The last song, then the one that was last after it.
+        assert_eq!(back(4, Edit::Remove(3)), ["a", "b", "c", "e"]);
+        assert_eq!(back(3, Edit::Remove(0)), ["b", "c", "d", "e"]);
+        assert_eq!(back(1, Edit::Remove(2)), ["a", "b", "c", "e"]);
+        let (down, up) = (Edit::Move { from: 0, to: 3 }, Edit::Move { from: 3, to: 0 });
+        assert_eq!(back(2, down), ["b", "c", "d", "e", "a"]);
+        assert_eq!(back(2, up), ["e", "a", "b", "c", "d"]);
+        let restored = Edit::Restore {
+            index: 0,
+            song: "x",
+        };
+        assert_eq!(back(2, restored), ["x", "a", "b", "c", "d", "e"]);
     }
 
     #[test]
