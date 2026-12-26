@@ -38,10 +38,15 @@ jobs:
       # The player tests play a silent WAV from a local HTTP server into a
       # fakesink (souphttpsrc and wavparse come with plugins-good). The window
       # tests need a compositor whose windows can be active: a headless Mutter.
+      # They run in a process of their own: the player tests remove the
+      # library database of theirs when they end.
       - name: Tests
+        run: cargo test --workspace --locked -- --skip pages_in_a_window
+
+      - name: Window tests
         env:
           VUMI_WINDOW_TESTS: "1"
           GTK_A11Y: none
         run: |
           export XDG_RUNTIME_DIR=$(mktemp -d)
-          dbus-run-session -- mutter --headless --no-x11 --virtual-monitor 1280x1024 -- cargo test --workspace --locked
+          dbus-run-session -- mutter --headless --no-x11 --virtual-monitor 1280x1024 -- cargo test -p app --locked pages_in_a_window
