@@ -41,6 +41,7 @@ type Note = Rc<dyn Fn(&subsonic::Song) -> String>;
 
 /// One item of the list: what stands above the songs, or a song (boxed: a
 /// header item would otherwise take a song's size).
+#[derive(PartialEq)]
 enum Entry {
     Header,
     Song(Box<subsonic::Song>),
@@ -743,7 +744,10 @@ impl ResultsView {
             imp.client.replace(client);
             return;
         }
-        imp.shown.replace(Some((found, albums.clone(), account)));
+        let same_account = imp
+            .shown
+            .replace(Some((found, albums.clone(), account.clone())))
+            .is_some_and(|(_, _, shown_account)| shown_account == account);
 
         // A card straight in its cell, as in the album grid: the cell is
         // what lights up and takes the focus; a click or Enter on it opens
@@ -761,21 +765,44 @@ impl ResultsView {
         imp.songs_count.set_label(&songs.len().to_string());
 
         let nothing = !found && albums.is_empty() && songs.is_empty();
-        let mut objects = Vec::with_capacity(songs.len() + 1);
+        let mut new = Vec::with_capacity(songs.len() + 1);
         if !nothing {
-            objects.push(glib::BoxedAnyObject::new(Entry::Header));
+            new.push(Entry::Header);
         }
-        objects.extend(
+        new.extend(
             songs
                 .iter()
                 .cloned()
-                .map(|song| glib::BoxedAnyObject::new(Entry::Song(Box::new(song)))),
+                .map(|song| Entry::Song(Box::new(song))),
         );
         imp.songs.replace(Some(songs.into()));
         imp.client.replace(client);
         if let Some(entries) = imp.entries.get() {
-            // One change notification for the whole list, not one per song.
-            entries.splice(0, entries.n_items(), &objects);
+            // The rows that are the same at the top and at the bottom stay, so
+            // the list keeps its place (a star taken off in the middle). One
+            // change notification for the rest, not one per song.
+            let old = entries.n_items();
+            let same = |old: u32, new: &Entry| {
+                same_account
+                    && entries
+                        .item(old)
+                        .and_downcast::<glib::BoxedAnyObject>()
+                        .is_some_and(|entry| *entry.borrow::<Entry>() == *new)
+            };
+            let top = (0..)
+                .zip(&new)
+                .take_while(|(i, entry)| same(*i, entry))
+                .count() as u32;
+            let bottom = (top..old)
+                .rev()
+                .zip(new[top as usize..].iter().rev())
+                .take_while(|(i, entry)| same(*i, entry))
+                .count();
+            let changed: Vec<glib::BoxedAnyObject> = new
+                .drain(top as usize..new.len() - bottom)
+                .map(glib::BoxedAnyObject::new)
+                .collect();
+            entries.splice(top, old - top - bottom as u32, &changed);
         }
         // The rows of the old model are gone: forget them here, not only when
         // the player next changes.
