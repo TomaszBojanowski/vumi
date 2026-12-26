@@ -126,6 +126,10 @@ const SCENARIOS: &[Scenario] = &[
         "the Favorites covers missed before are asked for again",
         favorites_ask_again_for_missed_covers,
     ),
+    (
+        "Clear works before any cover was saved",
+        clear_works_before_any_cover_was_saved,
+    ),
 ];
 
 fn check(holds: bool, what: impl Into<String>) -> Outcome {
@@ -987,4 +991,9 @@ fn favorites_ask_again_for_missed_covers() -> Outcome {
     check(covers() == 0, "asked without a connection")?;
     header.set_content(&starred, &[], Some(music.client()));
     check(run_until(LONG, || covers() == 1), "never asked for")
+}
+
+fn clear_works_before_any_cover_was_saved() -> Outcome {
+    let _ = std::fs::remove_dir_all(glib::user_cache_dir().join("vumi").join("covers"));
+    crate::covers::clear_cache().map_err(|e| e.to_string())
 }

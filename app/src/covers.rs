@@ -279,7 +279,12 @@ pub(crate) fn clear_cache() -> std::io::Result<()> {
     if let Ok(mut memory) = MEMORY.lock() {
         *memory = Memory::default();
     }
-    for entry in std::fs::read_dir(cache_dir())?.flatten() {
+    let entries = match std::fs::read_dir(cache_dir()) {
+        // No cover was ever saved.
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+        entries => entries?,
+    };
+    for entry in entries.flatten() {
         if entry.path().is_file() {
             std::fs::remove_file(entry.path())?;
         }
