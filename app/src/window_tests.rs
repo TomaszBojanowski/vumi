@@ -191,6 +191,10 @@ const SCENARIOS: &[Scenario] = &[
         "a page stays in place while its download comes",
         a_page_stays_in_place_during_a_download,
     ),
+    (
+        "in a narrow window a note shows above the now-playing bar",
+        a_note_shows_above_the_bar,
+    ),
 ];
 
 fn check(holds: bool, what: impl Into<String>) -> Outcome {
@@ -1843,4 +1847,72 @@ fn a_page_stays_in_place_during_a_download() -> Outcome {
     stays("the playlist", page.upcast_ref(), &parts)?;
     window.destroy();
     Ok(())
+}
+
+fn a_note_shows_above_the_bar() -> Outcome {
+    let music = Music::start(&[]);
+    let (window, main) = synced_view(&music)?;
+    let notes = crate::toasts_of(&main).ok_or("no notes")?;
+    let mini = crate::mini_player::MiniPlayer::new();
+    main.set_mini_player(&mini);
+    crate::keep_toasts_above_bar(&notes, &main);
+    let songs = crate::library::load_album_songs(&music.client().server_key(), "al");
+    let songs = songs.map_err(|e| e.to_string())?;
+    let player = crate::player::get();
+    let client = music.client();
+    player.play(client, songs.into(), 0, crate::player::QueueOf::Songs);
+    let settings = gtk::Settings::default().ok_or("no settings")?;
+    let dpi = settings.gtk_xft_dpi();
+    let normal = if dpi > 0 { dpi } else { 96 * 1024 };
+
+    // How far a note is from the bar (None: from the bottom of the window).
+    let gap = |bar: Option<&gtk::Widget>| -> Result<f32, String> {
+        notes.dismiss_all();
+        let note = || {
+            let mut child = notes.first_child();
+            while let Some(widget) = child {
+                if notes.child().as_ref() != Some(&widget) {
+                    return Some(widget);
+                }
+                child = widget.next_sibling();
+            }
+            None
+        };
+        run_until(LONG, || note().is_none());
+        crate::toast(&main, "Lower quality to save data");
+        run_until(Duration::from_millis(900), || false);
+        let note = note().ok_or("no note")?.compute_bounds(&notes);
+        let note = note.ok_or("a note without a place")?;
+        let edge = match bar {
+            Some(bar) => bar.compute_bounds(&notes).ok_or("no bar")?.y(),
+            None => notes.height() as f32,
+        };
+        Ok(edge - (note.y() + note.height()))
+    };
+    let mut gaps = Vec::new();
+    let wide = gap(None)?;
+    window.set_default_size(360, 700);
+    let narrow = run_until(LONG, || window.width() == 360 && main.bar_height() > 0);
+    for percent in [100, 150, 200] {
+        settings.set_gtk_xft_dpi(normal * percent / 100);
+        gaps.push(gap(Some(mini.upcast_ref()))?);
+    }
+    settings.set_property("gtk-xft-dpi", dpi);
+    main.imp().queue_split.set_show_sidebar(true);
+    let over_queue = gap(None)?;
+    main.imp().queue_split.set_show_sidebar(false);
+    let above = gap(Some(mini.upcast_ref()))?;
+    player.reset();
+    let without = gap(None)?;
+    window.destroy();
+    check(narrow, "no bar in the narrow window")?;
+    gaps.push(above);
+    check(
+        gaps.iter().all(|gap| (6.0..=18.0).contains(gap)),
+        format!("from the bar: {gaps:?}"),
+    )?;
+    check(
+        wide == without && wide == over_queue && wide > 0.0,
+        format!("from the bottom: wide {wide}, no bar {without}, queue {over_queue}"),
+    )
 }

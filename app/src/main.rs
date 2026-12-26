@@ -205,6 +205,7 @@ fn build_ui(app: &adw::Application) {
         }
     });
     main.set_mini_player(&mini);
+    keep_toasts_above_bar(&toasts, &main);
 
     // Remember what plays, for "Continue Listening" on the next start.
     resume::watch();
@@ -824,7 +825,7 @@ pub(crate) fn cannot_play(near: &impl IsA<gtk::Widget>) {
 }
 
 /// What shows the notes of the window `near` is in.
-fn toasts_of(near: &impl IsA<gtk::Widget>) -> Option<adw::ToastOverlay> {
+pub(crate) fn toasts_of(near: &impl IsA<gtk::Widget>) -> Option<adw::ToastOverlay> {
     near.ancestor(adw::ToastOverlay::static_type())
         .and_downcast()
 }
@@ -834,6 +835,38 @@ pub(crate) fn toast(near: &impl IsA<gtk::Widget>, text: &str) {
     if let Some(toasts) = toasts_of(near) {
         toasts.add_toast(text_toast(&toasts, text, None));
     }
+}
+
+/// How much nearer a note comes to the now-playing bar than to the window's
+/// edge, where Adwaita leaves 24 px.
+const TOAST_NEARER_BAR: i32 = 12;
+
+/// The notes of a narrow window show above its now-playing bar, not over it.
+pub(crate) fn keep_toasts_above_bar(toasts: &adw::ToastOverlay, main: &MainView) {
+    let place = {
+        let (toasts, main) = (toasts.downgrade(), main.downgrade());
+        move || {
+            let (Some(toasts), Some(main)) = (toasts.upgrade(), main.upgrade()) else {
+                return;
+            };
+            let room = (main.bar_height() - TOAST_NEARER_BAR).max(0);
+            let mut child = toasts.first_child();
+            while let Some(widget) = child {
+                child = widget.next_sibling();
+                if toasts.child().as_ref() != Some(&widget) {
+                    widget.set_margin_bottom(room);
+                }
+            }
+        }
+    };
+    main.connect_bar_changed(place.clone());
+    // Every note is a new child.
+    let children = toasts.observe_children();
+    children.connect_items_changed(move |_, _, _, _| place());
+    // The list tells of changes only while someone holds it.
+    toasts.connect_destroy(move |_| {
+        let _ = &children;
+    });
 }
 
 /// The narrowest window, the smallest GNOME designs for (phones): every page

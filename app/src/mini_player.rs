@@ -104,6 +104,16 @@ impl MiniPlayer {
         text.update_property(&[gtk::accessible::Property::Label(&gettext("Show Player"))]);
     }
 
+    /// Its height once it has slid in; 0 when nothing plays.
+    pub(crate) fn height_shown(&self) -> i32 {
+        let imp = self.imp();
+        if imp.revealer.reveals_child() {
+            imp.bar.measure(gtk::Orientation::Vertical, -1).1
+        } else {
+            0
+        }
+    }
+
     fn update(&self) {
         let imp = self.imp();
         let player = player::get();

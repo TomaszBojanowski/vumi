@@ -1105,6 +1105,41 @@ impl MainView {
         self.imp().mini_slot.set_child(Some(widget));
     }
 
+    fn mini_player(&self) -> Option<crate::mini_player::MiniPlayer> {
+        self.imp().mini_slot.child().and_downcast()
+    }
+
+    /// The height of the now-playing bar at the bottom of a narrow window; 0
+    /// when it is not there, or the sidebar or the queue lies over it.
+    pub(crate) fn bar_height(&self) -> i32 {
+        let imp = self.imp();
+        let covered = imp.split.shows_sidebar() || imp.queue_split.shows_sidebar();
+        match self.mini_player() {
+            Some(mini) if self.is_mapped() && imp.split.is_collapsed() && !covered => {
+                mini.height_shown()
+            }
+            _ => 0,
+        }
+    }
+
+    /// Runs `f` when bar_height() may have changed.
+    pub(crate) fn connect_bar_changed(&self, f: impl Fn() + Clone + 'static) {
+        let imp = self.imp();
+        for split in [imp.split.get(), imp.queue_split.get()] {
+            for property in ["collapsed", "show-sidebar"] {
+                let f = f.clone();
+                split.connect_notify_local(Some(property), move |_, _| f());
+            }
+        }
+        let (mapped, unmapped) = (f.clone(), f.clone());
+        self.connect_map(move |_| mapped());
+        self.connect_unmap(move |_| unmapped());
+        if let Some(mini) = self.mini_player() {
+            let revealer = mini.imp().revealer.get();
+            revealer.connect_reveal_child_notify(move |_| f());
+        }
+    }
+
     /// Slides the sidebar in, with the full now-playing card.
     pub(crate) fn show_sidebar(&self) {
         self.imp().split.set_show_sidebar(true);
