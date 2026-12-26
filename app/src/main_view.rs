@@ -1355,7 +1355,7 @@ impl MainView {
 
 /// Goes back to the page of `nav` that `same` recognises, if one is open
 /// (true then): opening it again does not stack another copy on top.
-fn back_to<T: IsA<adw::NavigationPage> + IsA<glib::Object>>(
+pub(crate) fn back_to<T: IsA<adw::NavigationPage> + IsA<glib::Object>>(
     nav: &adw::NavigationView,
     same: impl Fn(&T) -> bool,
 ) -> bool {

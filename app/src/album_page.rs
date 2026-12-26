@@ -121,7 +121,7 @@ glib::wrapper! {
 impl AlbumPage {
     /// `client` is None while offline: the cover still comes from the disk cache.
     /// Use open() instead: it reads the local songs off the main thread first.
-    fn new(
+    pub(crate) fn new(
         album: &subsonic::Album,
         client: Option<subsonic::Client>,
         local: Vec<subsonic::Song>,
@@ -1347,7 +1347,10 @@ pub(crate) fn open(
             .ok()
             .and_then(Result::ok)
             .unwrap_or_default();
-        if let Some(nav) = nav.upgrade() {
+        // Opened meanwhile (a second click): once is enough.
+        if let Some(nav) = nav.upgrade()
+            && !crate::main_view::back_to::<AlbumPage>(&nav, |page| page.album_id() == album.id)
+        {
             nav.push(&AlbumPage::new(&album, client, local));
         }
     });

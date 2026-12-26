@@ -35,12 +35,13 @@ fn pages_in_a_window() {
     let mut failures = Vec::new();
     for (name, scenario) in SCENARIOS {
         if let Err(failure) = scenario() {
-            failures.push(format!("{name}: {failure}"));
+            eprintln!("{name}: {failure}");
+            failures.push(name);
         }
         crate::player::get().stop();
         crate::reconnect::set_offline(false);
     }
-    assert!(failures.is_empty(), "\n{}", failures.join("\n"));
+    assert!(failures.is_empty(), "failed: {failures:#?}");
 }
 
 type Outcome = Result<(), String>;
@@ -72,13 +73,53 @@ const SCENARIOS: &[Scenario] = &[
         "a star keeps the keyboard focus",
         a_star_keeps_the_keyboard_focus,
     ),
+    (
+        "Show More works on a page that loaded again",
+        show_more_works_on_a_page_that_loaded_again,
+    ),
+    (
+        "a double click opens one album page",
+        a_double_click_opens_one_album_page,
+    ),
+    (
+        "Radio on an album page keeps the keyboard focus",
+        radio_keeps_the_keyboard_focus,
+    ),
+    (
+        "Play on the tuner keeps the keyboard focus",
+        the_tuner_keeps_the_keyboard_focus,
+    ),
+    (
+        "Clear in Preferences keeps the keyboard focus",
+        clearing_the_covers_keeps_the_keyboard_focus,
+    ),
+    (
+        "a failed login gives the keyboard focus back",
+        a_failed_login_gives_the_keyboard_focus_back,
+    ),
+    (
+        "Remove from Playlist keeps the keyboard in the list",
+        removing_a_song_keeps_the_keyboard_in_the_list,
+    ),
+    (
+        "Continue Listening keeps the keyboard focus on its album",
+        continue_listening_keeps_the_keyboard_focus,
+    ),
+    (
+        "a star taken off in Favorites leaves the rows above in place",
+        favorites_keep_their_place,
+    ),
+    (
+        "a playlist can lose its last song and get it back",
+        a_playlist_can_lose_its_last_song_and_get_it_back,
+    ),
 ];
 
 fn check(holds: bool, what: impl Into<String>) -> Outcome {
     if holds { Ok(()) } else { Err(what.into()) }
 }
 
-/// A Subsonic server with one artist, one album and one playlist.
+/// A Subsonic server with one artist, two albums and one playlist.
 #[derive(Clone)]
 struct Music {
     url: String,
@@ -86,8 +127,8 @@ struct Music {
 }
 
 struct State {
-    /// A proxy in front answers 502 while the server is not up.
-    up: bool,
+    /// The requests a proxy in front answers with 502.
+    down: fn(&str) -> bool,
     /// How long every answer takes.
     delay: Duration,
     /// The songs of playlist "p", by id.
@@ -100,7 +141,7 @@ impl Music {
         let music = Self {
             url: format!("http://{}", listener.local_addr().expect("no address")),
             state: Arc::new(Mutex::new(State {
-                up: true,
+                down: |_| false,
                 delay: Duration::ZERO,
                 playlist: playlist.iter().map(|id| id.to_string()).collect(),
             })),
@@ -160,20 +201,25 @@ fn answer(mut stream: TcpStream, state: &Mutex<State>) {
             .collect()
     };
 
-    let (up, delay) = {
+    let endpoint = path.trim_start_matches("/rest/");
+    let (down, delay) = {
         let state = state.lock().expect("the server's state");
-        (state.up, state.delay)
+        (state.down, state.delay)
     };
     std::thread::sleep(delay);
-    if !up {
+    if down(endpoint) {
         let _ = stream.write_all(
             b"HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
         );
         return;
     }
     let mut state = state.lock().expect("the server's state");
-    let album =
-        r#""id":"al","name":"Album","artist":"Artist","artistId":"ar","year":2001,"songCount":2"#;
+    let album = |id: &str| {
+        format!(
+            r#""id":"{id}","name":"Album {id}","artist":"Artist","artistId":"ar","year":2001,"songCount":2"#
+        )
+    };
+    let about = "Many words about it. ".repeat(100);
     let playlist = |songs: &[String]| {
         format!(
             r#","playlist":{{"id":"p","name":"Evening","owner":"user","songCount":{},"entry":[{}]}}"#,
@@ -181,7 +227,7 @@ fn answer(mut stream: TcpStream, state: &Mutex<State>) {
             songs_json(songs)
         )
     };
-    let content = match path.trim_start_matches("/rest/") {
+    let content = match endpoint {
         "getPlaylist" => playlist(&state.playlist),
         "updatePlaylist" => {
             for index in all("songIndexToRemove") {
@@ -199,13 +245,25 @@ fn answer(mut stream: TcpStream, state: &Mutex<State>) {
             state.playlist.len()
         ),
         "getAlbum" => format!(
-            r#","album":{{{album},"song":[{}]}}"#,
+            r#","album":{{{},"song":[{}]}}"#,
+            album("al"),
             songs_json(&["s1".into(), "s2".into()])
         ),
         "getArtist" => format!(
-            r#","artist":{{"id":"ar","name":"Artist","albumCount":1,"album":[{{{album}}}]}}"#
+            r#","artist":{{"id":"ar","name":"Artist","albumCount":1,"album":[{{{}}}]}}"#,
+            album("al")
         ),
-        "getAlbumList2" => format!(r#","albumList2":{{"album":[{{{album}}}]}}"#),
+        "getAlbumList2" => format!(
+            r#","albumList2":{{"album":[{{{}}},{{{}}}]}}"#,
+            album("al"),
+            album("al2")
+        ),
+        "search3" => format!(
+            r#","searchResult3":{{"song":[{}]}}"#,
+            songs_json(&["s1".into(), "s2".into(), "t1".into(), "t2".into()])
+        ),
+        "getArtistInfo2" => format!(r#","artistInfo2":{{"biography":"{about}"}}"#),
+        "getAlbumInfo2" => format!(r#","albumInfo":{{"notes":"{about}"}}"#),
         _ => String::new(),
     };
     let body = format!(
@@ -222,8 +280,9 @@ fn answer(mut stream: TcpStream, state: &Mutex<State>) {
 fn songs_json(ids: &[String]) -> String {
     ids.iter()
         .map(|id| {
+            let album = if id.starts_with('t') { "al2" } else { "al" };
             format!(
-                r#"{{"id":"{id}","title":"Song {id}","album":"Album","albumId":"al","artist":"Artist","duration":60}}"#
+                r#"{{"id":"{id}","title":"Song {id}","album":"Album {album}","albumId":"{album}","artist":"Artist","duration":60}}"#
             )
         })
         .collect::<Vec<_>>()
@@ -266,12 +325,14 @@ fn keyboard() -> Result<gio::DBusConnection, glib::Error> {
     Ok(bus)
 }
 
-/// A window with `content`, active.
+/// A window with `content` and room for notes, active.
 fn window(content: &impl IsA<gtk::Widget>) -> adw::Window {
+    let notes = adw::ToastOverlay::new();
+    notes.set_child(Some(content));
     let window = adw::Window::builder()
         .default_width(1100)
         .default_height(800)
-        .content(content)
+        .content(&notes)
         .build();
     window.present();
     assert!(run_until(LONG, || window.is_active()), "no active window");
@@ -396,7 +457,7 @@ fn pages_that_failed_load_once_the_server_is_back() -> Outcome {
     let (window, main) = main_view(&music);
     let synced = run_until(LONG, || !main.is_syncing());
     check(synced, "the library did not sync")?;
-    music.set(|state| state.up = false);
+    music.set(|state| state.down = |_| true);
     let playlist = open_playlist(&main, &music)?;
     let failed = run_until(LONG, || playlist.imp().error_status.is_visible());
     check(failed, "the playlist shows no error")?;
@@ -410,7 +471,7 @@ fn pages_that_failed_load_once_the_server_is_back() -> Outcome {
     let failed = run_until(LONG, || artist.imp().error_status.is_visible());
     check(failed, "the artist shows no error")?;
 
-    music.set(|state| state.up = true);
+    music.set(|state| state.down = |_| false);
     connect(&main, &music);
     let imp = playlist.imp();
     let back = run_until(LONG, || {
@@ -464,4 +525,336 @@ fn a_star_keeps_the_keyboard_focus() -> Outcome {
         focus.as_ref() == Some(star.upcast_ref()),
         format!("the focus is on {focus:?}"),
     )
+}
+
+/// Every widget under `root` that `matches`.
+fn all(root: &impl IsA<gtk::Widget>, matches: &dyn Fn(&gtk::Widget) -> bool) -> Vec<gtk::Widget> {
+    let mut found = Vec::new();
+    let mut child = root.first_child();
+    while let Some(widget) = child {
+        found.extend(all(&widget, matches));
+        child = widget.next_sibling();
+        if matches(&widget) {
+            found.push(widget);
+        }
+    }
+    found
+}
+
+/// The first button under `root` with the tooltip `tooltip`.
+fn button(root: &impl IsA<gtk::Widget>, tooltip: &str) -> Result<gtk::Button, String> {
+    all(root, &|widget| {
+        widget.is::<gtk::Button>() && widget.tooltip_text().as_deref() == Some(tooltip)
+    })
+    .into_iter()
+    .next()
+    .and_downcast()
+    .ok_or_else(|| format!("no button {tooltip}"))
+}
+
+/// main_view() once its library is there.
+fn synced_view(music: &Music) -> Result<(adw::Window, MainView), String> {
+    let (window, main) = main_view(music);
+    let synced = run_until(LONG, || {
+        !main.is_syncing()
+            && crate::library::load_album_songs(&music.client().server_key(), "al2")
+                .is_ok_and(|songs| songs.len() == 2)
+    });
+    check(synced, "the library did not sync")?;
+    Ok((window, main))
+}
+
+fn album() -> subsonic::Album {
+    subsonic::Album {
+        id: "al".into(),
+        name: "Album al".into(),
+        ..Default::default()
+    }
+}
+
+fn show_more_works_on_a_page_that_loaded_again() -> Outcome {
+    let music = Music::start(&[]);
+    music.set(|state| state.down = |endpoint| endpoint == "getArtist");
+    let page = crate::artist_page::ArtistPage::new(
+        "ar",
+        "Artist",
+        Some(music.client()),
+        Default::default(),
+    );
+    let window = window(&page);
+    let imp = page.imp();
+    let failed = run_until(LONG, || {
+        imp.error_status.is_visible() && imp.about_text.text().starts_with("Many")
+    });
+    check(failed, "the artist shows no error")?;
+    music.set(|state| state.down = |_| false);
+    page.set_client(music.client());
+    let back = run_until(LONG, || !imp.error_status.is_visible());
+    check(back, "the artist did not load again")?;
+    run_until(Duration::from_millis(500), || false);
+    check(imp.about_more.is_visible(), "no Show More")?;
+    imp.about_more.emit_clicked();
+    let whole = imp.about_text.ellipsize() == gtk::pango::EllipsizeMode::None;
+    window.destroy();
+    check(whole, "a click on Show More shows no more")
+}
+
+fn a_double_click_opens_one_album_page() -> Outcome {
+    let music = Music::start(&[]);
+    let (window, main) = synced_view(&music)?;
+    main.open_album_from(&main, "al", album());
+    main.open_album_from(&main, "al", album());
+    run_until(Duration::from_secs(1), || false);
+    let pages = main.imp().library_nav.navigation_stack().n_items();
+    window.destroy();
+    check(pages == 2, format!("{} album pages", pages - 1))
+}
+
+/// Where the keyboard is after `button` was pressed with it.
+fn focus_stays(window: &adw::Window, button: &gtk::Button) -> Outcome {
+    let focus = focus_after_a_press(window, button);
+    check(
+        focus.as_ref() == Some(button.upcast_ref()),
+        format!("the focus is on {focus:?}"),
+    )
+}
+
+fn radio_keeps_the_keyboard_focus() -> Outcome {
+    let music = Music::start(&[]);
+    let page = crate::album_page::AlbumPage::new(&album(), Some(music.client()), Vec::new());
+    let nav = adw::NavigationView::new();
+    nav.push(&page);
+    let window = window(&nav);
+    let loaded = run_until(LONG, || page.imp().queue.borrow().is_some());
+    check(loaded, "the album did not load")?;
+    let focus = focus_stays(&window, &button(&page, "Play Similar Songs")?);
+    window.destroy();
+    focus
+}
+
+fn the_tuner_keeps_the_keyboard_focus() -> Outcome {
+    let music = Music::start(&[]);
+    let (window, main) = synced_view(&music)?;
+    main.imp().views.set_visible_child_name("start");
+    let tuner = main.imp().start_page.imp().tuner.get();
+    let ready = run_until(LONG, || {
+        tuner.is_mapped() && tuner.imp().play_button.is_sensitive()
+    });
+    check(ready, "the tuner is not ready")?;
+    let focus = focus_stays(&window, &tuner.imp().play_button);
+    window.destroy();
+    focus
+}
+
+fn clearing_the_covers_keeps_the_keyboard_focus() -> Outcome {
+    let main = MainView::new();
+    let window = window(&main);
+    let dialog = crate::preferences::Preferences::new(&main);
+    dialog.present(Some(&main));
+    let clear = dialog.imp().clear_covers.get();
+    let ready = run_until(LONG, || clear.is_mapped());
+    check(ready, "Preferences did not open")?;
+    let focus = focus_stays(&window, clear.upcast_ref());
+    dialog.force_close();
+    window.destroy();
+    focus
+}
+
+fn a_failed_login_gives_the_keyboard_focus_back() -> Outcome {
+    let music = Music::start(&[]);
+    music.set(|state| state.down = |_| true);
+    let nav = adw::NavigationView::new();
+    let main = MainView::new();
+    let page = crate::login_page::LoginPage::new(&nav, &crate::settings(), &main);
+    nav.push(&page);
+    let window = window(&nav);
+    let imp = page.imp();
+    imp.url_row.set_text(&music.url);
+    imp.user_row.set_text("user");
+    imp.password_row.set_text("password");
+    // Enter in the password field, as after typing it.
+    imp.password_row.grab_focus();
+    let field = gtk::prelude::GtkWindowExt::focus(&window).ok_or("no focus in the field")?;
+    imp.password_row.emit_by_name::<()>("entry-activated", &[]);
+    check(!imp.connect_button.is_sensitive(), "nothing was sent")?;
+    let failed = run_until(LONG, || imp.connect_button.is_sensitive());
+    check(failed, "the login did not end")?;
+    run_until(Duration::from_millis(300), || false);
+    let focus = gtk::prelude::GtkWindowExt::focus(&window);
+    window.destroy();
+    check(
+        focus.as_ref() == Some(&field),
+        format!("the focus is on {focus:?}"),
+    )
+}
+
+fn removing_a_song_keeps_the_keyboard_in_the_list() -> Outcome {
+    let music = Music::start(&["s1", "s2", "s3", "s4"]);
+    let page = PlaylistPage::new("p", "Evening", music.client());
+    let window = window(&page);
+    let results = page.imp().results.get();
+    let loaded = run_until(LONG, || results.songs().is_some_and(|s| s.len() == 4));
+    check(loaded, "the page did not load")?;
+    run_until(Duration::from_millis(200), || false);
+    window.set_focus_visible(true);
+    let row = results
+        .imp()
+        .rows
+        .borrow()
+        .iter()
+        .filter_map(|row| row.upgrade())
+        .find(|row| row.song().is_some_and(|song| song.id == "s2"))
+        .ok_or("no row of s2")?;
+    let more = button(&row, "More")?;
+    more.grab_focus();
+    more.emit_clicked();
+    run_until(Duration::from_millis(300), || false);
+    more.activate_action("playlist.remove", None)
+        .map_err(|_| "no Remove from Playlist")?;
+    all(&window, &|widget| {
+        widget.is::<gtk::Popover>() && widget.is_mapped()
+    })
+    .iter()
+    .filter_map(|widget| widget.downcast_ref::<gtk::Popover>())
+    .for_each(|popover| popover.popdown());
+    run_until(Duration::from_secs(1), || false);
+    let focus = gtk::prelude::GtkWindowExt::focus(&window);
+    let in_list = focus
+        .as_ref()
+        .is_some_and(|focus| focus.is_ancestor(&results.imp().songs_list.get()));
+    window.destroy();
+    check(in_list, format!("the focus is on {focus:?}"))
+}
+
+fn continue_listening_keeps_the_keyboard_focus() -> Outcome {
+    let music = Music::start(&[]);
+    let played = |first: [&str; 2], second: [&str; 2]| {
+        let history: Vec<(String, String, u32)> = [first, second]
+            .iter()
+            .map(|[album, song]| (album.to_string(), song.to_string(), 5))
+            .collect();
+        let _ = crate::settings().set_value("played-albums", &history.to_variant());
+    };
+    played(["al", "s1"], ["al2", "t1"]);
+    let (window, main) = synced_view(&music)?;
+    main.imp().views.set_visible_child_name("start");
+    let page = main.imp().start_page.get();
+    page.update(&main.imp().current.borrow(), Some(music.client()));
+    let tiles = || -> Vec<String> {
+        let tiles = page.imp().tiles.borrow();
+        tiles.iter().map(|(id, _)| id.clone()).collect()
+    };
+    check(run_until(LONG, || tiles() == ["al", "al2"]), "no tiles")?;
+    run_until(Duration::from_millis(300), || false);
+    let play = page.imp().tiles.borrow()[1].1.imp().play_button.get();
+    window.set_focus_visible(true);
+    check(play.grab_focus(), "the tile takes no focus")?;
+    // The second album is played: it comes first.
+    played(["al2", "t1"], ["al", "s1"]);
+    page.update(&main.imp().current.borrow(), Some(music.client()));
+    check(
+        run_until(LONG, || tiles() == ["al2", "al"]),
+        "the same tiles",
+    )?;
+    let focus = gtk::prelude::GtkWindowExt::focus(&window);
+    let play = page.imp().tiles.borrow()[0].1.imp().play_button.get();
+    window.destroy();
+    check(
+        focus.as_ref() == Some(play.upcast_ref()),
+        format!("the focus is on {focus:?}"),
+    )
+}
+
+fn favorites_keep_their_place() -> Outcome {
+    let music = Music::start(&[]);
+    let (window, main) = synced_view(&music)?;
+    let server = music.client().server_key();
+    let songs: Vec<subsonic::Song> = (0..100)
+        .map(|n| subsonic::Song {
+            id: format!("f{n}"),
+            title: format!("Song {n}"),
+            starred: Some(format!(
+                "2026-01-01T00:{:02}:{:02}Z",
+                (99 - n) / 60,
+                (99 - n) % 60
+            )),
+            ..Default::default()
+        })
+        .collect();
+    crate::library::save_songs(&server, &songs).map_err(|e| e.to_string())?;
+    main.imp().views.set_visible_child_name("favorites");
+    main.refresh_favorites();
+    let results = main.imp().favorites.get();
+    let count = || results.songs().map_or(0, |songs| songs.len());
+    check(run_until(LONG, || count() == 100), "no favorites")?;
+    let list = results.imp().songs_list.get();
+    let place = list.vadjustment().ok_or("the list does not scroll")?;
+    run_until(Duration::from_millis(300), || false);
+    place.set_value(2000.0);
+    run_until(Duration::from_millis(300), || false);
+    let shown = || -> Vec<(i32, String)> {
+        let mut shown: Vec<(i32, String)> = results
+            .imp()
+            .rows
+            .borrow()
+            .iter()
+            .filter_map(|row| row.upgrade())
+            .filter(|row| row.is_mapped())
+            .filter_map(|row| {
+                let top = row.compute_bounds(&results)?.y() as i32;
+                (0..results.height())
+                    .contains(&top)
+                    .then(|| Some((top, row.song()?.id.clone())))?
+            })
+            .collect();
+        shown.sort();
+        shown
+    };
+    let before = shown();
+    let (_, gone) = before.get(5).ok_or("too few rows on screen")?.clone();
+    crate::library::set_starred(&server, false, &gone, false).map_err(|e| e.to_string())?;
+    main.refresh_favorites();
+    check(run_until(LONG, || count() == 99), "the star is still there")?;
+    run_until(Duration::from_millis(500), || false);
+    let after = shown();
+    window.destroy();
+    check(
+        after[..5] == before[..5],
+        format!("before {:?}, after {:?}", &before[..7], &after[..7]),
+    )
+}
+
+fn a_playlist_can_lose_its_last_song_and_get_it_back() -> Outcome {
+    let music = Music::start(&["s1"]);
+    let (window, main) = main_view(&music);
+    let page = open_playlist(&main, &music)?;
+    let imp = page.imp();
+    let loaded = run_until(LONG, || imp.results.songs().is_some_and(|s| s.len() == 1));
+    check(loaded, "the page did not load")?;
+    let plays = || imp.play_button.is_sensitive() || imp.shuffle_button.is_sensitive();
+    let rows = || {
+        imp.results
+            .imp()
+            .entries
+            .get()
+            .map_or(0, |rows| rows.n_items())
+    };
+    check(plays() && rows() == 2, "one song does not play")?;
+    let editing = imp.results.imp().editing.borrow().clone();
+    (editing.ok_or("the playlist cannot be changed")?.remove)(0);
+    check(
+        run_until(LONG, || music.playlist().is_empty()),
+        "nothing was sent",
+    )?;
+    check(!plays(), "Play and Shuffle do nothing and say nothing")?;
+    check(rows() == 0, "the heading stays over no songs")?;
+    let (_, note) = imp.undo_note.take().ok_or("no Undo")?;
+    note.emit_by_name::<()>("button-clicked", &[]);
+    check(
+        run_until(LONG, || music.playlist() == ["s1"]),
+        "Undo sent nothing",
+    )?;
+    let back = plays() && rows() == 2;
+    window.destroy();
+    check(back, "after Undo the song is not there to play")
 }

@@ -236,9 +236,8 @@ pub struct AlbumList {
     pub album: Vec<Album>,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Default, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[derive(Clone, PartialEq)]
 pub struct Album {
     pub id: String,
     pub name: String,
