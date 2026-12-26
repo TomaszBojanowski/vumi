@@ -1081,7 +1081,7 @@ impl Player {
                 .await;
             match result {
                 Ok(Ok(())) | Err(_) => {}
-                Ok(Err(e)) if e.is_temporary() => {
+                Ok(Err(e)) if e.is_connection() => {
                     eprintln!("Could not scrobble {id}, kept for later: {e}");
                     keep_unsent(&account, &id, time.unwrap_or(0));
                 }
@@ -1217,7 +1217,7 @@ pub(crate) fn send_unsent_listens(client: subsonic::Client) {
                 .await;
             match result {
                 Ok(Err(subsonic::Error::WrongCredentials)) | Err(_) => break,
-                Ok(Err(e)) if e.is_temporary() => break,
+                Ok(Err(e)) if e.is_connection() => break,
                 Ok(Err(e)) => eprintln!("The server refused the listen of {id}: {e}"),
                 Ok(Ok(())) => {}
             }
@@ -1909,9 +1909,27 @@ pub(crate) mod tests {
             ));
         }
 
+        // A proxy without its server is as good as no server.
+        server.set_paced(false);
+        server.set_bad_gateway(true);
+        told.borrow_mut().clear();
+        player.play(
+            client.clone(),
+            songs(&["c1", "c2"]).into(),
+            0,
+            QueueOf::Songs,
+        );
+        let said = run_until(long, || !told.borrow().is_empty());
+        if !said || *told.borrow() != [offline.clone()] {
+            failures.push(format!(
+                "a stream answered with 502: told {:?}",
+                told.borrow()
+            ));
+        }
+        server.set_bad_gateway(false);
+
         // The server is there, the track is text: it cannot be played, and
         // the queue stays as started, to go on with the next track.
-        server.set_paced(false);
         server.set_not_audio(true);
         told.borrow_mut().clear();
         player.play(

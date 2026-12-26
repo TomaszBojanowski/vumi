@@ -1386,14 +1386,15 @@ mod errors {
     }
 
     #[tokio::test]
-    async fn http_errors_carry_the_status_and_only_a_5xx_is_temporary() {
-        for (status, temporary) in [
+    async fn http_errors_carry_the_status_and_502_to_504_are_no_connection() {
+        for (status, unavailable) in [
             (401, false),
             (403, false),
             (404, false),
-            (500, true),
+            (500, false),
             (502, true),
             (503, true),
+            (504, true),
         ] {
             let (server, client) = start().await;
             endpoint("ping")
@@ -1405,13 +1406,12 @@ mod errors {
             let e = error(client.ping().await);
             let expected = format!("HTTP {status}");
             let text = match &e {
-                Error::BadResponse(m) if !temporary => m,
-                Error::Unavailable(m) if temporary => m,
+                Error::BadResponse(m) if !unavailable => m,
+                Error::Unavailable(m) if unavailable => m,
                 _ => panic!("{status}: got {e:?}"),
             };
             assert!(text.starts_with(&expected), "{status}: got {e:?}");
-            assert_eq!(e.is_temporary(), temporary, "{status}");
-            assert!(!e.is_connection(), "{status}");
+            assert_eq!(e.is_connection(), unavailable, "{status}");
         }
     }
 

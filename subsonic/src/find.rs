@@ -2,7 +2,9 @@
 //! anywhere: who is there is asked without the user name and the password.
 
 use crate::trust::Trust;
-use crate::{API_VERSION, CLIENT_NAME, Client, Error, Result, address_of, http_client};
+use crate::{
+    API_VERSION, CLIENT_NAME, Client, Error, Result, address_of, http_client, unavailable,
+};
 
 /// How much of an answer is read: enough to know a Subsonic server by.
 const ANSWER: usize = 64 * 1024;
@@ -160,6 +162,9 @@ async fn who_is_there(http: &reqwest::Client, address: &str) -> Result<Option<St
             Some(led_to) => Ok(Some(led_to)),
             None => Err(Error::BadResponse("redirected to another page".into())),
         };
+    }
+    if unavailable(answer.status()) {
+        return Err(Error::Unavailable(format!("HTTP {}", answer.status())));
     }
     let mut body = Vec::new();
     while body.len() < ANSWER

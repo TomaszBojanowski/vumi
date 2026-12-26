@@ -700,7 +700,9 @@ fn error_message(e: &subsonic::Error) -> String {
         // trusted; its button shows the certificate.
         Certificate(_) => gettext("Offline — the server’s certificate needs to be checked"),
         InvalidAddress(_) => gettext("This address is not valid. Check it for typos."),
-        BadResponse(_) | Unavailable(_) => gettext(
+        // A proxy answers for a server that is starting, say.
+        Unavailable(_) => gettext("The server is temporarily unavailable. Try again in a moment."),
+        BadResponse(_) => gettext(
             "There is a server at this address, but it is not Navidrome or another Subsonic-compatible server. Check the address.",
         ),
         // A server may send only its error code.
@@ -721,7 +723,8 @@ pub(crate) fn error_note(e: &subsonic::Error) -> String {
         WrongCredentials => gettext("Wrong username or password"),
         Unreachable(_) | NotSecure(_) | Certificate(_) => gettext("Cannot reach the server"),
         InvalidAddress(_) => gettext("Invalid server address"),
-        BadResponse(_) | Unavailable(_) => gettext("Not a Subsonic-compatible server"),
+        Unavailable(_) => gettext("Server temporarily unavailable"),
+        BadResponse(_) => gettext("Not a Subsonic-compatible server"),
         Server { .. } => error_message(e),
     }
 }
@@ -1206,6 +1209,9 @@ mod tests {
             error_note(&subsonic::Error::BadResponse(String::new())),
             "Not a Subsonic-compatible server"
         );
+        let unavailable = subsonic::Error::Unavailable(String::new());
+        assert_eq!(error_note(&unavailable), "Server temporarily unavailable");
+        assert!(error_message(&unavailable).contains("temporarily unavailable"));
         let server = subsonic::Error::Server {
             code: 70,
             message: "Song not found".into(),

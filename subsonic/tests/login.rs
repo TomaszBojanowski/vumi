@@ -226,6 +226,14 @@ async fn what_is_not_a_subsonic_server_is_told_apart() {
     let error = find_server(&secure.address(), &trust).await.err().unwrap();
     assert!(matches!(error, Error::BadResponse(_)), "{error}");
 
+    let starting = wiremock::MockServer::start().await;
+    wiremock::Mock::given(wiremock::matchers::any())
+        .respond_with(wiremock::ResponseTemplate::new(503))
+        .mount(&starting)
+        .await;
+    let error = find_server(&starting.uri(), &trust).await.err().unwrap();
+    assert!(matches!(error, Error::Unavailable(_)), "{error}");
+
     let nobody = {
         let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         listener.local_addr().unwrap().to_string()

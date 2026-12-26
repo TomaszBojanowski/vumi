@@ -536,7 +536,10 @@ impl MainView {
         });
         self.go_offline(
             &error_message(error),
-            matches!(error, subsonic::Error::Unreachable(_)),
+            matches!(
+                error,
+                subsonic::Error::Unreachable(_) | subsonic::Error::Unavailable(_)
+            ),
         );
     }
 
