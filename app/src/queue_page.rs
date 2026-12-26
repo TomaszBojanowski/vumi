@@ -387,9 +387,9 @@ impl QueuePage {
             return;
         }
         let body = ngettext(
-            // Translators: {n} is a number of tracks.
-            "{n} track will be removed from the queue.",
-            "{n} tracks will be removed from the queue.",
+            // Translators: {n} is a number of songs.
+            "{n} song will be removed from the queue.",
+            "{n} songs will be removed from the queue.",
             removed,
         )
         .replace("{n}", &removed.to_string());
@@ -475,7 +475,7 @@ impl QueuePage {
 
     /// Under the header: how many tracks, how long they are together and how
     /// much of that is still to come, the rest of the current track included
-    /// ("122 tracks · 8 h 12 min · 7 h 40 min left"). Nothing is left to come
+    /// ("122 songs · 8 h 12 min · 7 h 40 min left"). Nothing is left to come
     /// when nothing is in progress (the queue has ended, playback failed).
     fn update_summary(&self) {
         let player = player::get();

@@ -59,7 +59,7 @@ Website: [vumi.bojanowski.me](https://vumi.bojanowski.me/)
 
 ### Playback
 
-- **Gapless playback**, repeat (queue or track), optional ReplayGain normalization.
+- **Gapless playback**, repeat (queue or song), optional ReplayGain normalization.
 - **The queue comes back** after a restart, paused where you left it.
 - **Lower quality**, about 1 MB per minute, for streaming or downloads. On metered connections
   streaming uses it by default; you can turn that off in Preferences.

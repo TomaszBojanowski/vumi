@@ -87,7 +87,7 @@
         <choice value="track"/>
       </choices>
       <default>"none"</default>
-      <summary>Repeat: none, the whole queue, or the current track</summary>
+      <summary>Repeat: none, the whole queue, or the current song</summary>
     </key>
     <key name="volume" type="d">
       <range min="0" max="1"/>

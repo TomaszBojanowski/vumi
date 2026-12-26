@@ -46,7 +46,7 @@
       <image type="source" width="2128" height="1528" scale="2">https://raw.githubusercontent.com/TomaszBojanowski/vumi/v0.5.0/data/screenshots/start-light.png</image>
     </screenshot>
     <screenshot>
-      <caption>An album page with its tracks</caption>
+      <caption>An album page with its songs</caption>
       <image type="source" width="2128" height="1528" scale="2">https://raw.githubusercontent.com/TomaszBojanowski/vumi/v0.5.0/data/screenshots/album-light.png</image>
     </screenshot>
     <screenshot>
@@ -74,7 +74,7 @@
       <image type="source" width="2128" height="1528" scale="2">https://raw.githubusercontent.com/TomaszBojanowski/vumi/v0.5.0/data/screenshots/start-dark.png</image>
     </screenshot>
     <screenshot environment="gnome:dark">
-      <caption>An album page with its tracks</caption>
+      <caption>An album page with its songs</caption>
       <image type="source" width="2128" height="1528" scale="2">https://raw.githubusercontent.com/TomaszBojanowski/vumi/v0.5.0/data/screenshots/album-dark.png</image>
     </screenshot>
     <screenshot environment="gnome:dark">

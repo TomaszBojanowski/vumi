@@ -452,7 +452,7 @@ fn song_details(song: &subsonic::Song) -> Vec<(String, String)> {
         (gettext("Artist"), song.artist.clone()),
         (gettext("Composer"), song.composer.clone()),
         (gettext("Album"), song.album.clone()),
-        (gettext("Track"), song.track.map(|n| n.to_string())),
+        (gettext("Song Number"), song.track.map(|n| n.to_string())),
         (gettext("Disc"), song.disc_number.map(|n| n.to_string())),
         (gettext("Duration"), song.duration.map(|d| clock(d.into()))),
         (

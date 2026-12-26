@@ -1199,8 +1199,8 @@ fn show_shortcuts(parent: &impl gtk::prelude::IsA<gtk::Widget>) {
             gettext("Playback"),
             vec![
                 (gettext("Play or Pause"), "app.play-pause"),
-                (gettext("Previous Track"), "app.previous"),
-                (gettext("Next Track"), "app.next"),
+                (gettext("Previous Song"), "app.previous"),
+                (gettext("Next Song"), "app.next"),
                 (gettext("Change Repeat Mode"), "app.change-repeat"),
             ],
         ),

@@ -476,7 +476,7 @@ impl Player {
         // keeps both waiting for as long as one.
         crate::reconnect::request_failed();
         self.checking.set(true);
-        self.set_state(State::Failed(gettext("Could not play the track")));
+        self.set_state(State::Failed(gettext("Could not play the song")));
         let command = self.command.get();
         gst::glib::spawn_future_local(async move {
             // On a new connection, as the main view asks (check_connection).
@@ -535,7 +535,7 @@ impl Player {
         }
         // The queue the user started stays, to go on with the next track.
         self.undo.take();
-        let message = gettext("Could not play the track");
+        let message = gettext("Could not play the song");
         self.set_state(State::Failed(message.clone()));
         self.tell(&message);
     }
@@ -707,7 +707,7 @@ impl Player {
             return;
         }
         let Some(address) = self.address(&song, original) else {
-            self.fail(gettext("Could not play the track"));
+            self.fail(gettext("Could not play the song"));
             return;
         };
         let _ = self.playbin.set_state(gst::State::Null);
@@ -1585,7 +1585,7 @@ pub(crate) fn next_repeat(mode: &str) -> &'static str {
 pub(crate) fn repeat_text(mode: &str) -> String {
     match mode {
         "queue" => gettext("Repeat: Queue"),
-        "track" => gettext("Repeat: Track"),
+        "track" => gettext("Repeat: Song"),
         _ => gettext("Repeat: Off"),
     }
 }
@@ -2151,7 +2151,7 @@ pub(crate) mod tests {
             player.set_error_handler(move |message| told.borrow_mut().push(message.to_string()));
         }
         let offline = gettext("Playback needs a connection");
-        let cannot = gettext("Could not play the track");
+        let cannot = gettext("Could not play the song");
         let long = Duration::from_secs(15);
 
         // The server goes three seconds into a track.

@@ -164,7 +164,7 @@ impl PlaylistPage {
         imp.client.replace(client.clone());
         imp.results.set_empty(
             "view-list-symbolic",
-            &gettext("No Tracks"),
+            &gettext("No Songs"),
             &gettext("This playlist is empty"),
         );
 

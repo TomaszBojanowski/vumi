@@ -42,10 +42,10 @@ fn hours_and_minutes(minutes: u32) -> String {
         .replace("{minutes}", &(minutes % 60).to_string())
 }
 
-/// "12 tracks".
+/// "12 songs".
 pub fn tracks_text(n: u32) -> String {
-    // Translators: {n} is a number of tracks.
-    ngettext("{n} track", "{n} tracks", n).replace("{n}", &grouped(n))
+    // Translators: {n} is a number of songs.
+    ngettext("{n} song", "{n} songs", n).replace("{n}", &grouped(n))
 }
 
 /// "3 albums".
@@ -124,11 +124,11 @@ mod tests {
         let parts = [
             "1965".to_string(),
             "UMC (Universal Music Catalogue)".to_string(),
-            "68 tracks".to_string(),
+            "68 songs".to_string(),
         ];
         assert_eq!(
             info_line(&parts),
-            "1965\u{a0}· UMC\u{a0}(Universal\u{a0}Music\u{a0}Catalogue)\u{a0}· 68\u{a0}tracks"
+            "1965\u{a0}· UMC\u{a0}(Universal\u{a0}Music\u{a0}Catalogue)\u{a0}· 68\u{a0}songs"
         );
         // The only ordinary spaces follow the dots.
         assert_eq!(info_line(&parts).matches(' ').count(), 2);
@@ -171,9 +171,9 @@ mod tests {
 
     #[test]
     fn counts_take_the_plural_and_group_thousands() {
-        assert_eq!(tracks_text(1), "1 track");
-        assert_eq!(tracks_text(12), "12 tracks");
-        assert_eq!(tracks_text(1234), "1,234 tracks");
+        assert_eq!(tracks_text(1), "1 song");
+        assert_eq!(tracks_text(12), "12 songs");
+        assert_eq!(tracks_text(1234), "1,234 songs");
         assert_eq!(albums_text(1), "1 album");
         assert_eq!(albums_text(0), "0 albums");
     }

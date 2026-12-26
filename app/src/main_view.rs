@@ -2114,7 +2114,7 @@ impl MainView {
                 .hexpand(true)
                 .css_classes(["card", "playlist-card"])
                 .build();
-            // Read as "Calm Indie, 21 tracks, 1 h 18 min", the description
+            // Read as "Calm Indie, 21 songs, 1 h 18 min", the description
             // after it; not with the Play button inside, which has its own.
             let mut spoken = vec![playlist.name.as_str()];
             spoken.extend(parts.iter().map(String::as_str));

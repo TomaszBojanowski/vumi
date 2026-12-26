@@ -380,12 +380,12 @@ impl Preferences {
     /// Log Out asks first: the queue and the saved password go with it.
     fn confirm_logout(&self) {
         let mut text = gettext(
-            "Playback stops and the saved password is removed. The library downloaded from this server stays on this device.",
+            "Playback will stop and the saved password will be removed. The list of albums and songs will stay on this computer.",
         );
         let size = downloads::size();
         if size > 0 {
             // Translators: {size} is the size of the downloaded music, e.g. "1.4 GB".
-            let music = gettext("Downloaded music ({size}) is removed too.");
+            let music = gettext("Downloaded music ({size}) will also be removed.");
             text = format!(
                 "{text}\n\n{}",
                 music.replace("{size}", &glib::format_size(size))

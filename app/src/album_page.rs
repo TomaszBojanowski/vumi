@@ -203,7 +203,7 @@ impl AlbumPage {
             // server refreshes them once the connection is back (set_client).
             None => match local_album_of(album, local) {
                 Some(local) => page.show_tracks(&local, album.year, album.artist.as_deref(), None),
-                None => page.show_error(&gettext("Connect to the server to see the tracks.")),
+                None => page.show_error(&gettext("Connect to the server to see the songs.")),
             },
         }
         page
@@ -1575,11 +1575,11 @@ mod tests {
     fn the_info_line_has_the_genre_and_the_label_when_the_library_has_them() {
         // No translations in tests: the English texts.
         let full = info_parts(Some(1965), Some("Rock"), Some("UMC"), 4, 68, 0);
-        assert_eq!(full, ["1965", "Rock", "UMC", "4 discs", "68 tracks"]);
+        assert_eq!(full, ["1965", "Rock", "UMC", "4 discs", "68 songs"]);
         let bare = info_parts(None, None, Some(" "), 1, 10, 0);
-        assert_eq!(bare, ["10 tracks"]);
+        assert_eq!(bare, ["10 songs"]);
         let timed = info_parts(Some(1995), Some("Classique"), None, 1, 10, 3480);
-        assert_eq!(timed, ["1995", "Classique", "10 tracks", "58 minutes"]);
+        assert_eq!(timed, ["1995", "Classique", "10 songs", "58 minutes"]);
     }
 
     #[test]
