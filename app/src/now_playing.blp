@@ -135,9 +135,12 @@ template $VumiNowPlaying: Adw.Bin {
             "now-playing-progress",
           ]
 
+          // In seconds, for the arrow keys. No page-increment: the scroll wheel
+          // would seek by it.
           adjustment: Adjustment {
             lower: 0;
             upper: 1;
+            step-increment: 5;
           };
         }
 
