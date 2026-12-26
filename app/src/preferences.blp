@@ -306,6 +306,19 @@ template $VumiPreferences: Adw.PreferencesDialog {
     }
 
     Adw.PreferencesGroup {
+      title: _("Lower Quality");
+      description: _("About 1 MB per minute. When off, the original files are used.");
+
+      Adw.SwitchRow lower_streaming {
+        title: _("Streaming");
+      }
+
+      Adw.SwitchRow lower_metered {
+        title: _("Streaming on Metered Connections");
+      }
+    }
+
+    Adw.PreferencesGroup {
       title: _("Local Data");
 
       Adw.ActionRow covers_row {

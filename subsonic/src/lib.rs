@@ -498,14 +498,19 @@ impl Client {
             .ok_or_else(|| Error::BadResponse("missing album in response".into()))
     }
 
-    /// Stream URL for a song; format=raw asks for the original file, no transcoding.
+    /// Stream URL for a song: the original file, or one of at most
+    /// `max_bit_rate` kbps, which the server makes if the file is bigger.
     /// No network call here, so it stays synchronous.
-    pub fn stream_url(&self, song_id: &str) -> Result<reqwest::Url> {
+    pub fn stream_url(&self, song_id: &str, max_bit_rate: Option<u32>) -> Result<reqwest::Url> {
+        let quality = match max_bit_rate {
+            Some(rate) => ("maxBitRate", rate.to_string()),
+            None => ("format", "raw".to_string()),
+        };
         let led_to = self.led_to.lock().unwrap_or_else(PoisonError::into_inner);
         self.build_url_at(
             led_to.as_deref().unwrap_or(&self.base_url),
             "stream",
-            &[("id", song_id.to_string()), ("format", "raw".to_string())],
+            &[("id", song_id.to_string()), quality],
         )
     }
 }

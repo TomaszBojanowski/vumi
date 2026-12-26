@@ -16,7 +16,7 @@ async fn a_redirect_never_takes_the_login_from_https_to_http() {
     client.ping().await.expect("https works");
     assert!(
         client
-            .stream_url("s")
+            .stream_url("s", None)
             .unwrap()
             .as_str()
             .starts_with(&secure.url("https"))
@@ -38,12 +38,12 @@ async fn a_redirect_never_takes_the_login_from_https_to_http() {
     let other = Server::https(&certificates.trusted("other"));
     secure.redirect_to(&other.url("https"));
     client.ping().await.expect("https to https");
-    let stream = client.stream_url("s").unwrap();
+    let stream = client.stream_url("s", None).unwrap();
     assert!(stream.as_str().starts_with(&other.url("https")), "{stream}");
     plain.redirect_to(&other.url("https"));
     let client = Client::new(&plain.url("http"), "user", "password");
     client.ping().await.expect("http to https");
-    let stream = client.stream_url("s").unwrap();
+    let stream = client.stream_url("s", None).unwrap();
     assert!(stream.as_str().starts_with(&other.url("https")), "{stream}");
     // The account is still the one of the saved address.
     assert_eq!(client.server_key(), format!("user@{}", plain.url("http")));

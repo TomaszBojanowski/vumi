@@ -63,6 +63,10 @@ mod imp {
         #[template_child]
         pub report_listens: gtk::TemplateChild<adw::SwitchRow>,
         #[template_child]
+        pub lower_streaming: gtk::TemplateChild<adw::SwitchRow>,
+        #[template_child]
+        pub lower_metered: gtk::TemplateChild<adw::SwitchRow>,
+        #[template_child]
         pub covers_row: gtk::TemplateChild<adw::ActionRow>,
         #[template_child]
         pub clear_covers: gtk::TemplateChild<gtk::Button>,
@@ -132,6 +136,12 @@ mod imp {
                 .build();
             settings
                 .bind("replay-gain", &*self.replay_gain, "active")
+                .build();
+            settings
+                .bind("lower-quality-streaming", &*self.lower_streaming, "active")
+                .build();
+            settings
+                .bind("lower-quality-metered", &*self.lower_metered, "active")
                 .build();
             for toggles in [&*self.color_scheme, &*self.replay_gain] {
                 take_up_and_down(toggles);

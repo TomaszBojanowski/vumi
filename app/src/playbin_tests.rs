@@ -48,6 +48,7 @@ fn scenarios_with_a_real_playbin() {
         &certificates,
         &mut failures,
     );
+    crate::player::tests::lower_quality_can_be_sought_once_the_server_has_it(&mut failures);
     crate::certificate::tests::the_trusted_certificate_is_kept_until_it_is_not_needed(
         &certificates,
         &mut failures,
@@ -129,12 +130,23 @@ pub(crate) struct Server {
     paced: Arc<AtomicBool>,
     not_audio: Arc<AtomicBool>,
     bad_gateway: Arc<AtomicBool>,
+    lower: Arc<std::sync::Mutex<Lower>>,
     /// The songs similar to any, by id; asked for them, it waits while they
     /// are held.
     similar: Arc<std::sync::Mutex<Vec<String>>>,
     similar_held: Arc<AtomicBool>,
     /// The first line of every request (with its query: the test's own login).
     requests: Arc<std::sync::Mutex<Vec<String>>>,
+}
+
+/// The state of the smaller files a Server is asked for.
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) enum Lower {
+    /// Made while they are sent: no length, and always from the start.
+    BeingMade,
+    Ready,
+    /// The server cannot make them, and says so.
+    Broken,
 }
 
 impl Server {
@@ -148,6 +160,7 @@ impl Server {
             paced: Arc::new(AtomicBool::new(false)),
             not_audio: Arc::new(AtomicBool::new(false)),
             bad_gateway: Arc::new(AtomicBool::new(false)),
+            lower: Arc::new(std::sync::Mutex::new(Lower::Ready)),
             similar: Arc::default(),
             similar_held: Arc::new(AtomicBool::new(false)),
             requests: Arc::default(),
@@ -157,6 +170,7 @@ impl Server {
         let paced = server.paced.clone();
         let not_audio = server.not_audio.clone();
         let bad_gateway = server.bad_gateway.clone();
+        let lower = server.lower.clone();
         let similar = server.similar.clone();
         let similar_held = server.similar_held.clone();
         let requests = server.requests.clone();
@@ -184,6 +198,7 @@ impl Server {
                 let paced = paced.load(Ordering::SeqCst);
                 let not_audio = not_audio.load(Ordering::SeqCst);
                 let bad_gateway = bad_gateway.load(Ordering::SeqCst);
+                let lower = *lower.lock().expect("lower");
                 let (similar, similar_held) = (similar.clone(), similar_held.clone());
                 std::thread::spawn(move || {
                     let request = read_request(&mut stream, &requests);
@@ -200,6 +215,26 @@ impl Server {
                         let ids = similar.lock().map(|ids| ids.clone()).unwrap_or_default();
                         if !ids.is_empty() {
                             return give_similar(stream, &ids);
+                        }
+                    }
+                    if request.contains("maxBitRate=") {
+                        match lower {
+                            Lower::BeingMade => {
+                                let _ = stream.write_all(
+                                    b"HTTP/1.1 200 OK\r\nContent-Type: audio/x-wav\r\n\
+                                      Accept-Ranges: none\r\nConnection: close\r\n\r\n",
+                                );
+                                let _ = stream.write_all(&wav);
+                                return;
+                            }
+                            Lower::Broken => {
+                                let _ = stream.write_all(
+                                    b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\
+                                      Content-Length: 2\r\nConnection: close\r\n\r\n{}",
+                                );
+                                return;
+                            }
+                            Lower::Ready => {}
                         }
                     }
                     answer(stream, &request, &wav, &up, paced, not_audio);
@@ -233,6 +268,11 @@ impl Server {
     /// Answers from now on are those of a proxy whose server is gone.
     pub(crate) fn set_bad_gateway(&self, bad_gateway: bool) {
         self.bad_gateway.store(bad_gateway, Ordering::SeqCst);
+    }
+
+    /// The smaller files asked for from now on are in this state.
+    pub(crate) fn set_lower(&self, lower: Lower) {
+        *self.lower.lock().expect("lower") = lower;
     }
 
     /// Songs with these ids are similar to any from now on.

@@ -258,7 +258,7 @@ mod auth {
     #[test]
     fn the_stream_url_is_signed_and_asks_for_the_original_file() {
         let client = Client::new("https://music.example.org/", USER, PASSWORD);
-        let url = client.stream_url("song-1").unwrap();
+        let url = client.stream_url("song-1", None).unwrap();
 
         assert_eq!(url.scheme(), "https");
         assert_eq!(url.host_str(), Some("music.example.org"));
@@ -267,6 +267,16 @@ mod auth {
         let params = params(&url);
         assert_eq!(params["id"], "song-1");
         assert_eq!(params["format"], "raw");
+        assert!(!params.contains_key("maxBitRate"));
+    }
+
+    #[test]
+    fn a_stream_url_of_lower_quality_names_the_bit_rate_only() {
+        let client = Client::new("https://music.example.org/", USER, PASSWORD);
+        let params = params(&client.stream_url("song-1", Some(128)).unwrap());
+        assert_eq!(params["maxBitRate"], "128");
+        // With "raw" the server would ignore the bit rate.
+        assert!(!params.contains_key("format"));
     }
 
     #[test]
@@ -284,7 +294,7 @@ mod auth {
         let client = Client::new("music.example.org", USER, PASSWORD);
         let e = error(client.ping().await);
         assert!(matches!(e, Error::InvalidAddress(_)), "got {e:?}");
-        let e = error(client.stream_url("song-1"));
+        let e = error(client.stream_url("song-1", None));
         assert!(matches!(e, Error::InvalidAddress(_)), "got {e:?}");
     }
 
@@ -296,7 +306,7 @@ mod auth {
         let client = Client::new("localhost:4533", USER, PASSWORD);
         let e = error(client.ping().await);
         assert!(matches!(e, Error::InvalidAddress(_)), "got {e:?}");
-        let e = error(client.stream_url("song-1"));
+        let e = error(client.stream_url("song-1", None));
         assert!(matches!(e, Error::InvalidAddress(_)), "got {e:?}");
     }
 }

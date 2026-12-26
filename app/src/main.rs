@@ -30,6 +30,7 @@ mod player;
 mod playlist_edit;
 mod playlist_page;
 mod preferences;
+mod quality;
 mod queue_page;
 mod reconnect;
 mod results_view;
@@ -297,6 +298,12 @@ fn watch_connection(main: &MainView) {
                 main.network_changed(available);
             }
         });
+        let monitor = gtk::gio::NetworkMonitor::default();
+        quality::set_metered(monitor.is_network_metered());
+        monitor.connect_network_metered_notify(|monitor| {
+            quality::set_metered(monitor.is_network_metered());
+            player::get().quality_changed();
+        });
     }
 }
 
@@ -319,6 +326,9 @@ fn follow_settings() {
     // The player's colours are worked out for the style shown.
     adw::StyleManager::default().connect_dark_notify(|_| crate::tint::reload());
     // Repeat: the track handed to GStreamer ahead follows at once.
+    for key in ["lower-quality-streaming", "lower-quality-metered"] {
+        settings.connect_changed(Some(key), |_, _| crate::player::get().quality_changed());
+    }
     settings.connect_changed(Some("repeat"), |_, _| crate::player::get().repeat_changed());
 }
 
