@@ -138,6 +138,10 @@ const SCENARIOS: &[Scenario] = &[
         "the arrows of the tuner keep the keyboard focus at the last year",
         the_tuner_arrows_keep_the_keyboard_focus,
     ),
+    (
+        "a star that cannot reach the server makes Vumi check the connection",
+        a_star_that_fails_checks_the_connection,
+    ),
 ];
 
 fn check(holds: bool, what: impl Into<String>) -> Outcome {
@@ -1060,4 +1064,21 @@ fn the_tuner_arrows_keep_the_keyboard_focus() -> Outcome {
     }
     window.destroy();
     Ok(())
+}
+
+fn a_star_that_fails_checks_the_connection() -> Outcome {
+    let told = Rc::new(Cell::new(false));
+    let hears = told.clone();
+    crate::reconnect::set_failure_handler(move || hears.set(true));
+    let gone = subsonic::Client::new("http://127.0.0.1:9", "user", "password");
+    let star = crate::favorites::star_button(
+        false,
+        Some(gone),
+        crate::favorites::Favorite::Song("s9".into()),
+    );
+    star.emit_clicked();
+    let back = run_until(LONG, || star.is_sensitive() && !star.is_active());
+    crate::reconnect::set_failure_handler(|| {});
+    check(back, "the star did not go back")?;
+    check(told.get(), "nobody was told")
 }

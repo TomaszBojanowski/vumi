@@ -265,6 +265,9 @@ async fn change(
         Ok(Ok(())) => {}
         Ok(Err(e)) => {
             eprintln!("Could not change the star: {e}");
+            if e.is_connection() {
+                crate::reconnect::request_failed();
+            }
             return false;
         }
         Err(_) => return false,
