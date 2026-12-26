@@ -118,6 +118,10 @@ const SCENARIOS: &[Scenario] = &[
         "a playlist can lose its last song and get it back",
         a_playlist_can_lose_its_last_song_and_get_it_back,
     ),
+    (
+        "Continue Listening is there without a connection",
+        continue_listening_is_there_without_a_connection,
+    ),
 ];
 
 fn check(holds: bool, what: impl Into<String>) -> Outcome {
@@ -744,7 +748,11 @@ fn continue_listening_keeps_the_keyboard_focus() -> Outcome {
     let (window, main) = synced_view(&music)?;
     main.imp().views.set_visible_child_name("start");
     let page = main.imp().start_page.get();
-    page.update(&main.imp().current.borrow(), Some(music.client()));
+    page.update(
+        &main.imp().current.borrow(),
+        &music.client().server_key(),
+        Some(music.client()),
+    );
     let tiles = || -> Vec<String> {
         let tiles = page.imp().tiles.borrow();
         tiles.iter().map(|(id, _)| id.clone()).collect()
@@ -756,7 +764,11 @@ fn continue_listening_keeps_the_keyboard_focus() -> Outcome {
     check(play.grab_focus(), "the tile takes no focus")?;
     // The second album is played: it comes first.
     played(["al2", "t1"], ["al", "s1"]);
-    page.update(&main.imp().current.borrow(), Some(music.client()));
+    page.update(
+        &main.imp().current.borrow(),
+        &music.client().server_key(),
+        Some(music.client()),
+    );
     check(
         run_until(LONG, || tiles() == ["al2", "al"]),
         "the same tiles",
@@ -926,4 +938,25 @@ fn a_playlist_can_lose_its_last_song_and_get_it_back() -> Outcome {
     let back = plays() && rows() == 2;
     window.destroy();
     check(back, "after Undo the song is not there to play")
+}
+
+fn continue_listening_is_there_without_a_connection() -> Outcome {
+    let music = Music::start(&[]);
+    synced_view(&music)?.0.destroy();
+    let history = vec![("al".to_string(), "s1".to_string(), 5u32)];
+    let _ = crate::settings().set_value("played-albums", &history.to_variant());
+    // The next start, the server gone.
+    let main = MainView::new();
+    let window = window(&main);
+    main.load_cached(music.client().server_key());
+    main.imp().views.set_visible_child_name("start");
+    let page = main.imp().start_page.get();
+    let tiles = || page.imp().tiles.borrow().len();
+    let shown = run_until(LONG, || tiles() == 1);
+    // Logged out, nothing of the account stays.
+    main.log_out();
+    let gone = run_until(LONG, || tiles() == 0);
+    window.destroy();
+    check(shown, "no tile")?;
+    check(gone, "the tile stays after Log Out")
 }

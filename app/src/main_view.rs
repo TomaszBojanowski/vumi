@@ -2048,8 +2048,11 @@ impl MainView {
     /// Refreshes the Start page from the albums in memory.
     fn refresh_start(&self) {
         let imp = self.imp();
-        imp.start_page
-            .update(&imp.current.borrow(), imp.client.borrow().clone());
+        imp.start_page.update(
+            &imp.current.borrow(),
+            &imp.server.borrow(),
+            imp.client.borrow().clone(),
+        );
         self.refresh_start_state();
     }
 

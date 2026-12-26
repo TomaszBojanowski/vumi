@@ -87,8 +87,10 @@ mod imp {
         pub similar: RefCell<Option<Rc<[subsonic::Song]>>>,
         /// The song they are similar to, so the server is asked once per song.
         pub similar_seed: RefCell<String>,
-        /// The library and the client, so the shelves can follow the player.
+        /// The library, whose it is (its server_key) and the client, so the
+        /// shelves can follow the player.
         pub albums: RefCell<Vec<Arc<subsonic::Album>>>,
+        pub server: RefCell<String>,
         pub client: RefCell<Option<subsonic::Client>>,
     }
 
@@ -137,8 +139,14 @@ impl StartPage {
         self.imp().state.set_visible_child_name(name);
     }
 
-    /// Rebuilds the shelves from the albums in the library.
-    pub(crate) fn update(&self, albums: &[Arc<subsonic::Album>], client: Option<subsonic::Client>) {
+    /// Rebuilds the shelves from the albums in the library of `server`;
+    /// `client` is None without a connection.
+    pub(crate) fn update(
+        &self,
+        albums: &[Arc<subsonic::Album>],
+        server: &str,
+        client: Option<subsonic::Client>,
+    ) {
         let imp = self.imp();
         // No library (logged out): the albums of "Similar to …" belonged to
         // the account that left.
@@ -154,6 +162,7 @@ impl StartPage {
 
         fill_shelf(&imp.recent_row, &imp.recent_ids, &recent, client.clone());
         imp.albums.replace(albums.to_vec());
+        imp.server.replace(server.to_owned());
         imp.client.replace(client);
         self.follow_player();
         // The library may have changed (a sync, another account): the albums'
@@ -219,12 +228,6 @@ impl StartPage {
         let imp = self.imp();
         let generation = imp.tiles_generation.get().wrapping_add(1);
         imp.tiles_generation.set(generation);
-        let Some(client) = imp.client.borrow().clone() else {
-            // Logged out: nothing of that account stays.
-            imp.tile_songs.borrow_mut().clear();
-            self.fill_tiles(Vec::new(), None);
-            return;
-        };
         if reload {
             imp.tile_songs.borrow_mut().clear();
         }
@@ -238,10 +241,10 @@ impl StartPage {
                 .collect()
         };
         if missing.is_empty() {
-            self.fill_tiles(recent, Some(client));
+            self.fill_tiles(recent, imp.client.borrow().clone());
             return;
         }
-        let server = client.server_key();
+        let server = imp.server.borrow().clone();
         let page = self.downgrade();
         glib::spawn_future_local(async move {
             // Every album gets its list, empty after an error, so none is
