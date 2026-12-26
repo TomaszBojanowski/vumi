@@ -520,7 +520,8 @@ impl PlaylistPage {
         imp.sending.set(Some(number));
         let id = self.playlist_id();
         let before = imp.server_songs.borrow().clone();
-        let page = self.downgrade();
+        // Not weak: a page closed now stays until all its changes are sent.
+        let page = self.clone();
         glib::spawn_future_local(async move {
             let request = client.clone();
             let outcome = runtime()
@@ -530,9 +531,6 @@ impl PlaylistPage {
                     error: None,
                     server: None,
                 });
-            let Some(page) = page.upgrade() else {
-                return;
-            };
             page.imp().sending.set(None);
             page.sent(outcome, number, client);
         });
