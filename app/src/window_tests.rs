@@ -122,6 +122,10 @@ const SCENARIOS: &[Scenario] = &[
         "Continue Listening is there without a connection",
         continue_listening_is_there_without_a_connection,
     ),
+    (
+        "the Favorites covers missed before are asked for again",
+        favorites_ask_again_for_missed_covers,
+    ),
 ];
 
 fn check(holds: bool, what: impl Into<String>) -> Outcome {
@@ -142,6 +146,8 @@ struct State {
     delay: Duration,
     /// The songs of playlist "p", by id.
     playlist: Vec<String>,
+    /// How many covers were asked for.
+    covers: u32,
 }
 
 impl Music {
@@ -153,6 +159,7 @@ impl Music {
                 down: |_| false,
                 delay: Duration::ZERO,
                 playlist: playlist.iter().map(|id| id.to_string()).collect(),
+                covers: 0,
             })),
         };
         let state = music.state.clone();
@@ -237,6 +244,11 @@ fn answer(mut stream: TcpStream, state: &Mutex<State>) {
         )
     };
     let content = match endpoint {
+        // Not a picture: the cover stays missing.
+        "getCoverArt" => {
+            state.covers += 1;
+            String::new()
+        }
         "getPlaylist" => playlist(&state.playlist),
         "updatePlaylist" => {
             for index in all("songIndexToRemove") {
@@ -959,4 +971,20 @@ fn continue_listening_is_there_without_a_connection() -> Outcome {
     window.destroy();
     check(shown, "no tile")?;
     check(gone, "the tile stays after Log Out")
+}
+
+fn favorites_ask_again_for_missed_covers() -> Outcome {
+    let music = Music::start(&[]);
+    crate::covers::set_server(music.client().server_key());
+    let header = crate::favorites_header::FavoritesHeader::new();
+    let starred = [Arc::new(subsonic::Album {
+        cover_art: Some("missed".into()),
+        ..album()
+    })];
+    let covers = || music.state.lock().expect("the server's state").covers;
+    header.set_content(&starred, &[], None);
+    run_until(Duration::from_millis(300), || false);
+    check(covers() == 0, "asked without a connection")?;
+    header.set_content(&starred, &[], Some(music.client()));
+    check(run_until(LONG, || covers() == 1), "never asked for")
 }

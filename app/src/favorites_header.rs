@@ -42,7 +42,8 @@ mod imp {
         pub play_button: gtk::TemplateChild<gtk::Button>,
         #[template_child]
         pub shuffle_button: gtk::TemplateChild<gtk::Button>,
-        /// The covers in the collage now: the same ones are not loaded again.
+        /// The covers in the collage now: the same ones are not loaded again,
+        /// unless they are missing.
         pub covers: RefCell<Vec<String>>,
         /// The starred songs, in the order of the list, and the client to
         /// play them with.
@@ -148,6 +149,17 @@ impl FavoritesHeader {
             ids.truncate(1);
         }
         if *imp.covers.borrow() == ids {
+            // Those that could not be fetched before may be there now.
+            let mut child = imp.collage.first_child().and_downcast::<CoverImage>();
+            for (index, id) in ids.into_iter().enumerate() {
+                let Some(cover) = child else {
+                    break;
+                };
+                if client.is_some() && cover.imp().texture.borrow().is_none() {
+                    self.load_cover(&cover, index, id, client.clone());
+                }
+                child = cover.next_sibling().and_downcast();
+            }
             return;
         }
         if ids.is_empty() {
@@ -164,21 +176,32 @@ impl FavoritesHeader {
                 (index as i32 % 2, index as i32 / 2, 1)
             };
             imp.collage.attach(&cover, column, row, span, span);
-            let header = self.downgrade();
-            let id_shown = id.clone();
-            covers::load_for(&cover, client.clone(), id.clone(), move |cover, texture| {
-                cover.set_texture(texture.as_ref());
-                // The first cover gives the page its colour, unless the
-                // collage has changed again since.
-                let Some(header) = header.upgrade().filter(|_| index == 0) else {
-                    return;
-                };
-                if header.imp().covers.borrow().first() == Some(&id_shown) {
-                    header.tell_color(texture.as_ref().and_then(crate::tint::dominant_color));
-                }
-            });
+            self.load_cover(&cover, index, id.clone(), client.clone());
         }
         imp.covers.replace(ids);
+    }
+
+    /// Fetches the cover `id`, the one at `index` in the collage.
+    fn load_cover(
+        &self,
+        cover: &CoverImage,
+        index: usize,
+        id: String,
+        client: Option<subsonic::Client>,
+    ) {
+        let header = self.downgrade();
+        let id_shown = id.clone();
+        covers::load_for(cover, client, id, move |cover, texture| {
+            cover.set_texture(texture.as_ref());
+            // The first cover gives the page its colour, unless the collage
+            // has changed again since.
+            let Some(header) = header.upgrade().filter(|_| index == 0) else {
+                return;
+            };
+            if header.imp().covers.borrow().first() == Some(&id_shown) {
+                header.tell_color(texture.as_ref().and_then(crate::tint::dominant_color));
+            }
+        });
     }
 
     /// Runs `f` with the colour of the first cover whenever it changes; None
