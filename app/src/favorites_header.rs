@@ -35,7 +35,7 @@ mod imp {
         #[template_child]
         pub controls: gtk::TemplateChild<gtk::Box>,
         #[template_child]
-        pub buttons: gtk::TemplateChild<gtk::Box>,
+        pub buttons: gtk::TemplateChild<adw::WrapBox>,
         pub download_button: OnceCell<gtk::Button>,
         #[template_child]
         pub collage_frame: gtk::TemplateChild<gtk::Overlay>,
@@ -90,11 +90,12 @@ mod imp {
                 }
             });
             let key = Key::new(Kind::Favorites, "");
-            let button = download_button::add_to(&self.buttons, key, || async {
+            let button = download_button::for_actions(&*self.buttons, key, || async {
                 let account = downloads::account();
                 let read = runtime().spawn_blocking(move || downloads::favorites(&account));
                 library::or_log(read.await)
             });
+            self.buttons.append(&button);
             let _ = self.download_button.set(button);
         }
     }

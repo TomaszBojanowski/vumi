@@ -43,7 +43,7 @@ mod imp {
         #[template_child]
         pub quality: gtk::TemplateChild<gtk::Label>,
         #[template_child]
-        pub actions: gtk::TemplateChild<gtk::Box>,
+        pub actions: gtk::TemplateChild<adw::WrapBox>,
         #[template_child]
         pub about: gtk::TemplateChild<gtk::Box>,
         #[template_child]
@@ -1248,10 +1248,12 @@ impl AlbumPage {
         imp.actions.append(&radio_button);
         imp.radio.replace(Some(radio_button));
         let page = self.downgrade();
-        download_button::add_to(&imp.actions, Key::new(Kind::Album, album_id), move || {
+        let key = Key::new(Kind::Album, album_id);
+        let button = download_button::for_actions(&*imp.actions, key, move || {
             let wanted = page.upgrade().and_then(|page| page.as_download());
             std::future::ready(wanted)
         });
+        imp.actions.append(&button);
     }
 
     /// The artist name opens the artist page, once the artist id is known

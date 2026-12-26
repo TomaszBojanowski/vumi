@@ -183,10 +183,11 @@ impl PlaylistPage {
 
         let weak = page.downgrade();
         let key = Key::new(Kind::Playlist, id);
-        let button = download_button::add_to(&imp.actions, key, move || {
+        let button = download_button::for_actions(&*imp.actions, key, move || {
             let wanted = weak.upgrade().and_then(|page| page.as_download());
             std::future::ready(wanted)
         });
+        imp.actions.append(&button);
         imp.download_button.replace(Some(button));
         page.setup_more();
         let results = imp.results.get();

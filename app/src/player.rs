@@ -1092,7 +1092,7 @@ impl Player {
             && crate::downloads::file(&song.id).is_none()
             && !self.told_metered.replace(true)
         {
-            self.tell(&gettext("Lower quality on a metered connection"));
+            self.tell(&gettext("Lower quality to save data"));
         }
         // Play after a failed stream: the same listen goes on. What was played
         // still counts, and a listen already submitted is not submitted again;
@@ -2664,7 +2664,7 @@ pub(crate) mod tests {
         let asked = [asked("q7"), asked("q8"), asked("q9")];
         let as_wanted =
             asked[0].iter().all(|lower| !lower) && asked[1..].iter().flatten().all(|lower| *lower);
-        let note = [gettext("Lower quality on a metered connection")];
+        let note = [gettext("Lower quality to save data")];
         if !before || !gapless || !next || !as_wanted || *told.borrow() != note {
             failures.push(format!(
                 "metered: played {before} {gapless} {next}, asked {asked:?}, told {:?}",

@@ -138,8 +138,10 @@ template $VumiAlbumPage: Adw.NavigationPage {
                 }
 
                 // Album actions: Play, Shuffle and the favourite star, added in code.
-                Box actions {
-                  spacing: 6;
+                // Large text in a narrow window takes two lines.
+                Adw.WrapBox actions {
+                  child-spacing: 6;
+                  line-spacing: 6;
                   margin-top: 6;
                 }
               }
@@ -260,6 +262,7 @@ template $VumiAlbumPage: Adw.NavigationPage {
         quality.halign: center;
         artist_button.halign: center;
         actions.halign: center;
+        actions.align: 0.5;
       }
     }
   };

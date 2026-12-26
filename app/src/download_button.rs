@@ -12,10 +12,11 @@ use crate::downloads::{self, Status};
 /// From this size on the user is asked first.
 const LARGE: u64 = 1_000_000_000;
 
-/// Adds the button at the end of `actions` and the line after them. The button
-/// downloads what `wanted` gives, stops that, or removes it.
-pub(crate) fn add_to<F: Future<Output = Option<Wanted>> + 'static>(
-    actions: &gtk::Box,
+/// The download button for `actions` (the caller puts it there), and its line
+/// right after them. The button downloads what `wanted` gives, stops that, or
+/// removes it.
+pub(crate) fn for_actions<F: Future<Output = Option<Wanted>> + 'static>(
+    actions: &impl IsA<gtk::Widget>,
     key: Key,
     wanted: impl Fn() -> F + 'static,
 ) -> gtk::Button {
@@ -41,7 +42,6 @@ pub(crate) fn add_to<F: Future<Output = Option<Wanted>> + 'static>(
     line.append(&done);
     line.append(&label);
     line.append(&bar);
-    actions.append(&button);
     if let Some(around) = actions.parent().and_downcast::<gtk::Box>() {
         around.insert_child_after(&line, Some(actions));
     }
