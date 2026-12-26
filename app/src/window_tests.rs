@@ -1,0 +1,467 @@
+//! Tests with real pages in a real window, against a small Subsonic server.
+//! They need a display, and would open windows on the developer's own, so they
+//! run only with VUMI_WINDOW_TESTS set (CI sets it, under a headless
+//! compositor); without a display they then fail.
+
+use adw::prelude::*;
+use adw::subclass::prelude::ObjectSubclassIsExt;
+use gtk::{gio, glib};
+use std::cell::Cell;
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::{TcpListener, TcpStream};
+use std::rc::Rc;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use crate::main_view::MainView;
+use crate::playbin_tests::{ONE_AT_A_TIME, run_until, settings_in_memory};
+use crate::playlist_page::PlaylistPage;
+
+const LONG: Duration = Duration::from_secs(10);
+
+#[test]
+fn pages_in_a_window() {
+    if std::env::var_os("VUMI_WINDOW_TESTS").is_none() {
+        return;
+    }
+    let _alone = ONE_AT_A_TIME.lock();
+    let _settings = settings_in_memory();
+    let context = glib::MainContext::default();
+    let _owner = context.acquire().expect("the main context is taken");
+    adw::init().expect("no display");
+    crate::player::get().use_fake_sink();
+    let _keyboard = keyboard().expect("no virtual keyboard: these tests run under Mutter");
+
+    let mut failures = Vec::new();
+    for (name, scenario) in SCENARIOS {
+        if let Err(failure) = scenario() {
+            failures.push(format!("{name}: {failure}"));
+        }
+        crate::player::get().stop();
+        crate::reconnect::set_offline(false);
+    }
+    assert!(failures.is_empty(), "\n{}", failures.join("\n"));
+}
+
+type Outcome = Result<(), String>;
+
+type Scenario = (&'static str, fn() -> Outcome);
+
+const SCENARIOS: &[Scenario] = &[
+    (
+        "the window's size is kept when the app quits",
+        the_size_is_kept_when_the_app_quits,
+    ),
+    (
+        "the arrow keys move the position slider, the wheel does not",
+        the_arrow_keys_move_the_position_slider,
+    ),
+    (
+        "an open playlist shows a song added elsewhere",
+        an_open_playlist_shows_a_song_added_elsewhere,
+    ),
+    (
+        "a playlist closed at once still sends every change",
+        a_playlist_closed_at_once_sends_every_change,
+    ),
+    (
+        "pages that could not be loaded load once the server is back",
+        pages_that_failed_load_once_the_server_is_back,
+    ),
+    (
+        "a star keeps the keyboard focus",
+        a_star_keeps_the_keyboard_focus,
+    ),
+];
+
+fn check(holds: bool, what: impl Into<String>) -> Outcome {
+    if holds { Ok(()) } else { Err(what.into()) }
+}
+
+/// A Subsonic server with one artist, one album and one playlist.
+#[derive(Clone)]
+struct Music {
+    url: String,
+    state: Arc<Mutex<State>>,
+}
+
+struct State {
+    /// A proxy in front answers 502 while the server is not up.
+    up: bool,
+    /// How long every answer takes.
+    delay: Duration,
+    /// The songs of playlist "p", by id.
+    playlist: Vec<String>,
+}
+
+impl Music {
+    fn start(playlist: &[&str]) -> Self {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("no local port");
+        let music = Self {
+            url: format!("http://{}", listener.local_addr().expect("no address")),
+            state: Arc::new(Mutex::new(State {
+                up: true,
+                delay: Duration::ZERO,
+                playlist: playlist.iter().map(|id| id.to_string()).collect(),
+            })),
+        };
+        let state = music.state.clone();
+        std::thread::spawn(move || {
+            for stream in listener.incoming().flatten() {
+                let state = state.clone();
+                std::thread::spawn(move || answer(stream, &state));
+            }
+        });
+        music
+    }
+
+    fn client(&self) -> subsonic::Client {
+        subsonic::Client::new(&self.url, "user", "password")
+    }
+
+    fn set(&self, change: impl FnOnce(&mut State)) {
+        change(&mut self.state.lock().expect("the server's state"));
+    }
+
+    fn playlist(&self) -> Vec<String> {
+        self.state
+            .lock()
+            .expect("the server's state")
+            .playlist
+            .clone()
+    }
+}
+
+fn answer(mut stream: TcpStream, state: &Mutex<State>) {
+    let mut reader = BufReader::new(stream.try_clone().expect("the connection"));
+    let mut line = String::new();
+    let _ = reader.read_line(&mut line);
+    let mut length = 0;
+    let mut header = String::new();
+    while reader.read_line(&mut header).is_ok_and(|n| n > 2) {
+        if let Some(n) = header.to_ascii_lowercase().strip_prefix("content-length:") {
+            length = n.trim().parse().unwrap_or(0);
+        }
+        header.clear();
+    }
+    let mut body = vec![0; length];
+    let _ = reader.read_exact(&mut body);
+    let target = line.split(' ').nth(1).unwrap_or_default();
+    let (path, query) = target.split_once('?').unwrap_or((target, ""));
+    let parameters: Vec<(&str, &str)> = query
+        .split('&')
+        .filter_map(|pair| pair.split_once('='))
+        .collect();
+    let all = |name: &str| -> Vec<String> {
+        parameters
+            .iter()
+            .filter(|(key, _)| *key == name)
+            .map(|(_, value)| value.to_string())
+            .collect()
+    };
+
+    let (up, delay) = {
+        let state = state.lock().expect("the server's state");
+        (state.up, state.delay)
+    };
+    std::thread::sleep(delay);
+    if !up {
+        let _ = stream.write_all(
+            b"HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+        );
+        return;
+    }
+    let mut state = state.lock().expect("the server's state");
+    let album =
+        r#""id":"al","name":"Album","artist":"Artist","artistId":"ar","year":2001,"songCount":2"#;
+    let playlist = |songs: &[String]| {
+        format!(
+            r#","playlist":{{"id":"p","name":"Evening","owner":"user","songCount":{},"entry":[{}]}}"#,
+            songs.len(),
+            songs_json(songs)
+        )
+    };
+    let content = match path.trim_start_matches("/rest/") {
+        "getPlaylist" => playlist(&state.playlist),
+        "updatePlaylist" => {
+            for index in all("songIndexToRemove") {
+                state.playlist.remove(index.parse().expect("an index"));
+            }
+            state.playlist.extend(all("songIdToAdd"));
+            String::new()
+        }
+        "createPlaylist" => {
+            state.playlist = all("songId");
+            playlist(&state.playlist)
+        }
+        "getPlaylists" => format!(
+            r#","playlists":{{"playlist":[{{"id":"p","name":"Evening","owner":"user","songCount":{}}}]}}"#,
+            state.playlist.len()
+        ),
+        "getAlbum" => format!(
+            r#","album":{{{album},"song":[{}]}}"#,
+            songs_json(&["s1".into(), "s2".into()])
+        ),
+        "getArtist" => format!(
+            r#","artist":{{"id":"ar","name":"Artist","albumCount":1,"album":[{{{album}}}]}}"#
+        ),
+        "getAlbumList2" => format!(r#","albumList2":{{"album":[{{{album}}}]}}"#),
+        _ => String::new(),
+    };
+    let body = format!(
+        r#"{{"subsonic-response":{{"status":"ok","version":"1.16.1","type":"test"{content}}}}}"#
+    );
+    let _ = write!(
+        stream,
+        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\
+         Connection: close\r\n\r\n{body}",
+        body.len()
+    );
+}
+
+fn songs_json(ids: &[String]) -> String {
+    ids.iter()
+        .map(|id| {
+            format!(
+                r#"{{"id":"{id}","title":"Song {id}","album":"Album","albumId":"al","artist":"Artist","duration":60}}"#
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
+/// A keyboard from Mutter's remote desktop, while the connection lives: a
+/// headless compositor has none, and without one no window is ever active.
+fn keyboard() -> Result<gio::DBusConnection, glib::Error> {
+    const NAME: &str = "org.gnome.Mutter.RemoteDesktop";
+    let bus = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE)?;
+    let call = |path: &str, interface: &str, method: &str, parameters: Option<&glib::Variant>| {
+        bus.call_sync(
+            Some(NAME),
+            path,
+            interface,
+            method,
+            parameters,
+            None,
+            gio::DBusCallFlags::NONE,
+            5000,
+            gio::Cancellable::NONE,
+        )
+    };
+    let session = call(
+        "/org/gnome/Mutter/RemoteDesktop",
+        NAME,
+        "CreateSession",
+        None,
+    )?;
+    let path = session.child_value(0);
+    let path = path.str().unwrap_or_default();
+    let interface = format!("{NAME}.Session");
+    call(path, &interface, "Start", None)?;
+    // The device appears with its first key: Shift, which does nothing alone.
+    for pressed in [true, false] {
+        let key = (0xffe1_u32, pressed).to_variant();
+        call(path, &interface, "NotifyKeyboardKeysym", Some(&key))?;
+    }
+    Ok(bus)
+}
+
+/// A window with `content`, active.
+fn window(content: &impl IsA<gtk::Widget>) -> adw::Window {
+    let window = adw::Window::builder()
+        .default_width(1100)
+        .default_height(800)
+        .content(content)
+        .build();
+    window.present();
+    assert!(run_until(LONG, || window.is_active()), "no active window");
+    window
+}
+
+/// The main view in a window, connected to `music`.
+fn main_view(music: &Music) -> (adw::Window, MainView) {
+    let main = MainView::new();
+    let window = window(&main);
+    connect(&main, music);
+    (window, main)
+}
+
+fn connect(main: &MainView, music: &Music) {
+    let client = music.client();
+    let ping = client.clone();
+    let response = crate::runtime()
+        .block_on(async move { ping.ping().await })
+        .expect("the server answers");
+    main.show_connected(&response, client);
+}
+
+fn songs_of(page: &PlaylistPage) -> Vec<String> {
+    let songs = page.imp().songs.borrow().clone();
+    songs
+        .map(|songs| songs.iter().map(|song| song.id.clone()).collect())
+        .unwrap_or_default()
+}
+
+/// The playlist page, opened in the main view.
+fn open_playlist(main: &MainView, music: &Music) -> Result<PlaylistPage, String> {
+    let page = PlaylistPage::new("p", "Evening", music.client());
+    main.imp().views.set_visible_child_name("playlists");
+    let nav = main
+        .imp()
+        .views
+        .visible_child()
+        .and_downcast::<adw::NavigationView>()
+        .ok_or("no Playlists section")?;
+    nav.push(&page);
+    Ok(page)
+}
+
+fn the_size_is_kept_when_the_app_quits() -> Outcome {
+    let app = adw::Application::builder()
+        .application_id("io.github.tomaszbojanowski.VumiTest")
+        .flags(gio::ApplicationFlags::NON_UNIQUE)
+        .build();
+    app.connect_activate(|app| {
+        let window = adw::ApplicationWindow::builder().application(app).build();
+        crate::keep_window_size(app, &window);
+        window.set_default_size(777, 555);
+        window.present();
+        let app = app.clone();
+        glib::timeout_add_local_once(Duration::from_millis(300), move || app.quit());
+    });
+    app.run_with_args::<&str>(&[]);
+    let settings = crate::settings();
+    let kept = (settings.int("window-width"), settings.int("window-height"));
+    check(kept == (777, 555), format!("kept {kept:?}"))
+}
+
+fn the_arrow_keys_move_the_position_slider() -> Outcome {
+    let card = crate::now_playing::NowPlaying::new();
+    let slider = card.imp().progress.get();
+    let position = slider.adjustment();
+    position.set_upper(240.0);
+    position.set_value(100.0);
+    slider.emit_by_name::<()>("move-slider", &[&gtk::ScrollType::StepForward]);
+    let forward = position.value();
+    slider.emit_by_name::<()>("move-slider", &[&gtk::ScrollType::StepBackward]);
+    let back = position.value();
+    check(
+        (forward, back) == (105.0, 100.0),
+        format!("from 100 to {forward}, then {back}"),
+    )?;
+    // GTK takes the wheel's step from the page.
+    check(position.page_increment() == 0.0, "the wheel would seek")
+}
+
+fn an_open_playlist_shows_a_song_added_elsewhere() -> Outcome {
+    let music = Music::start(&["s1", "s2"]);
+    let (window, main) = main_view(&music);
+    let page = open_playlist(&main, &music)?;
+    let loaded = run_until(LONG, || songs_of(&page) == ["s1", "s2"]);
+    check(loaded, "the page did not load")?;
+    music.set(|state| state.playlist.push("s3".into()));
+    main.playlist_grew("p", &music.client());
+    let shown = run_until(LONG, || songs_of(&page) == ["s1", "s2", "s3"]);
+    window.destroy();
+    check(shown, format!("the page shows {:?}", songs_of(&page)))
+}
+
+fn a_playlist_closed_at_once_sends_every_change() -> Outcome {
+    let music = Music::start(&["s1", "s2", "s3", "s4"]);
+    let page = PlaylistPage::new("p", "Evening", music.client());
+    let window = window(&page);
+    let loaded = run_until(LONG, || {
+        page.imp().results.songs().is_some_and(|s| s.len() == 4)
+    });
+    check(loaded, "the page did not load")?;
+    music.set(|state| state.delay = Duration::from_millis(50));
+    let editing = page.imp().results.imp().editing.borrow().clone();
+    let editing = editing.ok_or("the playlist cannot be changed")?;
+    for _ in 0..3 {
+        (editing.remove)(0);
+    }
+    drop(editing);
+    window.set_content(gtk::Widget::NONE);
+    let closed = page.downgrade();
+    drop(page);
+    let sent = run_until(LONG, || music.playlist() == ["s4"]);
+    check(sent, format!("the server has {:?}", music.playlist()))?;
+    let gone = run_until(LONG, || closed.upgrade().is_none());
+    window.destroy();
+    check(gone, "the closed page stays alive")
+}
+
+fn pages_that_failed_load_once_the_server_is_back() -> Outcome {
+    let music = Music::start(&["s1"]);
+    let (window, main) = main_view(&music);
+    let synced = run_until(LONG, || !main.is_syncing());
+    check(synced, "the library did not sync")?;
+    music.set(|state| state.up = false);
+    let playlist = open_playlist(&main, &music)?;
+    let failed = run_until(LONG, || playlist.imp().error_status.is_visible());
+    check(failed, "the playlist shows no error")?;
+    main.open_artist_from(&main, "ar", "Artist", Some(music.client()));
+    let artist = main
+        .imp()
+        .library_nav
+        .visible_page()
+        .and_downcast::<crate::artist_page::ArtistPage>()
+        .ok_or("no artist page")?;
+    let failed = run_until(LONG, || artist.imp().error_status.is_visible());
+    check(failed, "the artist shows no error")?;
+
+    music.set(|state| state.up = true);
+    connect(&main, &music);
+    let imp = playlist.imp();
+    let back = run_until(LONG, || {
+        !imp.error_status.is_visible() && imp.results.is_visible() && imp.play_button.is_sensitive()
+    });
+    check(
+        back && songs_of(&playlist) == ["s1"],
+        "the playlist stays on its error",
+    )?;
+    let imp = artist.imp();
+    let back = run_until(LONG, || {
+        !imp.error_status.is_visible()
+            && imp.albums.is_visible()
+            && imp.albums.first_child().is_some()
+    });
+    window.destroy();
+    check(back, "the artist stays on its error")
+}
+
+/// Presses `button` from the keyboard; the focus once it can be pressed again.
+fn focus_after_a_press(window: &adw::Window, button: &gtk::Button) -> Option<gtk::Widget> {
+    button.grab_focus();
+    window.set_focus_visible(true);
+    let waited = Rc::new(Cell::new(false));
+    let seen = waited.clone();
+    button.connect_sensitive_notify(move |button| {
+        if !button.is_sensitive() {
+            seen.set(true);
+        }
+    });
+    button.emit_clicked();
+    run_until(LONG, || waited.get() && button.is_sensitive());
+    run_until(Duration::from_millis(200), || false);
+    gtk::prelude::GtkWindowExt::focus(window)
+}
+
+fn a_star_keeps_the_keyboard_focus() -> Outcome {
+    let music = Music::start(&[]);
+    let star = crate::favorites::star_button(
+        false,
+        Some(music.client()),
+        crate::favorites::Favorite::Song("s1".into()),
+    );
+    let content = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+    content.append(&gtk::Button::with_label("First"));
+    content.append(&star);
+    let window = window(&content);
+    let focus = focus_after_a_press(&window, star.upcast_ref());
+    window.destroy();
+    check(
+        focus.as_ref() == Some(star.upcast_ref()),
+        format!("the focus is on {focus:?}"),
+    )
+}

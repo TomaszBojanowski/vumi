@@ -25,6 +25,7 @@ jobs:
           gstreamer1-devel gstreamer1-plugins-base-devel
           gstreamer1-plugins-good libsoup3
           sqlite-devel gettext-devel
+          mutter dbus-daemon
 
       - uses: actions/checkout@v5
 
@@ -35,6 +36,12 @@ jobs:
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
 
       # The player tests play a silent WAV from a local HTTP server into a
-      # fakesink (souphttpsrc and wavparse come with plugins-good).
+      # fakesink (souphttpsrc and wavparse come with plugins-good). The window
+      # tests need a compositor whose windows can be active: a headless Mutter.
       - name: Tests
-        run: cargo test --workspace --locked
+        env:
+          VUMI_WINDOW_TESTS: "1"
+          GTK_A11Y: none
+        run: |
+          export XDG_RUNTIME_DIR=$(mktemp -d)
+          dbus-run-session -- mutter --headless --no-x11 --virtual-monitor 1280x1024 -- cargo test --workspace --locked

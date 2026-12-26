@@ -1,7 +1,6 @@
 //! Tests with a real playbin: it plays a silent WAV from a local HTTP server
 //! into a fakesink, with the settings kept in memory, so nothing outside the
-//! test changes. The settings, the environment and the default main context
-//! belong to the whole process, so one test runs every scenario in turn;
+//! test changes. One test runs every scenario in turn;
 //! each scenario lives next to the code it tests.
 
 use gtk::gio::prelude::*;
@@ -15,8 +14,13 @@ use std::time::{Duration, Instant};
 #[path = "../../subsonic/tests/tls/mod.rs"]
 pub(crate) mod tls;
 
+/// The settings, the environment and the default main context belong to the
+/// whole process: the tests that need them wait for one another.
+pub(crate) static ONE_AT_A_TIME: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 #[test]
 fn scenarios_with_a_real_playbin() {
+    let _alone = ONE_AT_A_TIME.lock();
     let _schemas = settings_in_memory();
     // SAFETY: as in settings_in_memory(), which has just run.
     let certificates = unsafe { tls::Certificates::trusted_by_this_program() };
@@ -331,7 +335,7 @@ fn answer(
 }
 
 /// The directory of the compiled schema, removed when the test ends.
-struct Schemas(std::path::PathBuf);
+pub(crate) struct Schemas(std::path::PathBuf);
 
 impl Drop for Schemas {
     fn drop(&mut self) {
@@ -343,7 +347,7 @@ impl Drop for Schemas {
 
 /// The app's schema, compiled into a directory of the test, and settings
 /// that live in memory. Must run before anything reads a setting.
-fn settings_in_memory() -> Schemas {
+pub(crate) fn settings_in_memory() -> Schemas {
     let dir = std::env::temp_dir().join(format!("vumi-test-{}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("no temporary directory");
     let status = std::process::Command::new("glib-compile-schemas")
@@ -353,10 +357,12 @@ fn settings_in_memory() -> Schemas {
         .status()
         .expect("glib-compile-schemas is missing");
     assert!(status.success(), "the schema does not compile");
-    // SAFETY: the first thing this test does, before GStreamer, tokio or
-    // GSettings start any thread that reads the environment; it is the only
-    // test of this program that touches settings or the environment.
+    // The library database too: the pages save stars in it.
+    // SAFETY: the first thing a test does, before GStreamer, tokio or
+    // GSettings start any thread that reads the environment; the tests that
+    // touch settings or the environment run one at a time (ONE_AT_A_TIME).
     unsafe {
+        std::env::set_var("XDG_DATA_HOME", &dir);
         std::env::set_var("GSETTINGS_SCHEMA_DIR", &dir);
         std::env::set_var("GSETTINGS_BACKEND", "memory");
     }

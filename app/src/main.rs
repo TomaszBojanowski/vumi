@@ -46,6 +46,8 @@ mod tint;
 mod tint_layer;
 mod tuner;
 mod welcome_page;
+#[cfg(test)]
+mod window_tests;
 mod year_scale;
 
 use adw::prelude::*;
@@ -349,33 +351,7 @@ fn build_ui(app: &adw::Application) {
         });
     }
 
-    // Restore the window size and state from the last session.
-    window.set_default_size(settings.int("window-width"), settings.int("window-height"));
-    if settings.boolean("window-maximized") {
-        window.maximize();
-    }
-
-    // Save them when the window closes, and when the app quits with it open
-    // (Ctrl+Q, GNOME Shell, the end of the session).
-    let save_size = move |window: &adw::ApplicationWindow| {
-        let (width, height) = window.default_size();
-        let _ = settings.set_int("window-width", width);
-        let _ = settings.set_int("window-height", height);
-        let _ = settings.set_boolean("window-maximized", window.is_maximized());
-    };
-    let save_at_quit = save_size.clone();
-    let window_at_quit = window.downgrade();
-    app.connect_shutdown(move |_| {
-        // Closed or hidden, it has saved its size already.
-        if let Some(window) = window_at_quit.upgrade().filter(|w| w.is_visible()) {
-            save_at_quit(&window);
-            gio::Settings::sync();
-        }
-    });
-    window.connect_close_request(move |window| {
-        save_size(window);
-        glib::Propagation::Proceed
-    });
+    keep_window_size(app, &window);
 
     // Ctrl+F: to the search field.
     let search = gtk::gio::SimpleAction::new("search", None);
@@ -555,6 +531,37 @@ fn build_ui(app: &adw::Application) {
     }
 
     window.present();
+}
+
+/// Restores the window's size and state from the last session, and saves them
+/// when it closes and when the app quits with it open (Ctrl+Q, GNOME Shell,
+/// the end of the session).
+fn keep_window_size(app: &adw::Application, window: &adw::ApplicationWindow) {
+    let settings = crate::settings();
+    window.set_default_size(settings.int("window-width"), settings.int("window-height"));
+    if settings.boolean("window-maximized") {
+        window.maximize();
+    }
+
+    let save_size = move |window: &adw::ApplicationWindow| {
+        let (width, height) = window.default_size();
+        let _ = settings.set_int("window-width", width);
+        let _ = settings.set_int("window-height", height);
+        let _ = settings.set_boolean("window-maximized", window.is_maximized());
+    };
+    let save_at_quit = save_size.clone();
+    let window_at_quit = window.downgrade();
+    app.connect_shutdown(move |_| {
+        // Closed or hidden, it has saved its size already.
+        if let Some(window) = window_at_quit.upgrade().filter(|w| w.is_visible()) {
+            save_at_quit(&window);
+            gio::Settings::sync();
+        }
+    });
+    window.connect_close_request(move |window| {
+        save_size(window);
+        glib::Propagation::Proceed
+    });
 }
 
 /// Connects with the saved server, user and keyring password without
