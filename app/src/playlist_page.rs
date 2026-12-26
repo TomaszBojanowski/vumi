@@ -363,9 +363,6 @@ impl PlaylistPage {
 
         imp.error_status.set_visible(false);
         imp.results.set_visible(true);
-        imp.play_button.set_sensitive(true);
-        imp.shuffle_button.set_sensitive(true);
-        self.show_details(&playlist.entry);
 
         if let Some(comment) = playlist.comment.as_deref().filter(|c| !c.trim().is_empty()) {
             imp.comment.set_label(comment);
@@ -410,14 +407,18 @@ impl PlaylistPage {
         imp.results.show(&[], playlist.entry, Some(client));
     }
 
-    /// How many songs and how long, under the name.
+    /// How many songs and how long, under the name; without any there is
+    /// nothing to play.
     fn show_details(&self, songs: &[subsonic::Song]) {
         let mut parts = vec![crate::format::tracks_text(songs.len() as u32)];
         let seconds: u32 = songs.iter().filter_map(|s| s.duration).sum();
         if seconds > 0 {
             parts.push(crate::format::long_duration(seconds));
         }
-        self.imp().details.set_label(&parts.join(" · "));
+        let imp = self.imp();
+        imp.details.set_label(&parts.join(" · "));
+        imp.play_button.set_sensitive(!songs.is_empty());
+        imp.shuffle_button.set_sensitive(!songs.is_empty());
     }
 
     /// What the list's Remove, Move Up, Move Down and dragging do.

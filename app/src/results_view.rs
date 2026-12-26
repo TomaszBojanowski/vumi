@@ -649,6 +649,12 @@ impl ResultsView {
         let Some(after) = edit.apply(&songs) else {
             return;
         };
+        // The first song or none left: the empty page comes or goes.
+        if songs.is_empty() || after.is_empty() {
+            let client = imp.client.borrow().clone();
+            self.fill(false, (Vec::new(), after, client));
+            return;
+        }
         let new =
             |song: &subsonic::Song| glib::BoxedAnyObject::new(Entry::Song(Box::new(song.clone())));
         match edit {
@@ -661,9 +667,6 @@ impl ResultsView {
         }
         imp.songs.replace(Some(after.as_slice().into()));
         imp.songs_count.set_label(&after.len().to_string());
-        if after.is_empty() {
-            self.fill(false, (Vec::new(), Vec::new(), imp.client.borrow().clone()));
-        }
     }
 
     /// The songs listed, in order.
