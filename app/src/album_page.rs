@@ -1367,11 +1367,13 @@ impl AlbumPage {
         }
         let seed = queue[fastrand::usize(..queue.len())].clone();
         // One request at a time: the button waits for the answer.
+        let give_focus_back = crate::a11y::keep_focus(button);
         button.set_sensitive(false);
         let button = button.downgrade();
         crate::song_menu::play_radio(self, client, seed, move || {
             if let Some(button) = button.upgrade() {
                 button.set_sensitive(true);
+                give_focus_back();
             }
         });
     }

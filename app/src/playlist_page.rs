@@ -439,7 +439,8 @@ impl PlaylistPage {
         })
     }
 
-    /// Takes the song at `index` out, with a note that offers Undo.
+    /// Takes the song at `index` out, with a note that offers Undo; the focus
+    /// goes to the song that takes its place, or to the last one.
     fn remove(&self, index: usize) {
         let Some(song) = self.shown().and_then(|songs| songs.get(index).cloned()) else {
             return;
@@ -448,6 +449,9 @@ impl PlaylistPage {
             return;
         };
         self.imp().removed.borrow_mut().push((number, index, song));
+        if let Some(last) = self.shown().and_then(|songs| songs.len().checked_sub(1)) {
+            self.imp().results.focus_song(index.min(last));
+        }
         let page = self.downgrade();
         let note = crate::toast_with_button(
             self,

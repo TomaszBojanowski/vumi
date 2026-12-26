@@ -304,6 +304,12 @@ impl StartPage {
             .map(|(id, _)| id.clone())
             .collect();
         if ids != shown {
+            // The keyboard stays on its album: Play on a tile moves it to the
+            // front, for one.
+            let keyboard = imp.tiles.borrow().iter().find_map(|(id, tile)| {
+                let round = tile.keyboard_on()?;
+                Some((id.clone(), round))
+            });
             while let Some(child) = imp.continue_row.first_child() {
                 imp.continue_row.remove(&child);
             }
@@ -329,6 +335,11 @@ impl StartPage {
                 });
                 imp.continue_row.append(&tile);
                 made.push((album.id.clone(), tile));
+            }
+            if let Some((id, round)) = keyboard
+                && let Some((_, tile)) = made.iter().find(|(album, _)| *album == id)
+            {
+                tile.take_keyboard(round);
             }
             imp.tiles.replace(made);
         } else if let Some(client) = &client {

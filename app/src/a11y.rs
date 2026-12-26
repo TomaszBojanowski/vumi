@@ -7,8 +7,32 @@
 //! as a word or not at all.
 
 use gettextrs::{gettext, pgettext};
+use gtk::prelude::*;
 
 use crate::format;
+
+/// For a control under `widget` that turns insensitive while it waits for an
+/// answer, which takes the keyboard focus from it. Call this before; what it
+/// returns, called once the control can be used again, gives the focus back,
+/// unless it went elsewhere meanwhile. A focus that only a click left is not
+/// kept: giving it back could scroll the page.
+pub(crate) fn keep_focus<W: IsA<gtk::Widget>>(widget: &W) -> impl FnOnce() + use<W> {
+    let widget = widget.upcast_ref::<gtk::Widget>();
+    let focused = widget
+        .root()
+        .and_then(|root| root.focus())
+        .filter(|focus| focus == widget || focus.is_ancestor(widget))
+        // In a text field the typing goes on.
+        .filter(|focus| focus.has_visible_focus() || focus.is::<gtk::Text>())
+        .map(|focus| focus.downgrade());
+    move || {
+        if let Some(focus) = focused.and_then(|focus| focus.upgrade())
+            && focus.root().is_some_and(|root| root.focus().is_none())
+        {
+            focus.grab_focus();
+        }
+    }
+}
 
 /// Whether a song is the player's current one, and how.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

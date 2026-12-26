@@ -140,6 +140,7 @@ impl LoginPage {
         let user = imp.user_row.text().trim().to_string();
         let password = imp.password_row.text().to_string();
 
+        let give_focus_back = crate::a11y::keep_focus(self);
         self.set_busy(true);
         imp.error_label.set_visible(false);
         self.show_address_error(None);
@@ -153,6 +154,7 @@ impl LoginPage {
             let found = page.find_server(&url).await;
             let Ok(Some(server)) = found else {
                 page.set_busy(false);
+                give_focus_back();
                 if let Err(e) = found {
                     page.show_address_error(Some(&e));
                 }
@@ -168,6 +170,7 @@ impl LoginPage {
                 .await;
 
             page.set_busy(false);
+            give_focus_back();
             let imp = page.imp();
 
             match result {

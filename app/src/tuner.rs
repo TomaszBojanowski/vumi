@@ -392,6 +392,7 @@ impl Tuner {
         let player = crate::player::get();
         let command = player.command_id();
         // One request at a time: the button waits for the answer.
+        let give_focus_back = crate::a11y::keep_focus(&imp.play_button.get());
         imp.play_button.set_sensitive(false);
         let tuner = self.downgrade();
         glib::spawn_future_local(async move {
@@ -412,6 +413,7 @@ impl Tuner {
             };
             let imp = tuner.imp();
             imp.play_button.set_sensitive(imp.client.borrow().is_some());
+            give_focus_back();
             // Something else was started meanwhile: this answer is stale.
             let player = crate::player::get();
             if !player.is_current(command) {

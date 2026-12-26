@@ -486,6 +486,7 @@ impl Preferences {
 
         let dialog = self.downgrade();
         imp.clear_covers.connect_clicked(move |button| {
+            let give_focus_back = crate::a11y::keep_focus(button);
             button.set_sensitive(false);
             let dialog = dialog.clone();
             let button = button.downgrade();
@@ -505,6 +506,7 @@ impl Preferences {
                 }
                 if let Some(button) = button.upgrade() {
                     button.set_sensitive(true);
+                    give_focus_back();
                 }
             });
         });

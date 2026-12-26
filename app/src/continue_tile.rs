@@ -149,6 +149,27 @@ impl ContinueTile {
         imp.progress.set_fraction(fraction.unwrap_or(0.0));
     }
 
+    /// The tile's button the keyboard is on, if it is on one: the one that
+    /// opens the album, or the round one (true).
+    pub(crate) fn keyboard_on(&self) -> Option<bool> {
+        let imp = self.imp();
+        if imp.play_button.has_visible_focus() {
+            Some(true)
+        } else {
+            imp.tile_button.has_visible_focus().then_some(false)
+        }
+    }
+
+    /// Puts the keyboard on one of the buttons (see keyboard_on).
+    pub(crate) fn take_keyboard(&self, round: bool) {
+        let imp = self.imp();
+        if round {
+            imp.play_button.grab_focus();
+        } else {
+            imp.tile_button.grab_focus();
+        }
+    }
+
     /// Calls `f` when the tile is clicked (it opens the album).
     pub(crate) fn connect_open(&self, f: impl Fn(&gtk::Button) + 'static) {
         self.imp().tile_button.connect_clicked(f);
