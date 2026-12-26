@@ -34,6 +34,7 @@ fn pages_in_a_window() {
 
     let mut failures = Vec::new();
     for (name, scenario) in SCENARIOS {
+        eprintln!("window test: {name}");
         if let Err(failure) = scenario() {
             eprintln!("{name}: {failure}");
             failures.push(name);
