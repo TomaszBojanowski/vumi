@@ -34,6 +34,7 @@ fn scenarios_with_a_real_playbin() {
     crate::player::tests::offline_leaves_the_queue_and_the_track_as_they_were(&mut failures);
     crate::player::tests::a_jump_offline_leaves_the_track_where_it_was(&mut failures);
     crate::player::tests::a_finished_listen_waits_for_the_server(&mut failures);
+    crate::player::tests::a_finished_listen_waits_while_a_proxy_has_no_server(&mut failures);
     crate::player::tests::a_listen_goes_on_after_a_failed_stream(&mut failures);
     crate::player::tests::repeat_keeps_endless_radio_out(&mut failures);
     crate::player::tests::what_is_done_while_endless_radio_waits_counts(&mut failures);
@@ -114,14 +115,15 @@ pub(crate) fn silent_wav(seconds: u32) -> Vec<u8> {
 /// response, but they show that the server is there). It can go away (its
 /// port refuses connections, and streams on their way are cut off) and come
 /// back on the same port, send streams at twice their pace instead of at
-/// once, as over a real network, answer with text instead of sound, and give
-/// similar songs once it is told to.
+/// once, as over a real network, answer with text instead of sound or as a
+/// proxy whose server is gone, and give similar songs once it is told to.
 pub(crate) struct Server {
     pub(crate) url: String,
     up: Arc<AtomicBool>,
     listening: Arc<AtomicBool>,
     paced: Arc<AtomicBool>,
     not_audio: Arc<AtomicBool>,
+    bad_gateway: Arc<AtomicBool>,
     /// The songs similar to any, by id; asked for them, it waits while they
     /// are held.
     similar: Arc<std::sync::Mutex<Vec<String>>>,
@@ -140,6 +142,7 @@ impl Server {
             listening: Arc::new(AtomicBool::new(true)),
             paced: Arc::new(AtomicBool::new(false)),
             not_audio: Arc::new(AtomicBool::new(false)),
+            bad_gateway: Arc::new(AtomicBool::new(false)),
             similar: Arc::default(),
             similar_held: Arc::new(AtomicBool::new(false)),
             requests: Arc::default(),
@@ -148,6 +151,7 @@ impl Server {
         let listening = server.listening.clone();
         let paced = server.paced.clone();
         let not_audio = server.not_audio.clone();
+        let bad_gateway = server.bad_gateway.clone();
         let similar = server.similar.clone();
         let similar_held = server.similar_held.clone();
         let requests = server.requests.clone();
@@ -174,9 +178,16 @@ impl Server {
                 let (wav, up, requests) = (wav.clone(), up.clone(), requests.clone());
                 let paced = paced.load(Ordering::SeqCst);
                 let not_audio = not_audio.load(Ordering::SeqCst);
+                let bad_gateway = bad_gateway.load(Ordering::SeqCst);
                 let (similar, similar_held) = (similar.clone(), similar_held.clone());
                 std::thread::spawn(move || {
                     let request = read_request(&mut stream, &requests);
+                    if bad_gateway {
+                        let _ = stream.write_all(
+                            b"HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+                        );
+                        return;
+                    }
                     if request.contains("/getSimilarSongs") {
                         while similar_held.load(Ordering::SeqCst) {
                             std::thread::sleep(Duration::from_millis(5));
@@ -212,6 +223,11 @@ impl Server {
     /// Answers from now on are text, not sound.
     pub(crate) fn set_not_audio(&self, not_audio: bool) {
         self.not_audio.store(not_audio, Ordering::SeqCst);
+    }
+
+    /// Answers from now on are those of a proxy whose server is gone.
+    pub(crate) fn set_bad_gateway(&self, bad_gateway: bool) {
+        self.bad_gateway.store(bad_gateway, Ordering::SeqCst);
     }
 
     /// Songs with these ids are similar to any from now on.

@@ -1386,8 +1386,15 @@ mod errors {
     }
 
     #[tokio::test]
-    async fn http_errors_are_bad_responses_with_the_status() {
-        for status in [401, 403, 404, 500, 502, 503] {
+    async fn http_errors_carry_the_status_and_only_a_5xx_is_temporary() {
+        for (status, temporary) in [
+            (401, false),
+            (403, false),
+            (404, false),
+            (500, true),
+            (502, true),
+            (503, true),
+        ] {
             let (server, client) = start().await;
             endpoint("ping")
                 .respond_with(ResponseTemplate::new(status).set_body_string("error page"))
@@ -1397,10 +1404,14 @@ mod errors {
 
             let e = error(client.ping().await);
             let expected = format!("HTTP {status}");
-            assert!(
-                matches!(&e, Error::BadResponse(m) if m.starts_with(&expected)),
-                "{status}: got {e:?}"
-            );
+            let text = match &e {
+                Error::BadResponse(m) if !temporary => m,
+                Error::Unavailable(m) if temporary => m,
+                _ => panic!("{status}: got {e:?}"),
+            };
+            assert!(text.starts_with(&expected), "{status}: got {e:?}");
+            assert_eq!(e.is_temporary(), temporary, "{status}");
+            assert!(!e.is_connection(), "{status}");
         }
     }
 

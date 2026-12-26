@@ -1056,7 +1056,7 @@ impl Player {
     }
 
     /// Sends a scrobble in the background; a failure only goes to the log. A
-    /// finished listen (`submission`) the server cannot be reached for is
+    /// finished listen (`submission`) the server cannot take now is
     /// kept and sent once the connection is back (send_unsent_listens).
     fn scrobble(&self, id: String, submission: bool, time: Option<u64>) {
         if !report_listens() {
@@ -1081,7 +1081,7 @@ impl Player {
                 .await;
             match result {
                 Ok(Ok(())) | Err(_) => {}
-                Ok(Err(e)) if e.is_connection() => {
+                Ok(Err(e)) if e.is_temporary() => {
                     eprintln!("Could not scrobble {id}, kept for later: {e}");
                     keep_unsent(&account, &id, time.unwrap_or(0));
                 }
@@ -1187,7 +1187,7 @@ fn write_unsent(listens: &[(String, String, i64)]) {
     let _ = crate::settings().set_value(UNSENT, &listens.to_variant());
 }
 
-/// Keeps a finished listen the server could not be reached for.
+/// Keeps a finished listen the server could not take.
 fn keep_unsent(account: &str, id: &str, time: u64) {
     let mut listens = unsent();
     listens.push((account.to_owned(), id.to_owned(), time as i64));
@@ -1198,8 +1198,8 @@ fn keep_unsent(account: &str, id: &str, time: u64) {
 
 /// The connection is back (or there at the start): the listens kept for the
 /// account of `client` go to the server, oldest first, each with the time it
-/// began. One the server has, or refuses, leaves the list; while it cannot be
-/// reached the rest wait.
+/// began. One the server has, or refuses, leaves the list; while it cannot take
+/// them the rest wait.
 pub(crate) fn send_unsent_listens(client: subsonic::Client) {
     thread_local! {
         static SENDING: Cell<bool> = const { Cell::new(false) };
@@ -1217,7 +1217,7 @@ pub(crate) fn send_unsent_listens(client: subsonic::Client) {
                 .await;
             match result {
                 Ok(Err(subsonic::Error::WrongCredentials)) | Err(_) => break,
-                Ok(Err(e)) if e.is_connection() => break,
+                Ok(Err(e)) if e.is_temporary() => break,
                 Ok(Err(e)) => eprintln!("The server refused the listen of {id}: {e}"),
                 Ok(Ok(())) => {}
             }
@@ -2253,6 +2253,41 @@ pub(crate) mod tests {
                 "a listen due offline: kept {kept:?}, sent offline {sent_offline}, sent once back {sent} ({} times, with its time {time}), left {:?}",
                 submissions(&server, "l1"),
                 unsent()
+            ));
+        }
+        player.stop();
+        crate::settings()
+            .set_boolean("report-listens", false)
+            .expect("report-listens cannot be set");
+    }
+
+    /// With a real playbin (playbin_tests.rs runs it): a listen that comes due
+    /// while a proxy answers 502 for the server waits too, and so do the
+    /// listens kept before.
+    pub(crate) fn a_finished_listen_waits_while_a_proxy_has_no_server(failures: &mut Vec<String>) {
+        use crate::playbin_tests::{Server, run_until, silent_wav};
+        use gtk::gio::prelude::*;
+        use std::time::Duration;
+        crate::settings()
+            .set_boolean("report-listens", true)
+            .expect("report-listens cannot be set");
+        let server = Server::start(silent_wav(24));
+        let client = subsonic::Client::new(&server.url, "user", "password");
+        write_unsent(&[(client.server_key(), "l0".into(), 1000)]);
+        let player = get();
+        player.play(client.clone(), songs(&["l1"]).into(), 0, QueueOf::Songs);
+        let long = Duration::from_secs(20);
+        run_until(long, || player.position_secs().unwrap_or(0.0) >= 8.0);
+        server.set_bad_gateway(true);
+        send_unsent_listens(client.clone());
+        run_until(long, || player.position_secs().unwrap_or(0.0) >= 14.0);
+        let kept: Vec<String> = unsent().into_iter().map(|(_, id, _)| id).collect();
+        server.set_bad_gateway(false);
+        send_unsent_listens(client);
+        let sent = run_until(Duration::from_secs(5), || unsent().is_empty());
+        if kept != ["l0", "l1"] || !sent {
+            failures.push(format!(
+                "listens due while a proxy had no server: kept {kept:?}, sent once back {sent}"
             ));
         }
         player.stop();

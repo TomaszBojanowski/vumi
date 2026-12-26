@@ -32,6 +32,9 @@ pub enum Error {
     NotSecure(String),
     #[error("unexpected response from the server: {0}")]
     BadResponse(String),
+    /// An HTTP 5xx: the server failed, or a proxy in front of it has none.
+    #[error("unexpected response from the server: {0}")]
+    Unavailable(String),
     #[error("invalid server address: {0}")]
     InvalidAddress(String),
 }
@@ -47,12 +50,22 @@ impl Error {
             Error::Unreachable(_) | Error::Certificate(_) | Error::NotSecure(_)
         )
     }
+
+    /// True when the same request may well succeed later.
+    pub fn is_temporary(&self) -> bool {
+        self.is_connection() || matches!(self, Error::Unavailable(_))
+    }
 }
 
 impl From<reqwest::Error> for Error {
     fn from(e: reqwest::Error) -> Self {
         if let Some(status) = e.status() {
-            Error::BadResponse(format!("HTTP {status}"))
+            let text = format!("HTTP {status}");
+            if status.is_server_error() {
+                Error::Unavailable(text)
+            } else {
+                Error::BadResponse(text)
+            }
         } else if e.is_decode() {
             Error::BadResponse(describe(&e.without_url()))
         } else {
