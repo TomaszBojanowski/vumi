@@ -423,7 +423,7 @@ fn choose_playlist(parent: &gtk::Widget, song: subsonic::Song, client: subsonic:
                     match result {
                         Ok(Ok(())) => {
                             crate::toast_with_name(&main, &gettext("Added to “{name}”"), &name);
-                            main.playlist_grew(&playlist, &client);
+                            main.playlist_changed(&playlist, &client);
                         }
                         failed => {
                             if let Ok(Err(e)) = failed {

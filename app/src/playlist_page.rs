@@ -95,8 +95,11 @@ mod imp {
         /// Removals that did not happen: their Undo does nothing.
         pub failed: RefCell<HashSet<u64>>,
         /// The note of the last removal, with its number: taken away when
-        /// the removal fails.
-        pub undo_note: RefCell<Option<(u64, adw::Toast)>>,
+        /// the removal fails. Weak: the note keeps the page (remove).
+        pub undo_note: RefCell<Option<(u64, glib::WeakRef<adw::Toast>)>>,
+        /// The main view the page was in when it was last changed: changes
+        /// can still be sent, and undone, once the page is closed.
+        pub main: glib::WeakRef<MainView>,
         /// Watching the text size (follow_text_size), until disposed.
         pub text_settings: RefCell<Vec<glib::SignalHandlerId>>,
     }
@@ -449,19 +452,19 @@ impl PlaylistPage {
         if let Some(last) = self.shown().and_then(|songs| songs.len().checked_sub(1)) {
             self.imp().results.focus_song(index.min(last));
         }
-        let page = self.downgrade();
+        // Not weak: Undo works after the page is closed, as long as the note
+        // is there.
+        let page = self.clone();
         let note = crate::toast_with_button(
             self,
             &gettext("Removed from playlist"),
             &gettext("Undo"),
-            move || {
-                if let Some(page) = page.upgrade() {
-                    page.undo(number);
-                }
-            },
+            move || page.undo(number),
         );
         if let Some(note) = note {
-            self.imp().undo_note.replace(Some((number, note)));
+            self.imp()
+                .undo_note
+                .replace(Some((number, note.downgrade())));
         }
     }
 
@@ -516,6 +519,9 @@ impl PlaylistPage {
         }
         let shown = self.shown()?;
         let after = edit.apply(&shown)?;
+        if let Some(main) = MainView::of(self) {
+            imp.main.set(Some(&main));
+        }
         imp.results.apply_edit(&edit);
         self.show_details(&after);
         imp.songs.replace(Some(after.as_slice().into()));
@@ -537,9 +543,13 @@ impl PlaylistPage {
         }
         let Some(Queued { edit, number }) = imp.queue.borrow_mut().pop_front() else {
             // All done: the Playlists section shows the new count, length
-            // and cover.
+            // and cover; for a page closed meanwhile, also a new page of it.
             if let Some(main) = MainView::of(self) {
                 main.sync_playlists();
+            } else if let (Some(main), Some(client)) =
+                (imp.main.upgrade(), imp.client.borrow().clone())
+            {
+                main.playlist_changed(&self.playlist_id(), &client);
             }
             return;
         };
@@ -576,7 +586,7 @@ impl PlaylistPage {
             Outcome::Changed(now) => {
                 self.give_up(number);
                 self.show_songs(now, client);
-                crate::toast(self, &gettext("The playlist changed on the server"));
+                self.note(&gettext("The playlist changed on the server"));
                 self.send_next();
             }
             Outcome::Failed { error, server } => {
@@ -598,7 +608,7 @@ impl PlaylistPage {
                     }
                     None => {
                         eprintln!("Could not change the playlist: the server has another list");
-                        crate::toast(self, &text);
+                        self.note(&text);
                     }
                 }
                 self.send_next();
@@ -619,6 +629,7 @@ impl PlaylistPage {
         let note = imp.undo_note.borrow().clone();
         if let Some((removal, note)) = note
             && failed.contains(&removal)
+            && let Some(note) = note.upgrade()
         {
             note.dismiss();
         }
@@ -769,9 +780,17 @@ impl PlaylistPage {
     fn failed_note(&self, e: &subsonic::Error, text: &str) {
         if e.is_connection() {
             reconnect::request_failed();
-            crate::toast(self, &crate::error_note(e));
+            self.note(&crate::error_note(e));
         } else {
-            crate::toast(self, text);
+            self.note(text);
+        }
+    }
+
+    /// A short note at the bottom of the window, also once the page is closed.
+    fn note(&self, text: &str) {
+        match self.imp().main.upgrade() {
+            Some(main) => crate::toast(&main, text),
+            None => crate::toast(self, text),
         }
     }
 

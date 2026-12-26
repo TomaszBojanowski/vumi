@@ -67,6 +67,10 @@ const SCENARIOS: &[Scenario] = &[
         a_playlist_closed_at_once_sends_every_change,
     ),
     (
+        "Undo works after the playlist is closed",
+        undo_works_after_the_playlist_is_closed,
+    ),
+    (
         "pages that could not be loaded load once the server is back",
         pages_that_failed_load_once_the_server_is_back,
     ),
@@ -422,7 +426,7 @@ fn an_open_playlist_shows_a_song_added_elsewhere() -> Outcome {
     let loaded = run_until(LONG, || songs_of(&page) == ["s1", "s2"]);
     check(loaded, "the page did not load")?;
     music.set(|state| state.playlist.push("s3".into()));
-    main.playlist_grew("p", &music.client());
+    main.playlist_changed("p", &music.client());
     let shown = run_until(LONG, || songs_of(&page) == ["s1", "s2", "s3"]);
     window.destroy();
     check(shown, format!("the page shows {:?}", songs_of(&page)))
@@ -825,6 +829,70 @@ fn favorites_keep_their_place() -> Outcome {
     )
 }
 
+/// The note of the page's last removal.
+fn undo_note(page: &PlaylistPage) -> Result<adw::Toast, String> {
+    let note = page.imp().undo_note.borrow().clone();
+    note.and_then(|(_, note)| note.upgrade())
+        .ok_or("no Undo".into())
+}
+
+fn undo_works_after_the_playlist_is_closed() -> Outcome {
+    let music = Music::start(&["s1", "s2", "s3"]);
+    let (window, main) = main_view(&music);
+    let page = open_playlist(&main, &music)?;
+    let loaded = run_until(LONG, || {
+        page.imp().results.songs().is_some_and(|s| s.len() == 3)
+    });
+    check(loaded, "the page did not load")?;
+    let editing = page.imp().results.imp().editing.borrow().clone();
+    (editing.ok_or("the playlist cannot be changed")?.remove)(1);
+    check(
+        run_until(LONG, || music.playlist() == ["s1", "s3"]),
+        "nothing was sent",
+    )?;
+    let note = undo_note(&page)?;
+    let nav = page
+        .ancestor(adw::NavigationView::static_type())
+        .and_downcast::<adw::NavigationView>()
+        .ok_or("the page is in no section")?;
+    nav.pop();
+    let closed = page.downgrade();
+    drop(page);
+    let left = run_until(LONG, || {
+        closed.upgrade().is_none_or(|page| page.parent().is_none())
+    });
+    check(left, "the page did not close")?;
+    // The slide of the page is over: nothing but the note keeps it.
+    run_until(Duration::from_millis(500), || false);
+    let count = || {
+        let playlists = main.imp().playlists.borrow();
+        playlists.first().and_then(|p| p.song_count)
+    };
+    check(run_until(LONG, || count() == Some(2)), "2 songs, not shown")?;
+    // Opened again meanwhile: the new page gets the song back too.
+    let again = open_playlist(&main, &music)?;
+    let songs = || again.imp().results.songs().map_or(0, |s| s.len());
+    check(run_until(LONG, || songs() == 2), "it did not open again")?;
+    note.emit_by_name::<()>("button-clicked", &[]);
+    check(
+        run_until(LONG, || music.playlist() == ["s1", "s2", "s3"]),
+        format!("after Undo the server has {:?}", music.playlist()),
+    )?;
+    check(
+        run_until(LONG, || count() == Some(3)),
+        "the Playlists section does not show the song back",
+    )?;
+    check(
+        run_until(LONG, || songs() == 3),
+        "the page opened again does not show the song back",
+    )?;
+    note.dismiss();
+    drop(note);
+    let gone = run_until(LONG, || closed.upgrade().is_none());
+    window.destroy();
+    check(gone, "the closed page stays alive")
+}
+
 fn a_playlist_can_lose_its_last_song_and_get_it_back() -> Outcome {
     let music = Music::start(&["s1"]);
     let (window, main) = main_view(&music);
@@ -849,7 +917,7 @@ fn a_playlist_can_lose_its_last_song_and_get_it_back() -> Outcome {
     )?;
     check(!plays(), "Play and Shuffle do nothing and say nothing")?;
     check(rows() == 0, "the heading stays over no songs")?;
-    let (_, note) = imp.undo_note.take().ok_or("no Undo")?;
+    let note = undo_note(&page)?;
     note.emit_by_name::<()>("button-clicked", &[]);
     check(
         run_until(LONG, || music.playlist() == ["s1"]),

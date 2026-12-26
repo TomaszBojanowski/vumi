@@ -1626,9 +1626,9 @@ impl MainView {
         self.imp().playlists.borrow().clone()
     }
 
-    /// Songs were added to the playlist `id`: its card and its open pages
-    /// follow.
-    pub(crate) fn playlist_grew(&self, id: &str, client: &subsonic::Client) {
+    /// The playlist `id` was changed, but not on an open page of it: its card
+    /// and its open pages follow.
+    pub(crate) fn playlist_changed(&self, id: &str, client: &subsonic::Client) {
         self.sync_playlists();
         for page in self.open_pages() {
             if let Some(page) = page.downcast_ref::<crate::playlist_page::PlaylistPage>()
