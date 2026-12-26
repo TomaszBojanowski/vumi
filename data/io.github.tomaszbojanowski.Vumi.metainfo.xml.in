@@ -106,11 +106,11 @@
           <li>Search in GNOME now finds your artists, albums and songs, even while Vumi is closed. Choose a song and it starts playing. To turn it on, open GNOME Settings, choose Search and switch on Vumi.</li>
           <li>The play queue comes back after a restart, paused where you left it.</li>
           <li>Playlists have more room in a narrow window.</li>
-          <li>Continue Listening is there without a connection too.</li>
+          <li>Continue Listening also works without a connection.</li>
           <li>Covers that were missing without a connection load once it is back.</li>
           <li>An open playlist shows a new name or comment right away.</li>
-          <li>The arrows of the Tuner no longer lose the keyboard focus at the first and last year.</li>
-          <li>The libraries Vumi is built with are up to date, with their security fixes.</li>
+          <li>The Tuner arrows no longer lose keyboard focus at the first and last year.</li>
+          <li>The libraries Vumi uses are updated, including security fixes.</li>
         </ul>
       </description>
     </release>

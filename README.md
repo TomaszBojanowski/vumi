@@ -65,7 +65,7 @@ Website: [vumi.bojanowski.me](https://vumi.bojanowski.me/)
 ### GNOME integration
 
 - **Search in GNOME** finds your artists, albums and songs, even while Vumi is closed. It is
-  off at first: open GNOME Settings, choose Search and switch on Vumi.
+  off by default: open GNOME Settings, choose Search and switch on Vumi.
 - **Media controls** in GNOME Shell (MPRIS). Music can keep playing after the window is closed: turn it on in Preferences.
 - **Light and dark style**, with colors taken from the album cover (optional).
 - **Narrow and short windows:** down to 360 px wide, with a compact player bar.

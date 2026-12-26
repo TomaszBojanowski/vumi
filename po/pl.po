@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: vumi\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-26 14:25+0100\n"
+"POT-Creation-Date: 2026-12-26 15:32+0100\n"
 "PO-Revision-Date: 2026-09-27 20:40+0200\n"
 "Last-Translator: Tomasz Bojanowski <tomasz@bojanowski.me>\n"
 "Language-Team: Polish\n"
@@ -142,7 +142,7 @@ msgid "Playlists have more room in a narrow window."
 msgstr "Listy odtwarzania mają więcej miejsca w wąskim oknie."
 
 #: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:109
-msgid "Continue Listening is there without a connection too."
+msgid "Continue Listening also works without a connection."
 msgstr "„Kontynuuj słuchanie” jest dostępne także bez połączenia."
 
 #: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:110
@@ -156,15 +156,13 @@ msgstr "Otwarta lista odtwarzania od razu pokazuje nową nazwę lub nowy opis."
 
 #: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:112
 msgid ""
-"The arrows of the Tuner no longer lose the keyboard focus at the first and "
-"last year."
+"The Tuner arrows no longer lose keyboard focus at the first and last year."
 msgstr ""
 "Strzałki Strojenia nie tracą już zaznaczenia z klawiatury na pierwszym i "
 "ostatnim roku."
 
 #: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:113
-msgid ""
-"The libraries Vumi is built with are up to date, with their security fixes."
+msgid "The libraries Vumi uses are updated, including security fixes."
 msgstr ""
 "Biblioteki, z których korzysta Vumi, są zaktualizowane razem z poprawkami "
 "zabezpieczeń."
@@ -578,7 +576,7 @@ msgstr "Serwer jest chwilowo niedostępny"
 msgid "Not a Subsonic-compatible server"
 msgstr "Serwer nie jest zgodny z Subsonic"
 
-#: app/src/main.rs:796 app/src/main_view.rs:638 app/src/player.rs:370
+#: app/src/main.rs:796 app/src/main_view.rs:627 app/src/player.rs:370
 #: app/src/player.rs:445 app/src/player.rs:1948 app/src/player.rs:2065
 #: app/src/player.rs:2227
 msgid "Playback needs a connection"
@@ -649,71 +647,71 @@ msgstr "Skróty klawiszowe"
 msgid "Quit"
 msgstr "Zakończ"
 
-#: app/src/main_view.rs:386
+#: app/src/main_view.rs:376
 msgid "No Favorites"
 msgstr "Brak ulubionych"
 
-#: app/src/main_view.rs:387
+#: app/src/main_view.rs:377
 msgid "Star albums and songs to see them here."
 msgstr "Albumy i utwory oznaczone gwiazdką pojawią się tutaj."
 
-#: app/src/main_view.rs:567 app/src/main_view.rs:651
+#: app/src/main_view.rs:556 app/src/main_view.rs:640
 msgid "Connecting…"
 msgstr "Łączenie…"
 
 #. Translators: {server} is the server software (e.g. navidrome), {version} its version.
-#: app/src/main_view.rs:597
+#: app/src/main_view.rs:586
 #, rust-format
 msgid "Connected to {server} {version}"
 msgstr "Połączono z serwerem {server} {version}"
 
-#: app/src/main_view.rs:603 app/src/preferences.rs:288
+#: app/src/main_view.rs:592 app/src/preferences.rs:288
 msgid "Connected"
 msgstr "Połączono"
 
-#: app/src/main_view.rs:636
+#: app/src/main_view.rs:625
 msgid "Offline"
 msgstr "Brak połączenia"
 
 #. Translators: the banner on every page while the server cannot be reached.
-#: app/src/main_view.rs:665
+#: app/src/main_view.rs:654
 msgid "Offline — showing the library saved on this computer"
 msgstr ""
 "Brak połączenia – wyświetlana jest biblioteka zapisana na tym komputerze"
 
-#: app/src/main_view.rs:666 app/src/main_view.rs:675
+#: app/src/main_view.rs:655 app/src/main_view.rs:664
 msgid "Retry"
 msgstr "Spróbuj ponownie"
 
 #. Translators: a button on the banner; it opens a dialog with the server's certificate.
-#: app/src/main_view.rs:673
+#: app/src/main_view.rs:662
 msgid "Check…"
 msgstr "Sprawdź…"
 
-#: app/src/main_view.rs:1761
+#: app/src/main_view.rs:1751
 msgid "Recently Starred"
 msgstr "Ostatnio polubione"
 
-#: app/src/main_view.rs:1762 app/src/song_menu.rs:457
+#: app/src/main_view.rs:1752 app/src/song_menu.rs:457
 msgid "Title"
 msgstr "Tytuł"
 
-#: app/src/main_view.rs:1763 app/src/main_view.blp:492 app/src/song_menu.rs:458
-#: app/src/search_provider.rs:238
+#: app/src/main_view.rs:1753 app/src/main_view.blp:492 app/src/song_menu.rs:458
+#: app/src/search_provider.rs:253
 msgid "Artist"
 msgstr "Wykonawca"
 
-#: app/src/main_view.rs:1994 app/src/album_page.rs:1118
+#: app/src/main_view.rs:1984 app/src/album_page.rs:1118
 #: app/src/now_playing.rs:334 app/src/mini_player.rs:130
 #: app/src/playlist_page.blp:118
 msgid "Play"
 msgstr "Odtwórz"
 
-#: app/src/main_view.rs:2079 app/src/song_menu.rs:535
+#: app/src/main_view.rs:2069 app/src/song_menu.rs:535
 msgid "Something went wrong"
 msgstr "Wystąpił nieoczekiwany błąd"
 
-#: app/src/main_view.rs:2093 app/src/playlist_page.rs:162
+#: app/src/main_view.rs:2083 app/src/playlist_page.rs:162
 msgid "This playlist is empty"
 msgstr "Ta lista odtwarzania jest pusta"
 
@@ -935,7 +933,7 @@ msgid "Shuffle"
 msgstr "Odtwórz losowo"
 
 #: app/src/album_page.blp:70 app/src/song_menu.rs:460
-#: app/src/search_provider.rs:244
+#: app/src/search_provider.rs:259
 msgid "Album"
 msgstr "Album"
 
