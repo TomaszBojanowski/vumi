@@ -24,7 +24,13 @@ pub(crate) fn for_actions<F: Future<Output = Option<Wanted>> + 'static>(
         .valign(gtk::Align::Center)
         .css_classes(["circular", "flat", "album-action"])
         .build();
-    let line = gtk::Box::builder().spacing(8).margin_top(6).build();
+    // Always there, or the page would move when a download begins. It wraps, and
+    // the bar is narrower than Play (style.css): a wider line would give the
+    // whole page another width (Adw.Clamp goes by what its child needs).
+    let line = adw::WrapBox::builder()
+        .child_spacing(8)
+        .margin_top(6)
+        .build();
     let done = gtk::Image::builder()
         .icon_name("object-select-symbolic")
         .css_classes(["success"])
@@ -37,16 +43,29 @@ pub(crate) fn for_actions<F: Future<Output = Option<Wanted>> + 'static>(
         .build();
     let bar = gtk::ProgressBar::builder()
         .valign(gtk::Align::Center)
-        .width_request(120)
+        .css_classes(["download-progress"])
         .build();
-    line.append(&done);
-    line.append(&label);
+    let text = gtk::Box::builder().spacing(8).build();
+    text.append(&done);
+    text.append(&label);
+    line.append(&text);
     line.append(&bar);
     if let Some(around) = actions.parent().and_downcast::<gtk::Box>() {
         around.insert_child_after(&line, Some(actions));
     }
     actions
         .bind_property("halign", &line, "halign")
+        .sync_create()
+        .build();
+    actions
+        .bind_property("halign", &line, "align")
+        .transform_to(|_, align: gtk::Align| {
+            Some(if align == gtk::Align::Center {
+                0.5f32
+            } else {
+                0.0
+            })
+        })
         .sync_create()
         .build();
 
@@ -64,15 +83,14 @@ pub(crate) fn for_actions<F: Future<Output = Option<Wanted>> + 'static>(
             Some(status) => remove(button, &key, status),
         });
     }
-    let (weak, line_weak) = (button.downgrade(), line.downgrade());
+    let weak = button.downgrade();
     let show = move || {
-        let (Some(button), Some(line)) = (weak.upgrade(), line_weak.upgrade()) else {
+        let Some(button) = weak.upgrade() else {
             return false;
         };
         let status = downloads::status(&key);
         show_action(&button, status);
         button.set_sensitive(status.is_some() || !crate::reconnect::is_offline());
-        line.set_visible(status.is_some());
         done.set_visible(matches!(status, Some(Status::Here { .. })));
         bar.set_visible(matches!(status, Some(Status::Coming { .. })));
         if let Some(Status::Coming { here, all, .. }) = status {

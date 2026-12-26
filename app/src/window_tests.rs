@@ -187,6 +187,10 @@ const SCENARIOS: &[Scenario] = &[
         "a downloaded playlist opens and plays after a start without the server",
         a_downloaded_playlist_plays_after_an_offline_start,
     ),
+    (
+        "a page stays in place while its download comes",
+        a_page_stays_in_place_during_a_download,
+    ),
 ];
 
 fn check(holds: bool, what: impl Into<String>) -> Outcome {
@@ -1767,4 +1771,76 @@ fn a_downloaded_playlist_plays_after_an_offline_start() -> Outcome {
         text.starts_with("Playlist · ") && text.matches('·').count() == 1,
         format!("its row: {text}"),
     )
+}
+
+fn a_page_stays_in_place_during_a_download() -> Outcome {
+    let music = Music::start(&["s1", "t1"]);
+    let (window, main) = synced_view(&music)?;
+    let account = music.client().server_key();
+    crate::library::set_starred(&account, false, "t2", true).map_err(|e| e.to_string())?;
+    main.refresh_favorites();
+    let stays = |name: &str, page: &gtk::Widget, parts: &[gtk::Widget]| -> Outcome {
+        let there = |name| button(page, name).is_ok_and(|button| button.is_mapped());
+        check(run_until(LONG, || there("Download")), "no Download")?;
+        // The page has slid in.
+        run_until(Duration::from_millis(700), || false);
+        let places = || -> Vec<_> {
+            let bounds = parts.iter().map(|part| part.compute_bounds(&window));
+            bounds
+                .map(|b| b.map(|b| (b.x(), b.y(), b.width())))
+                .collect()
+        };
+        let before = places();
+        music.set(|state| state.delay = Duration::from_millis(400));
+        button(page, "Download")?.emit_clicked();
+        let coming = run_until(LONG, || there("Cancel Download"));
+        run_until(Duration::from_millis(200), || false);
+        let (during, still) = (places(), there("Cancel Download"));
+        let bars = all(page, &|widget| {
+            widget.is_mapped() && widget.is::<gtk::ProgressBar>()
+        });
+        let drawn = bars.iter().filter_map(|bar| bar.first_child());
+        let drawn: Vec<_> = drawn.map(|t| (t.width(), t.height())).collect();
+        music.set(|state| state.delay = Duration::ZERO);
+        let done = run_until(LONG, || there("Remove Download"));
+        run_until(Duration::from_millis(200), || false);
+        let after = places();
+        check(coming && still && done, format!("{name}: no download"))?;
+        check(
+            drawn
+                .iter()
+                .any(|(width, height)| *width >= 100 && *height > 0),
+            format!("{name}: no progress bar: {drawn:?}"),
+        )?;
+        check(
+            before == during && before == after,
+            format!("{name}: {before:?}, {during:?}, {after:?}"),
+        )
+    };
+    let album = open_album(&main, "al2")?;
+    let parts = [
+        album.imp().tracks.get().upcast(),
+        button(&album, "Shuffle")?.upcast(),
+    ];
+    stays("the album", album.upcast_ref(), &parts)?;
+    main.imp().views.set_visible_child_name("favorites");
+    let header = main.imp().favorites_header.get().ok_or("no Favorites")?;
+    let parts = [
+        header.clone().upcast(),
+        header.imp().play_button.get().upcast(),
+    ];
+    stays("Favorites", header.upcast_ref(), &parts)?;
+    window.set_content(None::<&gtk::Widget>);
+    let page = PlaylistPage::new("p", "Evening", Some(music.client()));
+    window.set_content(Some(&page));
+    let loaded = run_until(LONG, || !songs_of(&page).is_empty());
+    check(loaded, "no playlist")?;
+    let parts = [
+        page.imp().header.get().upcast(),
+        page.imp().play_button.get().upcast(),
+        page.imp().results.get().upcast(),
+    ];
+    stays("the playlist", page.upcast_ref(), &parts)?;
+    window.destroy();
+    Ok(())
 }

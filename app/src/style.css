@@ -382,6 +382,16 @@ button.album-action {
   min-height: 40px;
 }
 
+/* No wider than the Play button above it (download_button.rs). */
+progressbar.download-progress > trough {
+  min-width: 120px;
+}
+
+progressbar.download-progress > trough,
+progressbar.download-progress > trough > progress {
+  min-height: 8px;
+}
+
 /* Album cards on the Start page shelves: a flat button around the card,
    without padding of its own (the card's 6 px margin is enough), so the
    covers stand 24 px apart. */
