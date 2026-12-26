@@ -289,8 +289,8 @@ figcaption {
   margin-top: 26px;
 }
 
-/* The queue, the albums and offline: three wide windows side by side. */
-.shot-row.equal { grid-template-columns: 1fr 1fr 1fr; align-items: start; }
+/* The queue, the albums, the downloads and offline: wide windows, two by two. */
+.shot-row.equal { grid-template-columns: 1fr 1fr; align-items: start; }
 
 /* The Tuner: the whole card (its corners are in the picture) and the text
    side by side. */

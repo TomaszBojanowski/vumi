@@ -16,20 +16,20 @@ The table gives the license in the Internet Archive entry.
 
 | Album | Artist | Year | License | Cover by | Shown in | Source |
 |---|---|---|---|---|---|---|
-| Arctic Isolationism | Seetyca with Mystified | 2009 | [CC BY 3.0 US](https://creativecommons.org/licenses/by/3.0/us/) | Seetyca | Start (part), Queue (part) | [archive.org](https://archive.org/details/Arctic_Isolationism) |
+| Arctic Isolationism | Seetyca with Mystified | 2009 | [CC BY 3.0 US](https://creativecommons.org/licenses/by/3.0/us/) | Seetyca | Start (part), Queue (part), Downloads | [archive.org](https://archive.org/details/Arctic_Isolationism) |
 | coffee beans | Jukka-Pekka Kervinen | 2017 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | not stated | Queue, Albums | [archive.org](https://archive.org/details/unfound91) |
-| Dust. Time.. Gravity | The Ghost of an Alien | 2016 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Michael S. Waller | Start, Album, Playlist, Queue, narrow Album, narrow Start, Offline, Albums | [archive.org](https://archive.org/details/Dust-Time-Gravity) |
-| Footage / East | Chump Change | 2015 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Tim Pulver | Start, Queue, narrow Start (part), Albums | [archive.org](https://archive.org/details/yarn014) |
-| Ghostly Radiance | The Ghost Between The Strings & Mystified | 2009 | [CC BY 3.0 US](https://creativecommons.org/licenses/by/3.0/us/) | The Ghost Between The Strings | Playlist, Queue (part) | [archive.org](https://archive.org/details/ghostly_radiance) |
+| Dust. Time.. Gravity | The Ghost of an Alien | 2016 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Michael S. Waller | Start, Album, Playlist, Queue, narrow Album, narrow Start, Offline, Albums, Downloads | [archive.org](https://archive.org/details/Dust-Time-Gravity) |
+| Footage / East | Chump Change | 2015 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Tim Pulver | Start, Queue, narrow Start (part), Albums, Downloads | [archive.org](https://archive.org/details/yarn014) |
+| Ghostly Radiance | The Ghost Between The Strings & Mystified | 2009 | [CC BY 3.0 US](https://creativecommons.org/licenses/by/3.0/us/) | The Ghost Between The Strings | Playlist, Queue (part), Downloads | [archive.org](https://archive.org/details/ghostly_radiance) |
 | Moire | Graffiti Mechanism | 2009 | [CC BY 3.0 US](https://creativecommons.org/licenses/by/3.0/us/) | Graffiti Mechanism | Start, Queue (part), narrow Start (part), website Tuner | [archive.org](https://archive.org/details/Moire) |
 | Old School (The Remixes) | Natashas | 2009 | [CC BY 3.0 NL](https://creativecommons.org/licenses/by/3.0/nl/) | The Worx artdesign | Start, Queue (part), website Tuner | [archive.org](https://archive.org/details/onmp116) |
 | Our Wasted Youth | Steve Combs | 2015 | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) | Steve Combs | Queue, Albums (part) | [archive.org](https://archive.org/details/ourwastedyouth) |
 | Pluto and Charon | Roy Mattson with Mystified | 2013 | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) | Roy Mattson | Queue, Offline, Albums (part) | [archive.org](https://archive.org/details/Pluto_and_Charon) |
-| Remote Soil | Occupied Head & DJ_Iterate | 2021 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Occupied Head | Queue, Albums | [archive.org](https://archive.org/details/Remote_Soil) |
+| Remote Soil | Occupied Head & DJ_Iterate | 2021 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Occupied Head | Queue, Albums, Downloads | [archive.org](https://archive.org/details/Remote_Soil) |
 | The Last Bar | Barfly's Dreams | 2009 | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) | not stated | Start, narrow Start (part), website Tuner | [archive.org](https://archive.org/details/BarflysDreams-TheLastBarmml001) |
 | The Mystical Recursion Remixes | Mystified & Christopher Alvarado | 2016 | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) | not stated | Queue (part), Albums | [archive.org](https://archive.org/details/MysticalRecursionRemixes) |
 | Train Pieces | Antoni Robert | 2016 | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) | Antoni Robert | Albums | [archive.org](https://archive.org/details/hr089) |
-| Violet | Lingua Lustra | 2013 | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) | Lingua Lustra | Start, Queue (part), Albums (part) | [archive.org](https://archive.org/details/Lingua_Lustra_-_Violet) |
+| Violet | Lingua Lustra | 2013 | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) | Lingua Lustra | Start, Queue (part), Albums (part), Downloads | [archive.org](https://archive.org/details/Lingua_Lustra_-_Violet) |
 
 ## Vumi 0.2.0
 

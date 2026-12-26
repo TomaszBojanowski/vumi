@@ -66,6 +66,10 @@
       <image type="source" width="848" height="1528" scale="2">https://raw.githubusercontent.com/TomaszBojanowski/vumi/v0.5.0/data/screenshots/album-narrow-light.png</image>
     </screenshot>
     <screenshot>
+      <caption>Downloaded music, ready to play without a connection</caption>
+      <image type="source" width="2128" height="1528" scale="2">https://raw.githubusercontent.com/TomaszBojanowski/vumi/v0.5.0/data/screenshots/downloads-light.png</image>
+    </screenshot>
+    <screenshot>
       <caption>Offline, you can still browse the library saved on this computer</caption>
       <image type="source" width="2128" height="1528" scale="2">https://raw.githubusercontent.com/TomaszBojanowski/vumi/v0.5.0/data/screenshots/offline-light.png</image>
     </screenshot>
@@ -92,6 +96,10 @@
     <screenshot environment="gnome:dark">
       <caption>A narrow window, as on a phone</caption>
       <image type="source" width="848" height="1528" scale="2">https://raw.githubusercontent.com/TomaszBojanowski/vumi/v0.5.0/data/screenshots/album-narrow-dark.png</image>
+    </screenshot>
+    <screenshot environment="gnome:dark">
+      <caption>Downloaded music, ready to play without a connection</caption>
+      <image type="source" width="2128" height="1528" scale="2">https://raw.githubusercontent.com/TomaszBojanowski/vumi/v0.5.0/data/screenshots/downloads-dark.png</image>
     </screenshot>
     <screenshot environment="gnome:dark">
       <caption>Offline, you can still browse the library saved on this computer</caption>
