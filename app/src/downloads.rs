@@ -210,13 +210,12 @@ pub(crate) fn favorites(server: &str) -> rusqlite::Result<Wanted> {
     })
 }
 
-/// Whether the server no longer has some of the songs of `key` (None: of all
-/// downloads).
-pub(crate) fn some_only_here(key: Option<&Key>) -> bool {
+/// Whether the server no longer has some of the songs of `key`.
+pub(crate) fn some_only_here(key: &Key) -> bool {
     with(|state| {
         let entries = state.contents.entries.iter();
         entries
-            .filter(|entry| key.is_none_or(|key| entry.key == *key))
+            .filter(|entry| entry.key == *key)
             .flat_map(|entry| &entry.song_ids)
             .filter_map(|id| state.contents.songs.get(id))
             .any(|saved| saved.only_here)
@@ -245,7 +244,12 @@ pub(crate) fn status(key: &Key) -> Option<Status> {
     })
 }
 
-/// The size of all downloads; a song in two of them counts once.
+/// What every account has on this computer, those not in use too.
+pub(crate) async fn of_all_accounts() -> Option<store::Total> {
+    library::or_log(runtime().spawn_blocking(store::total).await)
+}
+
+/// The size of the account's downloads; a song in two of them counts once.
 pub(crate) fn size() -> u64 {
     with(|state| size_of(state, &state.contents.entries))
 }
@@ -448,12 +452,13 @@ pub(crate) fn remove(key: Key) {
     glib::spawn_future_local(change(move |account| store::remove(account, &key)));
 }
 
+/// Removes the downloads of every account.
 pub(crate) fn remove_all() {
     with(|state| {
         state.full = false;
         state.on_metered.clear();
     });
-    glib::spawn_future_local(change(store::remove_all));
+    glib::spawn_future_local(change(|_| store::remove_all(None)));
 }
 
 /// No account is in use: its downloads wait on the disk for its next login.
@@ -473,7 +478,7 @@ pub(crate) fn log_out() {
     }
     glib::spawn_future_local(async move {
         let _turn = TURN.lock().await;
-        let removed = runtime().spawn_blocking(move || store::remove_all(&account));
+        let removed = runtime().spawn_blocking(move || store::remove_all(Some(&account)));
         if let Ok(Err(e)) = removed.await {
             eprintln!("Could not remove the downloads: {e}");
         }

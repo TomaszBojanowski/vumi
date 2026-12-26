@@ -216,14 +216,14 @@ pub(crate) fn remove(near: &gtk::Button, key: &Key, status: Status) {
     if let Status::Coming {
         complete: false, ..
     } = status
-        && !downloads::some_only_here(Some(key))
+        && !downloads::some_only_here(key)
     {
         downloads::remove(key.clone());
         return;
     }
     let alert = adw::AlertDialog::new(
         Some(&gettext("Remove Download?")),
-        Some(&removal_text(Some(key))),
+        Some(&removal_text(downloads::some_only_here(key))),
     );
     alert.add_responses(&[
         ("cancel", &gettext("Cancel")),
@@ -237,9 +237,9 @@ pub(crate) fn remove(near: &gtk::Button, key: &Key, status: Status) {
     alert.present(Some(near));
 }
 
-/// What a removal does to the music of `key` (None: of all downloads).
-pub(crate) fn removal_text(key: Option<&Key>) -> String {
-    if downloads::some_only_here(key) {
+/// What a removal does to the music. `only_here`: the server no longer has some of it.
+pub(crate) fn removal_text(only_here: bool) -> String {
+    if only_here {
         gettext(
             "This removes the music from this computer. Songs that are no longer on the server cannot be downloaded again.",
         )

@@ -1555,7 +1555,7 @@ fn downloads_follow_the_server() -> Outcome {
     check(stays, format!("gone, not synced yet: {:?}", here()))?;
     main.sync_now();
     run_until(LONG, || !main.is_syncing());
-    let stays = run_until(LONG, || downloads::some_only_here(Some(&key))) && here() == ["s1", "t2"];
+    let stays = run_until(LONG, || downloads::some_only_here(&key)) && here() == ["s1", "t2"];
     check(stays, format!("a song gone from the server: {:?}", here()))?;
     music.set(|state| state.playlist_gone = true);
     main.sync_playlists();

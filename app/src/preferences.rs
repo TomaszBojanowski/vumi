@@ -552,11 +552,16 @@ impl Preferences {
             let Some(dialog) = dialog.upgrade() else {
                 return false;
             };
-            let imp = dialog.imp();
-            imp.downloads_row
-                .set_subtitle(&glib::format_size(downloads::size()));
-            imp.remove_downloads
-                .set_sensitive(!downloads::entries().is_empty());
+            glib::spawn_future_local(async move {
+                let size = downloads::of_all_accounts().await.map_or(0, |all| all.size);
+                let imp = dialog.imp();
+                imp.downloads_row.set_subtitle(&glib::format_size(size));
+                let any = size > 0 || !downloads::entries().is_empty();
+                if !any {
+                    crate::a11y::pass_focus_on(&*imp.remove_downloads);
+                }
+                imp.remove_downloads.set_sensitive(any);
+            });
             true
         };
         show();
@@ -564,17 +569,24 @@ impl Preferences {
     }
 
     fn confirm_remove_downloads(&self) {
-        let text = crate::download_button::removal_text(None);
-        let alert = adw::AlertDialog::new(Some(&gettext("Remove All Downloads?")), Some(&text));
-        alert.add_responses(&[
-            ("cancel", &gettext("Cancel")),
-            ("remove", &gettext("Remove All")),
-        ]);
-        alert.set_response_appearance("remove", adw::ResponseAppearance::Destructive);
-        alert.set_default_response(Some("cancel"));
-        alert.set_close_response("cancel");
-        alert.connect_response(Some("remove"), |_, _| downloads::remove_all());
-        alert.present(Some(self));
+        let dialog = self.downgrade();
+        glib::spawn_future_local(async move {
+            let all = downloads::of_all_accounts().await;
+            let Some(dialog) = dialog.upgrade() else {
+                return;
+            };
+            let text = crate::download_button::removal_text(all.is_some_and(|all| all.only_here));
+            let alert = adw::AlertDialog::new(Some(&gettext("Remove All Downloads?")), Some(&text));
+            alert.add_responses(&[
+                ("cancel", &gettext("Cancel")),
+                ("remove", &gettext("Remove All")),
+            ]);
+            alert.set_response_appearance("remove", adw::ResponseAppearance::Destructive);
+            alert.set_default_response(Some("cancel"));
+            alert.set_close_response("cancel");
+            alert.connect_response(Some("remove"), |_, _| downloads::remove_all());
+            alert.present(Some(&dialog));
+        });
     }
 
     /// Shows the size of the cover cache, e.g. "48.2 MB".

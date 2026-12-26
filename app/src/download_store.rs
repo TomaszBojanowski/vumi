@@ -258,6 +258,31 @@ pub(crate) fn load(server: &str) -> io::Result<Contents> {
     })
 }
 
+pub(crate) struct Total {
+    pub(crate) size: u64,
+    /// A server no longer has some of it.
+    pub(crate) only_here: bool,
+}
+
+/// What all accounts have here; a file two of them share counts once.
+pub(crate) fn total() -> rusqlite::Result<Total> {
+    with_connection(|conn| {
+        conn.query_row(
+            "SELECT IFNULL(SUM(size), 0), IFNULL(MAX(only_here), 0) FROM
+                 (SELECT MAX(size) AS size, MAX(NOT EXISTS
+                      (SELECT 1 FROM songs s WHERE s.server = d.server AND s.id = d.id)) AS only_here
+                  FROM downloaded_songs d WHERE size IS NOT NULL GROUP BY folder, id)",
+            [],
+            |row| {
+                Ok(Total {
+                    size: row.get::<_, i64>(0)? as u64,
+                    only_here: row.get(1)?,
+                })
+            },
+        )
+    })
+}
+
 /// At the start: finishes what the last run left undone, and a song whose file
 /// is not there, or not as long as it was, is to come again.
 pub(crate) fn check(server: &str) -> io::Result<()> {
@@ -412,9 +437,15 @@ pub(crate) fn remove(server: &str, key: &Key) -> io::Result<()> {
     delete_unused()
 }
 
-pub(crate) fn remove_all(server: &str) -> io::Result<()> {
+/// Removes the downloads of `server` (None: of every account).
+pub(crate) fn remove_all(server: Option<&str>) -> io::Result<()> {
     let _alone = alone();
-    in_database(|tx| tx.execute("DELETE FROM downloads WHERE server = ?1", params![server]))?;
+    in_database(|tx| {
+        tx.execute(
+            "DELETE FROM downloads WHERE ?1 IS NULL OR server = ?1",
+            params![server],
+        )
+    })?;
     delete_unused()
 }
 
@@ -815,7 +846,8 @@ mod tests {
         let _temporary = Temporary::new("remove-all");
         let other = "bob@http://server";
         put(other, &wanted(Kind::Album, "a", &["1"]), |_| false).unwrap();
-        let part = begin(other, "1").unwrap().unwrap();
+        let mut part = begin(other, "1").unwrap().unwrap();
+        part.file.write_all(b"1").unwrap();
         finish(other, "1", &part, false).unwrap();
         add(Kind::Album, "a", &["1", "2"]);
         fetch("1");
@@ -823,9 +855,19 @@ mod tests {
         let song = load(SERVER).unwrap().file("1").unwrap();
         let stranger = song.with_file_name("notes.txt");
         fs::write(&stranger, b"mine").unwrap();
-        remove_all(SERVER).unwrap();
+        assert_eq!(total().unwrap().size, 3);
+        remove_all(Some(SERVER)).unwrap();
         assert!(!song.exists() && stranger.exists());
-        assert!(load(other).unwrap().file("1").unwrap().exists());
+        let others = load(other).unwrap().file("1").unwrap();
+        assert!(others.exists());
+        assert_eq!(total().unwrap().size, 1);
+
+        // Remove All takes what waits for another account too.
+        let stranger_there = others.with_file_name("notes.txt");
+        fs::write(&stranger_there, b"mine").unwrap();
+        remove_all(None).unwrap();
+        assert!(!others.exists() && stranger.exists() && stranger_there.exists());
+        assert_eq!(total().unwrap().size, 0);
     }
 
     #[test]
