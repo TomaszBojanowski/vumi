@@ -176,6 +176,11 @@ impl PlaylistPage {
         });
 
         page.setup_more();
+        let results = imp.results.get();
+        imp.narrow.connect_apply(move |_| results.set_narrow(true));
+        let results = imp.results.get();
+        imp.narrow
+            .connect_unapply(move |_| results.set_narrow(false));
         page.narrow_below();
         page.follow_text_size();
         // Offline nothing can be changed: the controls follow the connection.

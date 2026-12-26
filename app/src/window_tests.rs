@@ -29,6 +29,7 @@ fn pages_in_a_window() {
     let context = glib::MainContext::default();
     let _owner = context.acquire().expect("the main context is taken");
     adw::init().expect("no display");
+    crate::load_css();
     crate::player::get().use_fake_sink();
     let _keyboard = keyboard().expect("no virtual keyboard: these tests run under Mutter");
 
@@ -141,6 +142,10 @@ const SCENARIOS: &[Scenario] = &[
     (
         "a star that cannot reach the server makes Vumi check the connection",
         a_star_that_fails_checks_the_connection,
+    ),
+    (
+        "a playlist in a narrow window has narrow margins",
+        a_narrow_playlist_has_narrow_margins,
     ),
 ];
 
@@ -1081,4 +1086,23 @@ fn a_star_that_fails_checks_the_connection() -> Outcome {
     crate::reconnect::set_failure_handler(|| {});
     check(back, "the star did not go back")?;
     check(told.get(), "nobody was told")
+}
+
+fn a_narrow_playlist_has_narrow_margins() -> Outcome {
+    let music = Music::start(&["s1"]);
+    let page = PlaylistPage::new("p", "Evening", music.client());
+    let window = window(&page);
+    let results = page.imp().results.get();
+    let loaded = run_until(LONG, || results.songs().is_some_and(|s| s.len() == 1));
+    check(loaded, "the page did not load")?;
+    window.set_default_size(360, 800);
+    let edge = || {
+        let rows = results.imp().rows.borrow();
+        let row = rows.iter().find_map(|row| row.upgrade())?.parent()?;
+        Some(row.compute_bounds(&results)?.x())
+    };
+    let narrow = run_until(LONG, || window.width() == 360 && edge() == Some(10.0));
+    let edge = edge();
+    window.destroy();
+    check(narrow, format!("{edge:?} px from the edge"))
 }
