@@ -355,12 +355,25 @@ fn build_ui(app: &adw::Application) {
         window.maximize();
     }
 
-    // Save them when the window closes.
-    window.connect_close_request(move |window| {
+    // Save them when the window closes, and when the app quits with it open
+    // (Ctrl+Q, GNOME Shell, the end of the session).
+    let save_size = move |window: &adw::ApplicationWindow| {
         let (width, height) = window.default_size();
         let _ = settings.set_int("window-width", width);
         let _ = settings.set_int("window-height", height);
         let _ = settings.set_boolean("window-maximized", window.is_maximized());
+    };
+    let save_at_quit = save_size.clone();
+    let window_at_quit = window.downgrade();
+    app.connect_shutdown(move |_| {
+        // Closed or hidden, it has saved its size already.
+        if let Some(window) = window_at_quit.upgrade().filter(|w| w.is_visible()) {
+            save_at_quit(&window);
+            gio::Settings::sync();
+        }
+    });
+    window.connect_close_request(move |window| {
+        save_size(window);
         glib::Propagation::Proceed
     });
 
