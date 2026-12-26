@@ -1329,10 +1329,7 @@ pub(crate) fn open(
         let read = runtime()
             .spawn_blocking(move || crate::library::load_album_songs(&server, &id))
             .await;
-        if let Ok(Err(e)) = &read {
-            eprintln!("Could not read the album from the library: {e}");
-        }
-        let local = read.ok().and_then(Result::ok).unwrap_or_default();
+        let local = crate::library::or_log(read).unwrap_or_default();
         // Opened meanwhile (a second click): once is enough.
         if let Some(nav) = nav.upgrade()
             && !crate::main_view::back_to::<AlbumPage>(&nav, |page| page.album_id() == album.id)
@@ -1462,10 +1459,8 @@ mod tests {
         assert_eq!(full, ["1965", "Rock", "UMC", "4 discs", "68 tracks"]);
         let bare = info_parts(None, None, Some(" "), 1, 10, 0);
         assert_eq!(bare, ["10 tracks"]);
-        assert_eq!(
-            info_parts(Some(1995), Some("Classique"), None, 1, 10, 3480).len(),
-            4
-        );
+        let timed = info_parts(Some(1995), Some("Classique"), None, 1, 10, 3480);
+        assert_eq!(timed, ["1995", "Classique", "10 tracks", "58 minutes"]);
     }
 
     #[test]

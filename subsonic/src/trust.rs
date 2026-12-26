@@ -84,7 +84,7 @@ fn origin(address: &str) -> Option<String> {
 }
 
 /// A server's certificate the client did not accept. Nothing was sent.
-#[derive(Clone, PartialEq, thiserror::Error)]
+#[derive(Clone, thiserror::Error)]
 #[error("the certificate of {address} is not trusted")]
 pub struct Refused {
     /// The address of the server.

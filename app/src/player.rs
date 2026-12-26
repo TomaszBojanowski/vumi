@@ -41,7 +41,8 @@ pub(crate) struct Player {
     /// The once-a-second listen timer; it runs only while a track plays.
     listen_timer: RefCell<Option<gst::glib::SourceId>>,
     /// Whether the server takes live playback reports (OpenSubsonic
-    /// playbackReport): None until asked, Some(false) while asking.
+    /// playbackReport): None until asked, Some(false) while asking and when
+    /// it does not.
     report_support: Cell<Option<bool>>,
     /// The ReplayGain mode the audio filter was built for.
     replay_gain_mode: Cell<Option<u32>>,
@@ -288,6 +289,13 @@ impl Player {
         self.error_handler.replace(Some(Box::new(f)));
     }
 
+    /// Hands `message` to the error handler.
+    fn tell(&self, message: &str) {
+        if let Some(handler) = self.error_handler.borrow().as_ref() {
+            handler(message);
+        }
+    }
+
     /// Calls `f` with the new position after every jump. Lighter than
     /// connect_changed: nothing else about the player has changed.
     pub(crate) fn connect_seeked(&self, f: impl Fn(f64) + 'static) {
@@ -354,9 +362,7 @@ impl Player {
         if !crate::reconnect::is_offline() {
             return false;
         }
-        if let Some(handler) = self.error_handler.borrow().as_ref() {
-            handler(&gettext("Playback needs a connection"));
-        }
+        self.tell(&gettext("Playback needs a connection"));
         crate::reconnect::wake();
         true
     }
@@ -367,9 +373,7 @@ impl Player {
         eprintln!("Playback error: {message}");
         let _ = self.playbin.set_state(gst::State::Null);
         self.set_state(State::Failed(message.clone()));
-        if let Some(handler) = self.error_handler.borrow().as_ref() {
-            handler(&message);
-        }
+        self.tell(&message);
         // A stream may fail because the server went away: the main view asks it.
         crate::reconnect::request_failed();
     }
@@ -450,9 +454,7 @@ impl Player {
         }
         let waits = matches!(state, State::Failed(_));
         self.change_state(state, waits);
-        if let Some(handler) = self.error_handler.borrow().as_ref() {
-            handler(&message);
-        }
+        self.tell(&message);
         crate::reconnect::server_lost();
     }
 
@@ -463,9 +465,7 @@ impl Player {
         self.undo.take();
         let message = gettext("Could not play the track");
         self.set_state(State::Failed(message.clone()));
-        if let Some(handler) = self.error_handler.borrow().as_ref() {
-            handler(&message);
-        }
+        self.tell(&message);
     }
 
     /// The user starts another track: the queue and the place in it are kept
@@ -791,12 +791,7 @@ impl Player {
             .playbin
             .seek_simple(gst::SeekFlags::FLUSH | gst::SeekFlags::KEY_UNIT, target);
         if sought.is_ok() {
-            let state = if self.is_playing() {
-                "playing"
-            } else {
-                "paused"
-            };
-            self.report(state, Some((seconds.max(0.0) * 1000.0) as u64));
+            self.report(self.play_state(), Some((seconds.max(0.0) * 1000.0) as u64));
             self.notify_seeked(seconds.max(0.0));
         }
     }
@@ -887,7 +882,7 @@ pub(crate) fn play_list(
 }
 
 /// Stops playback cleanly when the app quits: GStreamer wants its elements in
-/// the NULL state before they are destroyed. Does nothing if nothing was played.
+/// the NULL state before they are destroyed.
 pub(crate) fn shutdown() {
     PLAYER.with(|cell| {
         if let Some(player) = cell.get() {
@@ -1028,6 +1023,15 @@ impl Player {
         });
     }
 
+    /// Playing or paused, as the reports call it.
+    fn play_state(&self) -> &'static str {
+        if self.is_playing() {
+            "playing"
+        } else {
+            "paused"
+        }
+    }
+
     /// Asks the server once whether it takes live reports; until it answers,
     /// the old now-playing scrobble stands in.
     fn check_report_support(&self) {
@@ -1039,18 +1043,16 @@ impl Player {
             let result = crate::runtime()
                 .spawn(async move { client.extensions().await })
                 .await;
+            if let Ok(Err(e)) = &result {
+                eprintln!("Could not ask for the server's extensions: {e}");
+            }
             let supported =
                 matches!(&result, Ok(Ok(names)) if names.iter().any(|n| n == "playbackReport"));
             let player = get();
             // Logged out meanwhile: the answer is about another server.
             if supported && player.report_support.get() == Some(false) {
                 player.report_support.set(Some(true));
-                let state = if player.is_playing() {
-                    "playing"
-                } else {
-                    "paused"
-                };
-                player.report(state, None);
+                player.report(player.play_state(), None);
             }
         });
     }
@@ -1454,9 +1456,7 @@ impl Player {
                     // Not a playback error: the queue ends as when nothing is
                     // found, but the window says why.
                     eprintln!("Could not extend the radio: {e}");
-                    if let Some(handler) = player.error_handler.borrow().as_ref() {
-                        handler(&crate::error_note(&e));
-                    }
+                    player.tell(&crate::error_note(&e));
                     Vec::new()
                 }
                 Err(_) => Vec::new(),
@@ -1464,8 +1464,8 @@ impl Player {
             if new.is_empty() {
                 let _ = player.playbin.set_state(gst::State::Null);
                 player.set_state(State::Ended);
-                if answered && let Some(handler) = player.error_handler.borrow().as_ref() {
-                    handler(&gettext("No more similar songs"));
+                if answered {
+                    player.tell(&gettext("No more similar songs"));
                 }
                 return;
             }
@@ -1747,11 +1747,10 @@ impl Player {
         self.set_state(State::Idle);
     }
 
-    /// The current command number; see `command`. A request to the server keeps
-    /// it and checks it against `is_current` when the answer arrives.
-    pub(crate) fn command_id(&self) -> u64 {
-        // A new command right away, so of two radios asked for in a row the
-        // later one wins, whichever answer arrives first.
+    /// A new command (see `command`) for a request whose answer will play: its
+    /// number, to check against `is_current` when the answer arrives. Of two
+    /// radios asked for in a row the later one wins, whichever answers first.
+    pub(crate) fn start_request(&self) -> u64 {
         self.command.set(self.command.get() + 1);
         self.command.get()
     }
@@ -2671,13 +2670,13 @@ pub(crate) mod tests {
 
     #[test]
     fn what_follows_depends_on_repeat() {
-        assert_eq!(following(1, 3, "off"), 2);
-        assert_eq!(following(2, 3, "off"), 3, "the end");
+        assert_eq!(following(1, 3, "none"), 2);
+        assert_eq!(following(2, 3, "none"), 3, "the end");
         assert_eq!(following(2, 3, "queue"), 0);
         assert_eq!(following(1, 3, "track"), 1);
         assert_eq!(following(0, 0, "queue"), 1, "an empty queue ends");
-        assert!(has_next(1, 3, "off"));
-        assert!(!has_next(2, 3, "off"));
+        assert!(has_next(1, 3, "none"));
+        assert!(!has_next(2, 3, "none"));
         assert!(has_next(2, 3, "queue"));
         assert!(!has_next(0, 0, "queue"));
     }

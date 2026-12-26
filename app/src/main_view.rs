@@ -1,5 +1,6 @@
-//! Main view: the album grid, plus the connection state, which the offline
-//! banner of every page shows (offline_banner).
+//! Main view: the sidebar and the sections (Start, Albums, Artists, Playlists,
+//! Favorites, search), the library sync, and the connection state, which the
+//! offline banner of every page shows (offline_banner).
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
@@ -295,6 +296,12 @@ impl MainView {
     /// The main view `widget` is in.
     pub(crate) fn of(widget: &impl IsA<gtk::Widget>) -> Option<Self> {
         widget.ancestor(Self::static_type()).and_downcast()
+    }
+
+    /// `view` while the sync `generation` is still the newest one.
+    fn in_sync(view: &glib::WeakRef<Self>, generation: u64) -> Option<Self> {
+        view.upgrade()
+            .filter(|view| view.imp().sync_generation.get() == generation)
     }
 
     pub(crate) fn new() -> Self {
@@ -908,14 +915,9 @@ impl MainView {
             let account = server.clone();
             let stored = runtime()
                 .spawn_blocking(move || library::last_scan(&account))
-                .await
-                .ok()
-                .and_then(Result::ok)
-                .flatten();
-            let Some(view) = view
-                .upgrade()
-                .filter(|v| v.imp().sync_generation.get() == generation)
-            else {
+                .await;
+            let stored = library::or_log(stored).flatten();
+            let Some(view) = Self::in_sync(&view, generation) else {
                 return;
             };
             if !full && library::library_unchanged(stored.as_deref(), status.as_ref()) {
@@ -1286,7 +1288,7 @@ impl MainView {
         glib::spawn_future_local(async move {
             // Whatever happens inside, the sync is over when this block ends.
             async {
-                let started = std::time::Instant::now();
+                let started = Instant::now();
                 let fetched = runtime()
                     .spawn(async move { client.all_songs().await })
                     .await;
@@ -1303,10 +1305,7 @@ impl MainView {
                 };
                 // Superseded meanwhile: a newer sync may have saved fresher songs
                 // already, so this response is dropped instead of written over them.
-                if !view
-                    .upgrade()
-                    .is_some_and(|v| v.imp().sync_generation.get() == generation)
-                {
+                if Self::in_sync(&view, generation).is_none() {
                     return;
                 }
                 let count = songs.len();
@@ -1323,10 +1322,7 @@ impl MainView {
                         eprintln!("Synced {count} songs in {:.2?}", started.elapsed());
                         // The "Continue" card may need songs that have only just arrived.
                         // Unless another account was connected meanwhile.
-                        if let Some(view) = view
-                            .upgrade()
-                            .filter(|v| v.imp().sync_generation.get() == generation)
-                        {
+                        if let Some(view) = Self::in_sync(&view, generation) {
                             view.refresh_start();
                             // The server's stars are stored: the stars this
                             // session changed before the sync follow them.
@@ -1343,10 +1339,7 @@ impl MainView {
             }
             .await;
             // A newer sync ends on its own; this one must not end it early.
-            if let Some(view) = view
-                .upgrade()
-                .filter(|v| v.imp().sync_generation.get() == generation)
-            {
+            if let Some(view) = Self::in_sync(&view, generation) {
                 view.set_syncing(false);
             }
         });
@@ -1453,17 +1446,13 @@ impl MainView {
         let generation = self.imp().sync_generation.get();
         let view = self.downgrade();
         glib::spawn_future_local(async move {
-            let current = |view: &glib::WeakRef<MainView>| {
-                view.upgrade()
-                    .filter(|v| v.imp().sync_generation.get() == generation)
-            };
             // A server busy with other work may time out once: one more try
             // after a pause, before the list made from the albums stays.
             let mut artists = None;
             for attempt in 1..=2 {
                 if attempt > 1 {
                     glib::timeout_future_seconds(5).await;
-                    if current(&view).is_none() {
+                    if Self::in_sync(&view, generation).is_none() {
                         return;
                     }
                 }
@@ -1477,7 +1466,7 @@ impl MainView {
                     Err(_) => return,
                 }
             }
-            let (Some(view), Some(artists)) = (current(&view), artists) else {
+            let (Some(view), Some(artists)) = (Self::in_sync(&view, generation), artists) else {
                 return;
             };
             view.imp().artists.replace(artists);
@@ -1661,10 +1650,7 @@ impl MainView {
             let result = runtime()
                 .spawn(async move { client.playlists().await })
                 .await;
-            let Some(view) = view
-                .upgrade()
-                .filter(|v| v.imp().sync_generation.get() == generation)
-            else {
+            let Some(view) = Self::in_sync(&view, generation) else {
                 return;
             };
             match result {
@@ -1997,7 +1983,7 @@ impl MainView {
             return;
         };
         let id = id.to_owned();
-        let command = crate::player::get().command_id();
+        let command = crate::player::get().start_request();
         let view = self.downgrade();
         glib::spawn_future_local(async move {
             let request = client.clone();
@@ -2024,7 +2010,13 @@ impl MainView {
                 }
             };
             // Something else was started meanwhile: this answer is stale.
-            if !crate::player::get().is_current(command) || playlist.entry.is_empty() {
+            if !crate::player::get().is_current(command) {
+                return;
+            }
+            if playlist.entry.is_empty() {
+                if let Some(view) = view.upgrade() {
+                    crate::toast(&view, &gettext("This playlist is empty"));
+                }
                 return;
             }
             crate::player::get().play(
@@ -2174,7 +2166,7 @@ impl MainView {
             if imp.search_generation.get() != generation || *imp.server.borrow() != account {
                 return;
             }
-            let Ok(Ok(results)) = result else {
+            let Some(results) = library::or_log(result) else {
                 return;
             };
             let albums: Vec<Arc<subsonic::Album>> = {
@@ -2285,10 +2277,7 @@ impl MainView {
                 Ok(Err(e)) => Err(e.to_string()),
                 Err(e) => Err(e.to_string()),
             };
-            let Some(view) = view
-                .upgrade()
-                .filter(|v| v.imp().sync_generation.get() == generation)
-            else {
+            let Some(view) = Self::in_sync(&view, generation) else {
                 return;
             };
             match saved {
@@ -2312,7 +2301,7 @@ impl MainView {
     /// After a sync: whether the server gives similar songs (similar.rs),
     /// asked with the song that played last, if the library has it, and
     /// songs of the library at random.
-    pub(crate) fn check_similar(&self) {
+    fn check_similar(&self) {
         let Some(client) = self.imp().client.borrow().clone() else {
             return;
         };
@@ -2324,11 +2313,8 @@ impl MainView {
         glib::spawn_future_local(async move {
             let seeds = runtime()
                 .spawn_blocking(move || library::probe_songs(&server, last.as_deref(), 3))
-                .await
-                .ok()
-                .and_then(Result::ok)
-                .unwrap_or_default();
-            crate::similar::check(client, seeds);
+                .await;
+            crate::similar::check(client, library::or_log(seeds).unwrap_or_default());
         });
     }
 
@@ -2344,7 +2330,7 @@ impl MainView {
         let client = self.imp().client.borrow().clone();
         match client {
             // Offline: connecting comes first (then the usual sync).
-            Some(_) | None if self.is_offline() => self.retry_now(false),
+            _ if self.is_offline() => self.retry_now(false),
             Some(client) => self.sync(client, true),
             None => {}
         }
@@ -2373,7 +2359,7 @@ impl MainView {
             let result = runtime()
                 .spawn_blocking(move || library::load_starred(&server))
                 .await;
-            let (Some(view), Ok(Ok(found))) = (view.upgrade(), result) else {
+            let (Some(view), Some(found)) = (view.upgrade(), library::or_log(result)) else {
                 return;
             };
             // Another account is on screen now (logged out meanwhile).
@@ -2400,19 +2386,18 @@ impl MainView {
         });
     }
 
-    /// The sync button shows a spinner while a sync runs, and cannot be clicked
-    /// again until it is over.
+    /// The icon of the sync button turns while a sync runs (style.css:
+    /// .syncing).
     fn set_syncing(&self, syncing: bool) {
         let imp = self.imp();
         imp.syncing.set(syncing);
-        // The refresh icon itself turns while a sync runs (style.css: .syncing).
         if syncing {
             imp.sync_button.add_css_class("syncing");
         } else {
             imp.sync_button.remove_css_class("syncing");
         }
-        // Stays sensitive: an insensitive button would dim the spinner; a second
-        // click is ignored by sync_now anyway.
+        // It stays sensitive: insensitive, it would be dimmed; sync_now ignores
+        // a second click anyway.
         self.refresh_start_state();
         self.emit_by_name::<()>("library-changed", &[]);
     }

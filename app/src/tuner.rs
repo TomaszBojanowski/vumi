@@ -390,7 +390,7 @@ impl Tuner {
         };
         let server = client.server_key();
         let player = crate::player::get();
-        let command = player.command_id();
+        let command = player.start_request();
         // One request at a time: the button waits for the answer.
         let give_focus_back = crate::a11y::keep_focus(&imp.play_button.get());
         imp.play_button.set_sensitive(false);

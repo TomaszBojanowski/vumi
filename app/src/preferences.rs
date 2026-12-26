@@ -433,7 +433,8 @@ impl Preferences {
             let stats = crate::runtime()
                 .spawn_blocking(move || crate::library::stats(&server))
                 .await;
-            let (Some(dialog), Ok(Ok(stats))) = (dialog.upgrade(), stats) else {
+            let (Some(dialog), Some(stats)) = (dialog.upgrade(), crate::library::or_log(stats))
+            else {
                 return;
             };
             let mut parts = vec![format::albums_text(stats.albums)];

@@ -178,7 +178,6 @@ struct Envelope {
 #[serde(rename_all = "camelCase")]
 pub struct Response {
     /// getOpenSubsonicExtensions: what the server adds to the Subsonic API.
-    #[serde(rename = "openSubsonicExtensions")]
     open_subsonic_extensions: Option<Vec<Extension>>,
     pub status: String,
     pub version: String,
@@ -286,9 +285,8 @@ pub struct AlbumWithSongs {
     pub disc_titles: Vec<DiscTitle>,
 }
 
-#[derive(Deserialize)]
+#[derive(Clone, Default, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase")]
-#[derive(Clone, Default, PartialEq)]
 pub struct Song {
     pub id: String,
     pub title: String,
@@ -420,11 +418,7 @@ impl Client {
             .error_for_status()?
             .json()
             .await?;
-        let response = envelope.response;
-        if response.status == "ok" {
-            return Ok(response);
-        }
-        Err(failure(response))
+        checked(envelope.response)
     }
 
     /// call() through `http`.
@@ -439,24 +433,30 @@ impl Client {
         let led_to = (*answer.url() != url).then(|| address_of(answer.url(), endpoint));
         let envelope: Envelope = answer.json().await?;
         *self.led_to.lock().unwrap_or_else(PoisonError::into_inner) = led_to.flatten();
-        let response = envelope.response;
-        if response.status == "ok" {
-            return Ok(response);
-        }
-        Err(failure(response))
+        checked(envelope.response)
     }
 }
 
-/// The error a "failed" response carries.
-fn failure(response: Response) -> Error {
-    match response.error {
+/// `response`, or the error a "failed" one carries.
+fn checked(response: Response) -> Result<Response> {
+    if response.status == "ok" {
+        return Ok(response);
+    }
+    Err(match response.error {
         Some(e) if e.code == WRONG_CREDENTIALS => Error::WrongCredentials,
         Some(e) => Error::Server {
             code: e.code,
             message: e.message,
         },
         None => Error::BadResponse(format!("status {}", response.status)),
-    }
+    })
+}
+
+/// The playlist a server sends back.
+fn playlist_in(response: Response) -> Result<PlaylistWithSongs> {
+    response
+        .playlist
+        .ok_or_else(|| Error::BadResponse("missing playlist in response".into()))
 }
 
 impl Client {
@@ -599,9 +599,7 @@ impl Client {
         if json {
             let envelope: Envelope =
                 serde_json::from_slice(&bytes).map_err(|e| Error::BadResponse(e.to_string()))?;
-            if envelope.response.status != "ok" {
-                return Err(failure(envelope.response));
-            }
+            checked(envelope.response)?;
             return Err(Error::BadResponse("no image in the answer".into()));
         }
         Ok(bytes.to_vec())
@@ -676,7 +674,7 @@ impl Client {
     }
 
     /// Names of the OpenSubsonic extensions the server supports. A plain
-    /// Subsonic server answers with an error: then it has none.
+    /// Subsonic server has no such call and answers with an error.
     pub async fn extensions(&self) -> Result<Vec<String>> {
         let response = self.call("getOpenSubsonicExtensions", &[]).await?;
         Ok(response
@@ -876,9 +874,7 @@ impl Client {
     /// One playlist with its songs, in playlist order.
     pub async fn playlist(&self, id: &str) -> Result<PlaylistWithSongs> {
         let response = self.call("getPlaylist", &[("id", id.to_string())]).await?;
-        response
-            .playlist
-            .ok_or_else(|| Error::BadResponse("missing playlist in response".into()))
+        playlist_in(response)
     }
 
     /// Creates a playlist with the given songs; returns it.
@@ -890,9 +886,7 @@ impl Client {
         let mut params = vec![("name", name.to_string())];
         params.extend(song_ids.iter().map(|id| ("songId", id.to_string())));
         let response = self.call_long("createPlaylist", &params).await?;
-        response
-            .playlist
-            .ok_or_else(|| Error::BadResponse("missing playlist in response".into()))
+        playlist_in(response)
     }
 
     /// Replaces the songs of a playlist with `song_ids`, in that order
@@ -912,9 +906,7 @@ impl Client {
         let mut params = vec![("playlistId", id.to_string())];
         params.extend(song_ids.iter().map(|id| ("songId", id.to_string())));
         let response = self.call_long("createPlaylist", &params).await?;
-        response
-            .playlist
-            .ok_or_else(|| Error::BadResponse("missing playlist in response".into()))
+        playlist_in(response)
     }
 
     /// Takes the song at `index` (from 0, in playlist order) out of a playlist.
@@ -957,7 +949,7 @@ impl Client {
 }
 
 /// One entry of getOpenSubsonicExtensions.
-#[derive(Debug, serde::Deserialize)]
+#[derive(Deserialize)]
 struct Extension {
     name: String,
 }

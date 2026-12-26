@@ -64,7 +64,7 @@ use now_playing::NowPlaying;
 use welcome_page::WelcomePage;
 
 // The ID of the settings, the D-Bus names and the Flatpak, and the name shown.
-pub const APP_ID: &str = "io.github.tomaszbojanowski.Vumi";
+const APP_ID: &str = "io.github.tomaszbojanowski.Vumi";
 const APP_NAME: &str = "Vumi";
 
 const GETTEXT_PACKAGE: &str = "vumi";
@@ -148,7 +148,7 @@ fn build_ui(app: &adw::Application) {
 
     let nav = adw::NavigationView::new();
     let main = MainView::new();
-    let login_page: adw::NavigationPage = LoginPage::new(&nav, &settings, &main).upcast();
+    let login_page = LoginPage::new(&nav, &settings, &main);
 
     // Connecting with the saved login: at start, on Retry in the offline
     // banner, and by itself while the server cannot be reached. A weak
@@ -218,7 +218,7 @@ fn build_ui(app: &adw::Application) {
     } else if settings.boolean("welcome-shown") {
         nav.push(&login_page);
     } else {
-        nav.push(&WelcomePage::new(&nav, &login_page, &settings));
+        nav.push(&WelcomePage::new(&nav, login_page.upcast_ref(), &settings));
     }
 
     // Short in-app messages (e.g. a failed action) appear over the whole window.
@@ -410,14 +410,10 @@ fn build_ui(app: &adw::Application) {
                 // keyring would log in again at the next start: the login
                 // page says so, as for a keyring it cannot read.
                 eprintln!("Could not remove the saved password: {error}");
-                if let Some(page) = login.downcast_ref::<LoginPage>() {
-                    page.show_error(&gettext("Could not remove the password from the keyring"));
-                }
+                login.show_error(&gettext("Could not remove the password from the keyring"));
             });
-            if let Some(page) = login_page.downcast_ref::<LoginPage>() {
-                page.clear_password();
-            }
-            nav.replace(std::slice::from_ref(&login_page));
+            login_page.clear_password();
+            nav.replace(&[login_page.clone().upcast()]);
         });
     }
     app.add_action(&logout);
@@ -569,7 +565,7 @@ fn keep_window_size(app: &adw::Application, window: &adw::ApplicationWindow) {
 /// `quiet` attempt (made by itself while offline) shows nothing on its way.
 fn auto_connect(
     nav: &adw::NavigationView,
-    login_page: &adw::NavigationPage,
+    login_page: &LoginPage,
     main: &MainView,
     url: String,
     user: String,
@@ -638,10 +634,8 @@ fn auto_connect(
                 // while Vumi was offline, say): the login page says why it
                 // is there, with the password to type again.
                 Err(e @ subsonic::Error::WrongCredentials) => {
-                    if let Some(page) = login_page.downcast_ref::<LoginPage>() {
-                        page.clear_password();
-                        page.show_error(&error_message(&e));
-                    }
+                    login_page.clear_password();
+                    login_page.show_error(&error_message(&e));
                     true
                 }
                 Err(e) => {
@@ -655,9 +649,7 @@ fn auto_connect(
             }
             Ok(Saved::Missing) => true,
             Ok(Saved::Unreadable) => {
-                if let Some(page) = login_page.downcast_ref::<LoginPage>() {
-                    page.show_error(&gettext("Could not read the password from the keyring"));
-                }
+                login_page.show_error(&gettext("Could not read the password from the keyring"));
                 true
             }
             Err(_) => {
@@ -669,7 +661,7 @@ fn auto_connect(
             // Whoever logs in next may be someone else: this account's
             // library leaves the screen, as at Log Out.
             main.log_out();
-            nav.replace(&[login_page]);
+            nav.replace(&[login_page.upcast()]);
         }
     });
 }
@@ -743,12 +735,15 @@ pub(crate) fn cannot_play(near: &impl IsA<gtk::Widget>) {
     reconnect::wake();
 }
 
+/// What shows the notes of the window `near` is in.
+fn toasts_of(near: &impl IsA<gtk::Widget>) -> Option<adw::ToastOverlay> {
+    near.ancestor(adw::ToastOverlay::static_type())
+        .and_downcast()
+}
+
 /// A short note at the bottom of the window `near` is in.
 pub(crate) fn toast(near: &impl IsA<gtk::Widget>, text: &str) {
-    if let Some(toasts) = near
-        .ancestor(adw::ToastOverlay::static_type())
-        .and_downcast::<adw::ToastOverlay>()
-    {
+    if let Some(toasts) = toasts_of(near) {
         toasts.add_toast(text_toast(&toasts, text, None));
     }
 }
@@ -776,9 +771,7 @@ pub(crate) fn toast_with_button(
     button: &str,
     clicked: impl Fn() + 'static,
 ) -> Option<adw::Toast> {
-    let toasts = near
-        .ancestor(adw::ToastOverlay::static_type())
-        .and_downcast::<adw::ToastOverlay>()?;
+    let toasts = toasts_of(near)?;
     let toast = text_toast(&toasts, text, Some(button));
     toast.connect_button_clicked(move |_| clicked());
     toasts.add_toast(toast.clone());
@@ -790,10 +783,7 @@ pub(crate) fn toast_with_button(
 /// at the narrowest window, so the closing quote always shows. A screen reader
 /// hears the whole name: announced, as a toast reads out only a plain title.
 pub(crate) fn toast_with_name(near: &impl IsA<gtk::Widget>, template: &str, name: &str) {
-    let Some(toasts) = near
-        .ancestor(adw::ToastOverlay::static_type())
-        .and_downcast::<adw::ToastOverlay>()
-    else {
+    let Some(toasts) = toasts_of(near) else {
         return;
     };
     let full = template.replace("{name}", name);

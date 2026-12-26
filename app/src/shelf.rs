@@ -444,7 +444,7 @@ impl LazyRowInner {
 /// those that show, one more width of the row after them and one before; the
 /// row is scrolled to `value`, `page` of it shows, and one card with its
 /// spacing is `step` wide. None before the row has a width.
-pub(crate) fn card_window(total: usize, value: f64, page: f64, step: f64) -> (usize, usize) {
+fn card_window(total: usize, value: f64, page: f64, step: f64) -> (usize, usize) {
     if page <= 0.0 || step <= 0.0 {
         return (0, 0);
     }

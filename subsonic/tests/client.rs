@@ -1285,9 +1285,7 @@ mod errors {
         );
     }
 
-    /// The Subsonic API documents `message` as optional, but `ApiError`
-    /// requires it: an error without one fails to parse, and the client
-    /// reports BadResponse instead of the error the server sent.
+    /// The Subsonic API documents `message` as optional.
     #[tokio::test]
     async fn an_error_without_a_message_keeps_its_code() {
         let (server, client) = start().await;

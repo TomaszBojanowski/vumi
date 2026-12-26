@@ -313,6 +313,22 @@ fn set_property(property: &str, value: &glib::Variant) -> bool {
     }
 }
 
+/// Sends PropertiesChanged with `changed`.
+fn properties_changed(connection: &gio::DBusConnection, changed: &glib::VariantDict) {
+    let params = glib::Variant::tuple_from_iter([
+        PLAYER.to_variant(),
+        changed.end(),
+        Vec::<String>::new().to_variant(),
+    ]);
+    let _ = connection.emit_signal(
+        None,
+        PATH,
+        "org.freedesktop.DBus.Properties",
+        "PropertiesChanged",
+        Some(&params),
+    );
+}
+
 /// PropertiesChanged: what GNOME Shell shows follows the player.
 fn emit_changed() {
     CONNECTION.with(|cell| {
@@ -334,18 +350,7 @@ fn emit_changed() {
         changed.insert_value("CanPause", &loaded.to_variant());
         changed.insert_value("CanSeek", &loaded.to_variant());
         changed.insert_value("Volume", &player.volume().to_variant());
-        let params = glib::Variant::tuple_from_iter([
-            PLAYER.to_variant(),
-            changed.end(),
-            Vec::<String>::new().to_variant(),
-        ]);
-        let _ = connection.emit_signal(
-            None,
-            PATH,
-            "org.freedesktop.DBus.Properties",
-            "PropertiesChanged",
-            Some(&params),
-        );
+        properties_changed(connection, &changed);
         // The cover of a new track is often still downloading at this point:
         // fetch it, and send the metadata again once it is there.
         fetch_missing_cover();
@@ -361,18 +366,7 @@ fn emit_volume(volume: f64) {
         };
         let changed = glib::VariantDict::new(None);
         changed.insert_value("Volume", &volume.to_variant());
-        let params = glib::Variant::tuple_from_iter([
-            PLAYER.to_variant(),
-            changed.end(),
-            Vec::<String>::new().to_variant(),
-        ]);
-        let _ = connection.emit_signal(
-            None,
-            PATH,
-            "org.freedesktop.DBus.Properties",
-            "PropertiesChanged",
-            Some(&params),
-        );
+        properties_changed(connection, &changed);
     });
 }
 
@@ -456,16 +450,6 @@ mod tests {
         assert_eq!(
             bus_name(),
             "org.mpris.MediaPlayer2.io.github.tomaszbojanowski.Vumi"
-        );
-    }
-
-    /// Flatpak lets an app own "org.mpris.MediaPlayer2." followed by its own
-    /// app ID without an --own-name, so the name is built from APP_ID alone.
-    #[test]
-    fn the_bus_name_is_the_one_flatpak_allows_by_default() {
-        assert_eq!(
-            bus_name(),
-            format!("org.mpris.MediaPlayer2.{}", crate::APP_ID)
         );
     }
 }

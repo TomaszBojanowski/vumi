@@ -20,7 +20,7 @@ use crate::shelf::{add_arrows, connect_arrows, connect_drag, connect_wheel, fill
 const SHELF_SIZE: usize = 12;
 
 /// How many albums "Continue Listening" shows: as many as the history keeps.
-const TILES: usize = 10;
+const TILES: usize = crate::resume::SIZE;
 
 /// Where the album of a "Continue Listening" tile stopped, and its songs.
 pub(crate) struct TileData {
@@ -610,12 +610,10 @@ impl StartPage {
         let server = client.server_key();
         glib::spawn_future_local(async move {
             let album_id = played.album_id.clone();
-            let songs = crate::runtime()
+            let read = crate::runtime()
                 .spawn_blocking(move || crate::library::load_album_songs(&server, &album_id))
-                .await
-                .ok()
-                .and_then(Result::ok)
-                .unwrap_or_default();
+                .await;
+            let songs = crate::library::or_log(read).unwrap_or_default();
             let Some(page) = page.upgrade() else {
                 return;
             };
@@ -660,7 +658,11 @@ impl StartPage {
             }
             let songs = match result {
                 Ok(Ok(songs)) => songs,
-                _ => Vec::new(),
+                Ok(Err(e)) => {
+                    eprintln!("Could not fetch similar songs: {e}");
+                    Vec::new()
+                }
+                Err(_) => Vec::new(),
             };
             page.show_similar(&title, &album_id, songs, client);
         });

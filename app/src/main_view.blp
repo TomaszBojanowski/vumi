@@ -50,7 +50,7 @@ template $VumiMainView: Adw.NavigationPage {
               menu-model: main_menu;
             }
 
-            // Runs app.sync; a spinner while a sync runs (set_syncing, main_view.rs).
+            // Runs app.sync; turns while a sync runs (set_syncing, main_view.rs).
             [end]
             Button sync_button {
               icon-name: "view-refresh-symbolic";
@@ -104,7 +104,7 @@ template $VumiMainView: Adw.NavigationPage {
         min-sidebar-width: 280;
         max-sidebar-width: 380;
 
-        sidebar: $VumiQueuePage queue_page {};
+        sidebar: $VumiQueuePage {};
 
         content: Box {
         orientation: vertical;

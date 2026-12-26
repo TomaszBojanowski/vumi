@@ -15,10 +15,8 @@ use crate::player;
 /// The settings key; one (album, song, seconds) entry per album.
 const KEY: &str = "played-albums";
 
-/// How many albums are remembered. The Last Played card needs the newest one
-/// that is not in the player; the rest stand in for albums that have left
-/// the library since.
-const SIZE: usize = 10;
+/// How many albums are remembered: as many as "Continue Listening" shows.
+pub(crate) const SIZE: usize = 10;
 
 /// Where playback of one album stopped.
 pub(crate) struct Played {
@@ -124,7 +122,7 @@ fn remember(settings: &gio::Settings, song: &subsonic::Song, seconds: f64) {
     played.retain(|(album, _, _)| album != album_id);
     played.insert(0, (album_id.to_owned(), song.id.clone(), seconds as u32));
     played.truncate(SIZE);
-    // A change that moved nothing (the volume, say) writes nothing.
+    // Unchanged (saved twice in the same second, say): nothing is written.
     if played != old {
         let _ = settings.set_value(KEY, &played.to_variant());
     }

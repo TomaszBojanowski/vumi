@@ -75,7 +75,7 @@ mod imp {
                 };
             }
             let stacked = self.stacks(for_size);
-            let (a_h, _) = height(&arrows, -1);
+            let a_h = height(&arrows, -1);
             let play_width = if for_size < 0 {
                 -1
             } else if stacked {
@@ -83,7 +83,7 @@ mod imp {
             } else {
                 (for_size - a_nat - spacing).max(p_min)
             };
-            let (p_h, _) = height(&play, play_width);
+            let p_h = height(&play, play_width);
             let h = if stacked {
                 a_h + spacing + p_h
             } else {
@@ -104,15 +104,15 @@ mod imp {
                 child.size_allocate(&gtk::Allocation::new(x, y, w, h), -1);
             };
             let (_, a_nat) = width(&arrows);
-            let (a_h, _) = height(&arrows, a_nat);
+            let a_h = height(&arrows, a_nat);
             if self.stacks(width_now) {
                 place(&arrows, 0, 0, a_nat, a_h);
-                let (p_h, _) = height(&play, width_now);
+                let p_h = height(&play, width_now);
                 place(&play, 0, a_h + spacing, width_now, p_h);
             } else {
                 let (p_min, p_nat) = width(&play);
                 let p_w = (width_now - a_nat - spacing).clamp(p_min, p_nat.max(p_min));
-                let (p_h, _) = height(&play, p_w);
+                let p_h = height(&play, p_w);
                 place(&arrows, 0, (height_now - a_h) / 2, a_nat, a_h);
                 place(&play, a_nat + spacing, (height_now - p_h) / 2, p_w, p_h);
             }
@@ -137,9 +137,8 @@ mod imp {
         (min, nat)
     }
 
-    fn height(widget: &gtk::Widget, for_width: i32) -> (i32, i32) {
-        let (min, nat, _, _) = widget.measure(gtk::Orientation::Vertical, for_width);
-        (min, nat)
+    fn height(widget: &gtk::Widget, for_width: i32) -> i32 {
+        widget.measure(gtk::Orientation::Vertical, for_width).0
     }
 }
 

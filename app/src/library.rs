@@ -649,6 +649,19 @@ const ALBUM_SONGS: &str = "SELECT id, title, artist, track, disc_number, album, 
  FROM songs WHERE server = ?1 AND album_id = ?2
  ORDER BY COALESCE(disc_number, 1), COALESCE(track, 0), position";
 
+/// What a read of the database off the main thread gave; why it failed goes to
+/// the log.
+pub(crate) fn or_log<T>(read: Result<rusqlite::Result<T>, tokio::task::JoinError>) -> Option<T> {
+    match read {
+        Ok(Ok(found)) => Some(found),
+        Ok(Err(e)) => {
+            eprintln!("Could not read the library database: {e}");
+            None
+        }
+        Err(_) => None,
+    }
+}
+
 /// What a search or the favourites found: album ids (the albums themselves
 /// are in memory) and songs, in the order search() and load_starred() give.
 pub(crate) struct SearchResults {

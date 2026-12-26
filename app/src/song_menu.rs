@@ -280,7 +280,7 @@ pub(crate) fn play_radio(
     done: impl FnOnce() + 'static,
 ) {
     let widget = widget.upcast_ref::<gtk::Widget>().downgrade();
-    let command = player::get().command_id();
+    let command = player::get().start_request();
     glib::spawn_future_local(async move {
         let request = client.clone();
         let id = seed.id.clone();

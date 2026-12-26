@@ -9,10 +9,10 @@
 use std::cell::{Cell, RefCell};
 
 /// A radio needs at least this many songs besides the one it starts from.
-pub(crate) const MIN_RADIO: usize = 5;
+const MIN_RADIO: usize = 5;
 
 /// The "Similar to …" shelf needs at least this many albums.
-pub(crate) const MIN_SHELF: usize = 3;
+const MIN_SHELF: usize = 3;
 
 /// Songs asked for when checking whether the server gives any.
 const PROBE_COUNT: u32 = 10;
@@ -51,7 +51,7 @@ pub(crate) fn shelf_shows(albums: usize) -> bool {
 /// The server's answers to the probe, in order (Some(n): n songs, None: the
 /// request failed): Some(true) as soon as one gave songs, Some(false) when all
 /// answered and gave none, None (keep what is known) otherwise.
-pub(crate) fn probe_verdict(answers: &[Option<usize>]) -> Option<bool> {
+fn probe_verdict(answers: &[Option<usize>]) -> Option<bool> {
     if answers.iter().any(|a| a.is_some_and(|n| n > 0)) {
         return Some(true);
     }
@@ -127,7 +127,7 @@ pub(crate) fn check(client: subsonic::Client, seeds: Vec<String>) {
                 Err(_) => None,
             };
             answers.push(answer);
-            if answer.is_some_and(|n| n > 0) || answer.is_none() {
+            if answer != Some(0) {
                 break;
             }
         }
