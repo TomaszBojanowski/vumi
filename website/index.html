@@ -42,7 +42,7 @@
 </header>
 
 <main>
-  <section class="shots" aria-label="Screenshots">
+  <section class="shots" aria-label="Screenshots" data-sekcja="sekcja-zrzuty">
     <figure class="shot main-shot">
       <a href="screenshots/light-1-start.webp" data-zoom>
         <picture>
@@ -113,7 +113,7 @@
     <p class="note"><a href="https://github.com/TomaszBojanowski/vumi/blob/main/data/screenshots/CREDITS.md" data-licz="github">Credits and licenses for the album covers shown in the screenshots</a>.</p>
   </section>
 
-  <section class="tuner" aria-labelledby="tuner-title">
+  <section class="tuner" aria-labelledby="tuner-title" data-sekcja="sekcja-tuner">
     <div class="tuner-text">
       <h2 id="tuner-title">The Tuner</h2>
       <p>On the Start page, drag the needle along the years in your library to see the albums from each one. Play This Year plays a random mix of songs from the year you pick.</p>
@@ -126,7 +126,7 @@
     </a>
   </section>
 
-  <section class="speed" aria-labelledby="speed-title">
+  <section class="speed" aria-labelledby="speed-title" data-sekcja="sekcja-szybkosc">
     <h2 id="speed-title">Speed</h2>
     <p class="lead">A native GTK 4 app written in Rust, with no web browser inside. Measured on a library of 651 albums and 11,333 songs, from a Navidrome 0.66 server on the local network:</p>
     <ul class="stats">
@@ -139,7 +139,7 @@
     <p class="note">Vumi 0.3.0, medians of 3 runs on a PC with an AMD Ryzen 7 9700X, in a test compositor at 120 Hz. First login is timed from the last click, once Vumi has found the server.</p>
   </section>
 
-  <section class="features" aria-labelledby="features-title">
+  <section class="features" aria-labelledby="features-title" data-sekcja="sekcja-funkcje">
     <h2 id="features-title">Features</h2>
     <ul class="cards">
       <li class="card">
@@ -195,7 +195,7 @@
     </ul>
   </section>
 
-  <section class="requirements" aria-labelledby="requirements-title">
+  <section class="requirements" aria-labelledby="requirements-title" data-sekcja="sekcja-wymagania">
     <h2 id="requirements-title">Requirements</h2>
     <ul class="needs">
       <li>
@@ -220,7 +220,7 @@
 <footer>
   <div class="wrap">
     <p>Vumi is free software, released under the <a href="https://www.gnu.org/licenses/gpl-3.0.html">GNU General Public License, version 3 or later</a>.</p>
-    <p>This page counts visits and clicks with self-hosted Umami, without cookies.</p>
+    <p>This page counts visits, clicks and the sections people reach with self-hosted Umami, without cookies.</p>
     <ul class="links">
       <li><a href="https://github.com/TomaszBojanowski/vumi" data-licz="github">Source code</a></li>
       <li><a href="https://github.com/TomaszBojanowski/vumi/issues" data-licz="github">Report an issue</a></li>
@@ -240,6 +240,17 @@ document.addEventListener("click", (e) => {
   const el = e.target.closest("[data-licz]");
   if (el && window.umami) umami.track(el.dataset.licz);
 }, true);
+const timers = new Map();
+const io = new IntersectionObserver((entries) => {
+  for (const e of entries) {
+    clearTimeout(timers.get(e.target));
+    if (e.isIntersecting) timers.set(e.target, setTimeout(() => {
+      io.unobserve(e.target);
+      if (window.umami) umami.track(e.target.dataset.sekcja);
+    }, 2000));
+  }
+}, { rootMargin: "-50% 0px -50% 0px" });
+document.querySelectorAll("[data-sekcja]").forEach((s) => io.observe(s));
 
 // A screenshot opens over the page, light or dark as shown there. Esc, the
 // button or a click closes it.
