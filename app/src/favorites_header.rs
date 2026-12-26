@@ -96,6 +96,14 @@ mod imp {
                 library::or_log(read.await)
             });
             self.buttons.append(&button);
+            let header = self.obj().downgrade();
+            downloads::watch(move || {
+                let Some(header) = header.upgrade() else {
+                    return false;
+                };
+                header.show_usable();
+                true
+            });
             let _ = self.download_button.set(button);
         }
     }
@@ -112,6 +120,15 @@ glib::wrapper! {
 impl FavoritesHeader {
     pub(crate) fn new() -> Self {
         glib::Object::new()
+    }
+
+    /// Play and Shuffle play the songs: they are on while one of them can play.
+    fn show_usable(&self) {
+        let imp = self.imp();
+        let songs = imp.songs.borrow();
+        let any = songs.as_deref().is_some_and(crate::downloads::any_playable);
+        imp.play_button.set_sensitive(any);
+        imp.shuffle_button.set_sensitive(any);
     }
 
     /// Shows what the Favorites hold: the starred albums (for the collage
@@ -138,13 +155,11 @@ impl FavoritesHeader {
         }
         imp.summary.set_label(&parts.join(" · "));
 
-        // The buttons play the songs: without any, there is nothing to play.
-        imp.play_button.set_sensitive(!songs.is_empty());
-        imp.shuffle_button.set_sensitive(!songs.is_empty());
         if let Some(button) = imp.download_button.get() {
             button.set_visible(!songs.is_empty() || !albums.is_empty());
         }
         imp.songs.replace(Some(songs.into()));
+        self.show_usable();
         imp.client.replace(client.clone());
 
         // The covers of the starred albums, then of the albums of the starred

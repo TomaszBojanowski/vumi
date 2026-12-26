@@ -179,6 +179,14 @@ const SCENARIOS: &[Scenario] = &[
         "downloads follow the server, and keep what it no longer has",
         downloads_follow_the_server,
     ),
+    (
+        "without a connection only what is downloaded can be started",
+        only_downloads_start_without_a_connection,
+    ),
+    (
+        "a downloaded playlist opens and plays after a start without the server",
+        a_downloaded_playlist_plays_after_an_offline_start,
+    ),
 ];
 
 fn check(holds: bool, what: impl Into<String>) -> Outcome {
@@ -1569,4 +1577,194 @@ fn downloads_follow_the_server() -> Outcome {
     let emptied = run_until(LONG, || here().is_empty());
     window.destroy();
     check(emptied, "logging out left files")
+}
+
+/// The album page on screen in the Library section, with its songs.
+fn open_album(main: &MainView, id: &str) -> Result<crate::album_page::AlbumPage, String> {
+    main.imp().views.set_visible_child_name("library");
+    let album = subsonic::Album {
+        id: id.into(),
+        ..album()
+    };
+    main.open_album_from(main, album);
+    let page = || {
+        let page = main.imp().library_nav.visible_page();
+        let page = page.and_downcast::<crate::album_page::AlbumPage>()?;
+        let loaded = page.album_id() == id && page.imp().play_buttons.get().is_some();
+        loaded.then_some(page)
+    };
+    run_until(LONG, || page().is_some());
+    page().ok_or_else(|| format!("no page of {id}"))
+}
+
+/// Downloads the album, the playlist or the Favorites under `root`.
+fn download(root: &impl IsA<gtk::Widget>) -> Outcome {
+    let there = |name| button(root, name).is_ok_and(|button| button.get_visible());
+    run_until(LONG, || there("Download"));
+    button(root, "Download")?.emit_clicked();
+    check(
+        run_until(LONG, || there("Remove Download")),
+        "the download did not come",
+    )
+}
+
+fn only_downloads_start_without_a_connection() -> Outcome {
+    let music = Music::start(&["t1", "s2"]);
+    let (window, main) = synced_view(&music)?;
+    let player = crate::player::get();
+    let account = music.client().server_key();
+    for id in ["t2", "s1"] {
+        crate::library::set_starred(&account, false, id, true).map_err(|e| e.to_string())?;
+    }
+    main.refresh_favorites();
+    let favorites = main.imp().favorites_header.get().ok_or("no Favorites")?;
+    let playlist = open_playlist(&main, &music)?;
+    let other = open_album(&main, "al2")?;
+    let album = open_album(&main, "al")?;
+    let radio = button(&album, "Play Similar Songs")?;
+    let ready =
+        || favorites.imp().play_button.is_sensitive() && playlist.imp().play_button.is_sensitive();
+    check(run_until(LONG, ready), "nothing to play online")?;
+
+    // Play and Shuffle of the album, the other album, the playlist and the
+    // Favorites.
+    let on = || -> Vec<(bool, bool)> {
+        let of = |page: &crate::album_page::AlbumPage| {
+            let buttons = page.imp().play_buttons.get();
+            buttons.map_or((false, false), |(play, shuffle)| {
+                (play.is_sensitive(), shuffle.is_sensitive())
+            })
+        };
+        let (list, stars) = (playlist.imp(), favorites.imp());
+        vec![
+            of(&album),
+            of(&other),
+            (
+                list.play_button.is_sensitive(),
+                list.shuffle_button.is_sensitive(),
+            ),
+            (
+                stars.play_button.is_sensitive(),
+                stars.shuffle_button.is_sensitive(),
+            ),
+        ]
+    };
+    let (yes, no) = ((true, true), (false, false));
+    crate::reconnect::set_offline(true);
+    check(
+        on() == [no; 4],
+        format!("nothing is downloaded: {:?}", on()),
+    )?;
+    check(!radio.is_sensitive(), "Radio is on without a connection")?;
+    crate::reconnect::set_offline(false);
+    check(
+        on() == [yes; 4] && radio.is_sensitive(),
+        format!("back: {:?}", on()),
+    )?;
+
+    download(&album)?;
+    crate::reconnect::set_offline(true);
+    check(
+        on() == [yes, no, yes, yes],
+        format!("one album is downloaded: {:?}", on()),
+    )?;
+    let queued = || -> Vec<String> { player.queue().iter().map(|s| s.id.clone()).collect() };
+    for shuffle in [false, true] {
+        let list = playlist.imp();
+        let button = if shuffle {
+            &list.shuffle_button
+        } else {
+            &list.play_button
+        };
+        button.emit_clicked();
+        check(queued() == ["s2"], format!("the playlist: {:?}", queued()))?;
+        let stars = favorites.imp();
+        let button = if shuffle {
+            &stars.shuffle_button
+        } else {
+            &stars.play_button
+        };
+        button.emit_clicked();
+        check(queued() == ["s1"], format!("Favorites: {:?}", queued()))?;
+    }
+
+    // An album that plays from what has come of it can still be paused.
+    crate::reconnect::set_offline(false);
+    other
+        .imp()
+        .play_buttons
+        .get()
+        .ok_or("no Play")?
+        .0
+        .emit_clicked();
+    let plays = run_until(LONG, || player.is_playing());
+    crate::reconnect::set_offline(true);
+    check(
+        plays && on()[1] == (true, false),
+        format!("Pause of what plays: {plays}, {:?}", on()),
+    )?;
+    crate::reconnect::set_offline(false);
+    check(on() == [yes; 4], format!("back again: {:?}", on()))?;
+    player.reset();
+    window.destroy();
+    Ok(())
+}
+
+fn a_downloaded_playlist_plays_after_an_offline_start() -> Outcome {
+    let music = Music::start(&["s1", "t1"]);
+    let (window, main) = synced_view(&music)?;
+    let page = open_playlist(&main, &music)?;
+    run_until(LONG, || !songs_of(&page).is_empty());
+    download(&page)?;
+    window.destroy();
+    let player = crate::player::get();
+    player.reset();
+
+    // The next start, the server gone.
+    let main = MainView::new();
+    let window = self::window(&main);
+    main.load_cached(music.client().server_key());
+    main.show_offline_message("gone");
+    main.imp().views.set_visible_child_name("playlists");
+    let section = main.imp().playlists_page.get();
+    let listed = run_until(LONG, || section.badge_number() == 1);
+    check(listed, "the Playlists section is empty")?;
+    let grid = main.imp().playlists_grid.get();
+    let play = button(&grid, "Play")?;
+    check(play.is_sensitive(), "its Play is off")?;
+    play.emit_clicked();
+    check(
+        run_until(LONG, || player.is_playing()) && player.queue().len() == 2,
+        "its Play does nothing",
+    )?;
+    player.reset();
+
+    let card = all(&grid, &|widget| widget.has_css_class("playlist-card"));
+    let card = card.into_iter().next().and_downcast::<gtk::Button>();
+    card.ok_or("no card")?.emit_clicked();
+    let nav = main.imp().views.child_by_name("playlists");
+    let nav = nav.and_downcast::<adw::NavigationView>().ok_or("no list")?;
+    let page = nav.visible_page().and_downcast::<PlaylistPage>();
+    let page = page.ok_or("the card opens nothing")?;
+    let shown = run_until(LONG, || songs_of(&page) == ["s1", "t1"]);
+    check(shown, format!("on its page: {:?}", songs_of(&page)))?;
+    page.imp().play_button.emit_clicked();
+    let plays = run_until(LONG, || player.is_playing());
+    player.reset();
+    // In Downloads its row fits one line at 360 px: no number of songs.
+    main.imp().views.set_visible_child_name("downloads");
+    let row = || {
+        let section = main.imp().downloads_page.child();
+        let rows = all(&section, &|widget| widget.is::<adw::ActionRow>());
+        let row = rows.into_iter().next().and_downcast::<adw::ActionRow>();
+        row.and_then(|row| row.subtitle()).map(String::from)
+    };
+    run_until(LONG, || row().is_some());
+    let text = row().unwrap_or_default();
+    window.destroy();
+    check(plays, "Play on its page does nothing")?;
+    check(
+        text.starts_with("Playlist · ") && text.matches('·').count() == 1,
+        format!("its row: {text}"),
+    )
 }

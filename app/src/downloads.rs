@@ -112,6 +112,11 @@ pub(crate) fn can_play(song_id: &str) -> bool {
     !reconnect::is_offline() || file(song_id).is_some()
 }
 
+/// Whether any of `songs` can play now: without one, Play and Shuffle are off.
+pub(crate) fn any_playable(songs: &[subsonic::Song]) -> bool {
+    songs.iter().any(|song| can_play(&song.id))
+}
+
 /// How a song that can play, or cannot, is drawn in a list.
 pub(crate) fn opacity(can_play: bool) -> f64 {
     if can_play { 1.0 } else { 0.45 }
@@ -166,6 +171,25 @@ pub(crate) fn playlist(id: &str) -> Option<subsonic::PlaylistWithSongs> {
         owner: None,
         readonly: Some(true),
     })
+}
+
+/// The downloaded playlists by name, for when the server has not told its own.
+pub(crate) fn playlists() -> Vec<subsonic::Playlist> {
+    let mut entries = entries();
+    entries.retain(|entry| entry.key.kind == Kind::Playlist);
+    entries.sort_by_cached_key(|entry| library::fold(&entry.name));
+    let playlists = entries.into_iter().map(|entry| subsonic::Playlist {
+        song_count: Some(entry.song_ids.len() as u32),
+        duration: Some(songs(&entry).iter().filter_map(|song| song.duration).sum()),
+        id: entry.key.id,
+        name: entry.name,
+        comment: None,
+        created: None,
+        cover_art: entry.cover_art,
+        owner: None,
+        readonly: Some(true),
+    });
+    playlists.collect()
 }
 
 /// The Favorites as a download: the starred songs, and those of the starred

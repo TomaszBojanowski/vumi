@@ -1941,7 +1941,10 @@ impl MainView {
     /// the card opens the playlist page.
     fn refresh_playlists(&self) {
         let imp = self.imp();
-        let playlists = imp.playlists.borrow().clone();
+        let mut playlists = imp.playlists.borrow().clone();
+        if playlists.is_empty() && crate::reconnect::is_offline() {
+            playlists = crate::downloads::playlists();
+        }
         let client = imp.client.borrow().clone();
         let columns: usize = if imp.playlists_two_columns.get() {
             2
@@ -2047,6 +2050,21 @@ impl MainView {
                         view.play_playlist(&id);
                     }
                 });
+                let id = playlist.id.clone();
+                let play = play.downgrade();
+                let show = move || {
+                    let Some(play) = play.upgrade() else {
+                        return false;
+                    };
+                    let stored = crate::downloads::playlist(&id);
+                    play.set_sensitive(
+                        !crate::reconnect::is_offline()
+                            || stored.is_some_and(|p| crate::downloads::any_playable(&p.entry)),
+                    );
+                    true
+                };
+                show();
+                crate::downloads::watch(show);
             }
 
             let row = gtk::Box::builder().spacing(16).build();
@@ -2099,15 +2117,16 @@ impl MainView {
     /// Plays a playlist from its first song, fetched from the server; offline
     /// as downloaded.
     fn play_playlist(&self, id: &str) {
-        let Some(client) = self.imp().client.borrow().clone() else {
-            return;
-        };
+        let client = self.imp().client.borrow().clone();
         let stored = crate::downloads::playlist(id).filter(|_| self.is_offline());
         if let Some(playlist) = stored {
             let of = crate::player::QueueOf::Songs;
-            crate::player::play_list(Some(client), playlist.entry.into(), false, of);
+            crate::player::play_list(client, playlist.entry.into(), false, of);
             return;
         }
+        let Some(client) = client else {
+            return;
+        };
         let id = id.to_owned();
         let command = crate::player::get().start_request();
         let view = self.downgrade();
@@ -2184,6 +2203,17 @@ impl MainView {
             true
         };
         crate::downloads::watch(show.clone());
+        // The server has not told its playlists: those downloaded are listed.
+        let view = self.downgrade();
+        crate::downloads::watch(move || {
+            let Some(view) = view.upgrade() else {
+                return false;
+            };
+            if view.imp().playlists.borrow().is_empty() && crate::reconnect::is_offline() {
+                view.refresh_playlists();
+            }
+            true
+        });
         self.imp().views.connect_visible_child_notify(move |_| {
             show();
         });

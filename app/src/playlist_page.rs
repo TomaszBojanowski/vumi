@@ -207,6 +207,18 @@ impl PlaylistPage {
             true
         });
 
+        let weak = page.downgrade();
+        downloads::watch(move || {
+            let Some(page) = weak.upgrade() else {
+                return false;
+            };
+            // An error over the songs has switched them off (show_error).
+            if page.imp().results.is_visible() {
+                page.show_usable(&page.shown().unwrap_or_default());
+            }
+            true
+        });
+
         // Without a client the first connection is still on its way.
         let stored =
             downloads::playlist(id).filter(|_| client.is_none() || reconnect::is_offline());
@@ -462,11 +474,17 @@ impl PlaylistPage {
         }
         let imp = self.imp();
         imp.details.set_label(&parts.join(" · "));
-        imp.play_button.set_sensitive(!songs.is_empty());
-        imp.shuffle_button.set_sensitive(!songs.is_empty());
+        self.show_usable(songs);
         if let Some(button) = imp.download_button.borrow().as_ref() {
             button.set_visible(!songs.is_empty());
         }
+    }
+
+    /// Play and Shuffle are on while something here can play.
+    fn show_usable(&self, songs: &[subsonic::Song]) {
+        let any = downloads::any_playable(songs);
+        self.imp().play_button.set_sensitive(any);
+        self.imp().shuffle_button.set_sensitive(any);
     }
 
     /// What the list's Remove, Move Up, Move Down and dragging do.

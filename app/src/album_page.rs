@@ -99,6 +99,10 @@ mod imp {
         /// The icon and the names of the Play pill, which becomes Pause /
         /// Resume for this album.
         pub play: RefCell<Option<(gtk::Image, gtk::Stack)>>,
+        /// Play and Shuffle.
+        pub play_buttons: OnceCell<(gtk::Button, gtk::Button)>,
+        /// The Radio button waits for the server's answer.
+        pub radio_asks: Cell<bool>,
         /// The track row under the mouse pointer: its star takes clicks.
         pub hovered: RefCell<Option<gtk::Widget>>,
     }
@@ -349,6 +353,7 @@ impl AlbumPage {
                 for track in page.imp().rows.borrow().iter() {
                     track.show_playable();
                 }
+                page.show_usable();
                 true
             });
         }
@@ -894,6 +899,28 @@ impl AlbumPage {
             icon.set_icon_name(Some(image));
             names.set_visible_child_name(name);
         }
+        self.show_usable();
+    }
+
+    /// Play and Shuffle are on while something here can play, Radio while the
+    /// server can be asked. Play is also Pause for this album, always on.
+    fn show_usable(&self) {
+        let imp = self.imp();
+        let Some((play, shuffle)) = imp.play_buttons.get() else {
+            return;
+        };
+        let songs = imp.queue.borrow();
+        let any = songs.as_deref().is_some_and(downloads::any_playable);
+        let player = player::get();
+        let plays = player.is_active()
+            && player
+                .current()
+                .is_some_and(|s| s.album_id.as_deref() == Some(imp.album_id.borrow().as_str()));
+        play.set_sensitive(any || plays);
+        shuffle.set_sensitive(any);
+        if let Some(radio) = imp.radio.borrow().as_ref() {
+            radio.set_sensitive(!crate::reconnect::is_offline() && !imp.radio_asks.get());
+        }
     }
 }
 
@@ -1247,6 +1274,7 @@ impl AlbumPage {
         imp.actions.append(&shuffle_button);
         imp.actions.append(&radio_button);
         imp.radio.replace(Some(radio_button));
+        let _ = imp.play_buttons.set((play_button, shuffle_button));
         let page = self.downgrade();
         let key = Key::new(Kind::Album, album_id);
         let button = download_button::for_actions(&*imp.actions, key, move || {
@@ -1443,11 +1471,13 @@ impl AlbumPage {
         let seed = queue[fastrand::usize(..queue.len())].clone();
         // One request at a time: the button waits for the answer.
         let give_focus_back = crate::a11y::keep_focus(button);
-        button.set_sensitive(false);
-        let button = button.downgrade();
+        self.imp().radio_asks.set(true);
+        self.show_usable();
+        let page = self.downgrade();
         crate::song_menu::play_radio(self, client, seed, move || {
-            if let Some(button) = button.upgrade() {
-                button.set_sensitive(true);
+            if let Some(page) = page.upgrade() {
+                page.imp().radio_asks.set(false);
+                page.show_usable();
                 give_focus_back();
             }
         });
