@@ -1620,6 +1620,19 @@ impl MainView {
         self.imp().playlists.borrow().clone()
     }
 
+    /// Songs were added to the playlist `id`: its card and its open pages
+    /// follow.
+    pub(crate) fn playlist_grew(&self, id: &str, client: &subsonic::Client) {
+        self.sync_playlists();
+        for page in self.open_pages() {
+            if let Some(page) = page.downcast_ref::<crate::playlist_page::PlaylistPage>()
+                && page.playlist_id() == id
+            {
+                page.reload(client.clone());
+            }
+        }
+    }
+
     /// Fetches the playlists; the list is rebuilt from them.
     pub(crate) fn sync_playlists(&self) {
         let Some(client) = self.imp().client.borrow().clone() else {

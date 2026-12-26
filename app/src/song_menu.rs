@@ -433,8 +433,10 @@ fn choose_playlist(parent: &gtk::Widget, song: subsonic::Song, client: subsonic:
                     return;
                 };
                 dialog.close();
+                let client = client.clone();
                 let request = client.clone();
                 let id = id.clone();
+                let playlist = id.clone();
                 let song_id = song_id.clone();
                 let name = name.clone();
                 glib::spawn_future_local(async move {
@@ -446,7 +448,7 @@ fn choose_playlist(parent: &gtk::Widget, song: subsonic::Song, client: subsonic:
                     match result {
                         Ok(Ok(())) => {
                             crate::toast_with_name(&main, &gettext("Added to “{name}”"), &name);
-                            main.sync_playlists();
+                            main.playlist_grew(&playlist, &client);
                         }
                         _ => crate::toast(&main, &gettext("Could not add to playlist")),
                     }

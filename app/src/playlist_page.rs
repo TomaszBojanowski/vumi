@@ -294,21 +294,39 @@ impl PlaylistPage {
         }
     }
 
+    /// Songs were added to the playlist elsewhere: they are fetched. With
+    /// changes on their way nothing is: those compare the page with the
+    /// server's list themselves (send).
+    pub(crate) fn reload(&self, client: subsonic::Client) {
+        let imp = self.imp();
+        if imp.sending.get().is_none() && imp.queue.borrow().is_empty() {
+            self.load(client, self.playlist_id());
+        }
+    }
+
     fn load(&self, client: subsonic::Client, id: String) {
+        let changes = self.imp().next_number.get();
         let page = self.downgrade();
         let client_for_page = client.clone();
         glib::spawn_future_local(async move {
             let result = runtime()
                 .spawn(async move { client.playlist(&id).await })
                 .await;
-            let Some(page) = page.upgrade() else {
+            // Changed on the page meanwhile: the answer may be from before.
+            let Some(page) = page
+                .upgrade()
+                .filter(|page| page.imp().next_number.get() == changes)
+            else {
                 return;
             };
             match result {
                 Ok(Ok(playlist)) => page.show(playlist, client_for_page),
                 Ok(Err(e)) => {
                     eprintln!("Could not fetch the playlist: {e}");
-                    page.show_error(&error_message(&e));
+                    // The songs shown stay when they could not be fetched again.
+                    if page.imp().songs.borrow().is_none() {
+                        page.show_error(&error_message(&e));
+                    }
                 }
                 Err(_) => page.show_error(&gettext("Something went wrong. Please try again.")),
             }
