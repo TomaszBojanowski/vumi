@@ -194,7 +194,9 @@ pub(crate) fn star_button(
             Favorite::Song(id) => (false, id.clone()),
         };
 
-        // One request at a time: no second click can overtake this one.
+        // One request at a time: no second click can overtake this one. An
+        // insensitive button loses the focus: the keyboard gets it back below.
+        let by_keyboard = button.has_visible_focus();
         button.set_sensitive(false);
 
         let item = item.clone();
@@ -235,6 +237,9 @@ pub(crate) fn star_button(
                 return;
             };
             button.set_sensitive(true);
+            if by_keyboard && button.root().is_some_and(|root| root.focus().is_none()) {
+                button.grab_focus();
+            }
 
             if !confirmed {
                 reverting.set(true);
