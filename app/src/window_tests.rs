@@ -130,6 +130,10 @@ const SCENARIOS: &[Scenario] = &[
         "Clear works before any cover was saved",
         clear_works_before_any_cover_was_saved,
     ),
+    (
+        "an open playlist follows its name and comment",
+        an_open_playlist_follows_its_name_and_comment,
+    ),
 ];
 
 fn check(holds: bool, what: impl Into<String>) -> Outcome {
@@ -148,8 +152,10 @@ struct State {
     down: fn(&str) -> bool,
     /// How long every answer takes.
     delay: Duration,
-    /// The songs of playlist "p", by id.
+    /// The songs of playlist "p", by id, its name and its comment.
     playlist: Vec<String>,
+    name: &'static str,
+    comment: &'static str,
     /// How many covers were asked for.
     covers: u32,
 }
@@ -163,6 +169,8 @@ impl Music {
                 down: |_| false,
                 delay: Duration::ZERO,
                 playlist: playlist.iter().map(|id| id.to_string()).collect(),
+                name: "Evening",
+                comment: "",
                 covers: 0,
             })),
         };
@@ -240,9 +248,10 @@ fn answer(mut stream: TcpStream, state: &Mutex<State>) {
         )
     };
     let about = "Many words about it. ".repeat(100);
+    let (name, comment) = (state.name, state.comment);
     let playlist = |songs: &[String]| {
         format!(
-            r#","playlist":{{"id":"p","name":"Evening","owner":"user","songCount":{},"entry":[{}]}}"#,
+            r#","playlist":{{"id":"p","name":"{name}","comment":"{comment}","owner":"user","songCount":{},"entry":[{}]}}"#,
             songs.len(),
             songs_json(songs)
         )
@@ -996,4 +1005,31 @@ fn favorites_ask_again_for_missed_covers() -> Outcome {
 fn clear_works_before_any_cover_was_saved() -> Outcome {
     let _ = std::fs::remove_dir_all(glib::user_cache_dir().join("vumi").join("covers"));
     crate::covers::clear_cache().map_err(|e| e.to_string())
+}
+
+fn an_open_playlist_follows_its_name_and_comment() -> Outcome {
+    let music = Music::start(&["s1"]);
+    music.set(|state| state.comment = "Old words");
+    let (window, main) = main_view(&music);
+    let page = open_playlist(&main, &music)?;
+    let shown = || {
+        let imp = page.imp();
+        let comment = imp.comment.is_visible().then(|| imp.comment.label());
+        (page.title(), imp.name.label(), comment)
+    };
+    let is = |name: &str, comment: Option<&str>| {
+        run_until(LONG, || {
+            shown() == (name.into(), name.into(), comment.map(Into::into))
+        })
+    };
+    check(is("Evening", Some("Old words")), "the page did not load")?;
+    music.set(|state| (state.name, state.comment) = ("Morning", "New words"));
+    main.playlist_changed("p", &music.client());
+    let followed = is("Morning", Some("New words"));
+    check(followed, format!("the page shows {:?}", shown()))?;
+    music.set(|state| state.comment = "");
+    main.playlist_changed("p", &music.client());
+    let gone = is("Morning", None);
+    window.destroy();
+    check(gone, format!("a comment taken away: {:?}", shown()))
 }

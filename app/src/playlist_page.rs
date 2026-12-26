@@ -153,9 +153,7 @@ impl PlaylistPage {
         crate::offline_banner::attach(&page);
         let imp = page.imp();
 
-        page.set_title(name);
-        imp.name.set_label(name);
-        imp.name_now.replace(name.to_string());
+        page.show_name(name);
         imp.playlist_id.replace(id.to_string());
         imp.client.replace(Some(client.clone()));
         imp.results.set_empty(
@@ -365,10 +363,9 @@ impl PlaylistPage {
         imp.error_status.set_visible(false);
         imp.results.set_visible(true);
 
-        if let Some(comment) = playlist.comment.as_deref().filter(|c| !c.trim().is_empty()) {
-            imp.comment.set_label(comment);
-            imp.comment.set_visible(true);
-        }
+        let comment = playlist.comment.as_deref().unwrap_or_default();
+        imp.comment.set_label(comment);
+        imp.comment.set_visible(!comment.trim().is_empty());
 
         if let Some(cover) = playlist.cover_art.clone() {
             covers::load_for(
@@ -383,8 +380,14 @@ impl PlaylistPage {
             );
         }
 
-        imp.name_now.replace(playlist.name.clone());
+        self.show_name(&playlist.name);
         self.show_songs(playlist, client);
+    }
+
+    fn show_name(&self, name: &str) {
+        self.set_title(name);
+        self.imp().name.set_label(name);
+        self.imp().name_now.replace(name.to_owned());
     }
 
     /// The songs of `playlist` as the server has them, and what may be done
@@ -689,10 +692,7 @@ impl PlaylistPage {
             };
             match result {
                 Ok(Ok(())) => {
-                    let imp = page.imp();
-                    page.set_title(&name);
-                    imp.name.set_label(&name);
-                    imp.name_now.replace(name);
+                    page.show_name(&name);
                     if let Some(main) = MainView::of(&page) {
                         main.sync_playlists();
                     }
