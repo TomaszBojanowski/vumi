@@ -175,6 +175,10 @@ const SCENARIOS: &[Scenario] = &[
         "an album is downloaded, plays without a connection and is removed",
         an_album_is_downloaded_and_removed,
     ),
+    (
+        "downloads follow the server, and keep what it no longer has",
+        downloads_follow_the_server,
+    ),
 ];
 
 fn check(holds: bool, what: impl Into<String>) -> Outcome {
@@ -197,6 +201,9 @@ struct State {
     playlist: Vec<String>,
     name: &'static str,
     comment: &'static str,
+    /// The server no longer has these songs.
+    gone_songs: &'static [&'static str],
+    playlist_gone: bool,
     /// How many covers were asked for.
     covers: u32,
 }
@@ -212,6 +219,8 @@ impl Music {
                 playlist: playlist.iter().map(|id| id.to_string()).collect(),
                 name: "Evening",
                 comment: "",
+                gone_songs: &[],
+                playlist_gone: false,
                 covers: 0,
             })),
         };
@@ -315,6 +324,9 @@ fn answer(mut stream: TcpStream, state: &Mutex<State>) {
             state.covers += 1;
             String::new()
         }
+        "getPlaylist" if state.playlist_gone => {
+            r#","error":{"code":70,"message":"not found"}"#.to_owned()
+        }
         "getPlaylist" => playlist(&state.playlist),
         "updatePlaylist" => {
             for index in all("songIndexToRemove") {
@@ -347,14 +359,25 @@ fn answer(mut stream: TcpStream, state: &Mutex<State>) {
         ),
         "search3" => format!(
             r#","searchResult3":{{"song":[{}]}}"#,
-            songs_json(&["s1".into(), "s2".into(), "t1".into(), "t2".into()])
+            songs_json(
+                &["s1", "s2", "t1", "t2"]
+                    .into_iter()
+                    .filter(|id| !state.gone_songs.contains(id))
+                    .map(String::from)
+                    .collect::<Vec<_>>()
+            )
         ),
         "getArtistInfo2" => format!(r#","artistInfo2":{{"biography":"{about}"}}"#),
         "getAlbumInfo2" => format!(r#","albumInfo":{{"notes":"{about}"}}"#),
         _ => String::new(),
     };
+    let status = if content.starts_with(r#","error""#) {
+        "failed"
+    } else {
+        "ok"
+    };
     let body = format!(
-        r#"{{"subsonic-response":{{"status":"ok","version":"1.16.1","type":"test"{content}}}}}"#
+        r#"{{"subsonic-response":{{"status":"{status}","version":"1.16.1","type":"test"{content}}}}}"#
     );
     let _ = write!(
         stream,
@@ -452,7 +475,7 @@ fn songs_of(page: &PlaylistPage) -> Vec<String> {
 
 /// The playlist page, opened in the main view.
 fn open_playlist(main: &MainView, music: &Music) -> Result<PlaylistPage, String> {
-    let page = PlaylistPage::new("p", "Evening", music.client());
+    let page = PlaylistPage::new("p", "Evening", Some(music.client()));
     main.imp().views.set_visible_child_name("playlists");
     let nav = main
         .imp()
@@ -516,7 +539,7 @@ fn an_open_playlist_shows_a_song_added_elsewhere() -> Outcome {
 
 fn a_playlist_closed_at_once_sends_every_change() -> Outcome {
     let music = Music::start(&["s1", "s2", "s3", "s4"]);
-    let page = PlaylistPage::new("p", "Evening", music.client());
+    let page = PlaylistPage::new("p", "Evening", Some(music.client()));
     let window = window(&page);
     let loaded = run_until(LONG, || {
         page.imp().results.songs().is_some_and(|s| s.len() == 4)
@@ -777,7 +800,7 @@ fn a_failed_login_gives_the_keyboard_focus_back() -> Outcome {
 
 fn removing_a_song_keeps_the_keyboard_in_the_list() -> Outcome {
     let music = Music::start(&["s1", "s2", "s3", "s4"]);
-    let page = PlaylistPage::new("p", "Evening", music.client());
+    let page = PlaylistPage::new("p", "Evening", Some(music.client()));
     let window = window(&page);
     let results = page.imp().results.get();
     let loaded = run_until(LONG, || results.songs().is_some_and(|s| s.len() == 4));
@@ -1129,7 +1152,7 @@ fn a_star_that_fails_checks_the_connection() -> Outcome {
 
 fn a_narrow_playlist_has_narrow_margins() -> Outcome {
     let music = Music::start(&["s1"]);
-    let page = PlaylistPage::new("p", "Evening", music.client());
+    let page = PlaylistPage::new("p", "Evening", Some(music.client()));
     let window = window(&page);
     let results = page.imp().results.get();
     let loaded = run_until(LONG, || results.songs().is_some_and(|s| s.len() == 1));
@@ -1436,4 +1459,93 @@ fn an_album_is_downloaded_and_removed() -> Outcome {
     check(button(&page, "Download").is_ok(), "the page did not notice")?;
     window.destroy();
     Ok(())
+}
+
+fn downloads_follow_the_server() -> Outcome {
+    use crate::download_store::{Key, Kind};
+    use crate::downloads;
+    let music = Music::start(&["s1", "t1"]);
+    let (window, main) = synced_view(&music)?;
+    let key = Key {
+        kind: Kind::Playlist,
+        id: "p".into(),
+    };
+    let here = || -> Vec<&str> {
+        let all = ["s1", "s2", "t1", "t2"];
+        all.into_iter()
+            .filter(|id| downloads::file(id).is_some_and(|file| file.exists()))
+            .collect()
+    };
+    let complete = |key: &Key| {
+        let status = downloads::status(key);
+        matches!(status, Some(downloads::Status::Here { .. }))
+    };
+    let page = open_playlist(&main, &music)?;
+    run_until(LONG, || !songs_of(&page).is_empty());
+    button(&page, "Download")?.emit_clicked();
+    check(run_until(LONG, || complete(&key)), "no playlist")?;
+
+    // The Favorites: a starred album, one of its songs already here.
+    let account = music.client().server_key();
+    crate::library::set_starred(&account, true, "al2", true).map_err(|e| e.to_string())?;
+    main.refresh_favorites();
+    main.imp().views.set_visible_child_name("favorites");
+    let header = main.imp().views.child_by_name("favorites");
+    let header = header.ok_or("no Favorites")?;
+    let shown = run_until(LONG, || {
+        button(&header, "Download").is_ok_and(|button| button.get_visible())
+    });
+    check(shown, "no download button in Favorites")?;
+    button(&header, "Download")?.emit_clicked();
+    let came = run_until(LONG, || here() == ["s1", "t1", "t2"]);
+    check(came, format!("Favorites: {:?}", here()))?;
+
+    // The server has no star: t2 goes, t1 is still in the playlist.
+    main.sync_now();
+    let went = run_until(LONG, || here() == ["s1", "t1"]);
+    check(went, format!("without the star: {:?}", here()))?;
+
+    music.set(|state| state.playlist = vec!["s1".into(), "s2".into()]);
+    main.sync_playlists();
+    let follows = run_until(LONG, || here() == ["s1", "s2"]);
+    check(follows, format!("a changed playlist: {:?}", here()))?;
+
+    // On a metered connection a song that left goes, a new one waits.
+    crate::quality::set_metered(true);
+    music.set(|state| state.playlist = vec!["s1".into(), "t2".into()]);
+    main.sync_playlists();
+    let went = run_until(LONG, || here() == ["s1"]);
+    run_until(Duration::from_millis(500), || false);
+    let waits = here() == ["s1"];
+    crate::quality::set_metered(false);
+    downloads::go_on();
+    let came = run_until(LONG, || here() == ["s1", "t2"]);
+    check(went && waits && came, format!("metered: {:?}", here()))?;
+
+    // Gone from the server altogether, a song stays; so does the playlist.
+    music.set(|state| {
+        state.gone_songs = &["s1"];
+        state.playlist = vec!["t2".into()];
+    });
+    main.sync_now();
+    run_until(LONG, || !main.is_syncing());
+    let stays = run_until(LONG, || downloads::some_only_here(Some(&key))) && here() == ["s1", "t2"];
+    check(stays, format!("a song gone from the server: {:?}", here()))?;
+    music.set(|state| state.playlist_gone = true);
+    main.sync_playlists();
+    let gone = run_until(LONG, || {
+        let status = downloads::status(&key);
+        matches!(status, Some(downloads::Status::Here { gone: true, .. }))
+    });
+    check(gone && here() == ["s1", "t2"], "a playlist gone")?;
+
+    // Opened offline, it shows what is here.
+    crate::reconnect::set_offline(true);
+    let page = PlaylistPage::new("p", "Evening", None);
+    check(songs_of(&page) == ["t2", "s1"], "not shown offline")?;
+    crate::reconnect::set_offline(false);
+    downloads::log_out();
+    let emptied = run_until(LONG, || here().is_empty());
+    window.destroy();
+    check(emptied, "logging out left files")
 }

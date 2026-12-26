@@ -564,13 +564,7 @@ impl Preferences {
     }
 
     fn confirm_remove_downloads(&self) {
-        let mut text = gettext("The music is removed from this computer and stays on the server.");
-        if downloads::entries().iter().any(|entry| entry.gone) {
-            text = format!(
-                "{text} {}",
-                gettext("What is no longer on the server cannot be downloaded again.")
-            );
-        }
+        let text = crate::download_button::removal_text(None);
         let alert = adw::AlertDialog::new(Some(&gettext("Remove All Downloads?")), Some(&text));
         alert.add_responses(&[
             ("cancel", &gettext("Cancel")),

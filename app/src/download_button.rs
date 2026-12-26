@@ -4,6 +4,7 @@
 use adw::prelude::*;
 use gettextrs::gettext;
 use gtk::glib;
+use std::future::Future;
 
 use crate::download_store::{Key, Wanted};
 use crate::downloads::{self, Status};
@@ -13,10 +14,10 @@ const LARGE: u64 = 1_000_000_000;
 
 /// Adds the button at the end of `actions` and the line after them. The button
 /// downloads what `wanted` gives, stops that, or removes it.
-pub(crate) fn add_to(
+pub(crate) fn add_to<F: Future<Output = Option<Wanted>> + 'static>(
     actions: &gtk::Box,
     key: Key,
-    wanted: impl Fn() -> Option<Wanted> + 'static,
+    wanted: impl Fn() -> F + 'static,
 ) -> gtk::Button {
     let button = gtk::Button::builder()
         .valign(gtk::Align::Center)
@@ -53,9 +54,12 @@ pub(crate) fn add_to(
         let key = key.clone();
         button.connect_clicked(move |button| match downloads::status(&key) {
             None => {
-                if let Some(wanted) = wanted() {
-                    download(button, wanted);
-                }
+                let (wanted, button) = (wanted(), button.clone());
+                glib::spawn_future_local(async move {
+                    if let Some(wanted) = wanted.await {
+                        download(&button, wanted).await;
+                    }
+                });
             }
             Some(status) => remove(button, &key, status),
         });
@@ -146,22 +150,19 @@ pub(crate) fn size_text(status: Status) -> String {
 
 /// Downloads `wanted` if there is room for it; asks first when it is large or
 /// the connection is metered.
-fn download(near: &gtk::Button, wanted: Wanted) {
-    let near = near.clone();
-    glib::spawn_future_local(async move {
-        let lower = crate::settings().boolean("lower-quality-downloads");
-        let size = downloads::estimate(&wanted.songs, lower);
-        let free = downloads::free_space().await;
-        if free.is_some_and(|free| free < size) {
-            crate::toast(&near, &gettext("Not enough space on this computer"));
-            return;
-        }
-        let metered = crate::quality::is_metered();
-        if (size > LARGE || metered) && !ask(&near, &wanted.name, size, free, metered).await {
-            return;
-        }
-        downloads::add(wanted, metered);
-    });
+async fn download(near: &gtk::Button, wanted: Wanted) {
+    let lower = crate::settings().boolean("lower-quality-downloads");
+    let size = downloads::estimate(&wanted.songs, lower);
+    let free = downloads::free_space().await;
+    if free.is_some_and(|free| free < size) {
+        crate::toast(near, &gettext("Not enough space on this computer"));
+        return;
+    }
+    let metered = crate::quality::is_metered();
+    if (size > LARGE || metered) && !ask(near, &wanted.name, size, free, metered).await {
+        return;
+    }
+    downloads::add(wanted, metered);
 }
 
 async fn ask(near: &gtk::Button, name: &str, size: u64, free: Option<u64>, metered: bool) -> bool {
@@ -194,22 +195,17 @@ async fn ask(near: &gtk::Button, name: &str, size: u64, free: Option<u64>, meter
 
 /// Stops the download `key`, or removes it once the user has agreed.
 pub(crate) fn remove(near: &gtk::Button, key: &Key, status: Status) {
-    let gone = match status {
-        Status::Coming {
-            complete: false, ..
-        } => {
-            downloads::remove(key.clone());
-            return;
-        }
-        Status::Coming { .. } => false,
-        Status::Here { gone, .. } => gone,
-    };
-    let text = if gone {
-        gettext("The music is no longer on the server, so it cannot be downloaded again.")
-    } else {
-        gettext("The music is removed from this computer and stays on the server.")
-    };
-    let alert = adw::AlertDialog::new(Some(&gettext("Remove Download?")), Some(&text));
+    if let Status::Coming {
+        complete: false, ..
+    } = status
+    {
+        downloads::remove(key.clone());
+        return;
+    }
+    let alert = adw::AlertDialog::new(
+        Some(&gettext("Remove Download?")),
+        Some(&removal_text(Some(key))),
+    );
     alert.add_responses(&[
         ("cancel", &gettext("Cancel")),
         ("remove", &gettext("Remove")),
@@ -220,4 +216,15 @@ pub(crate) fn remove(near: &gtk::Button, key: &Key, status: Status) {
     let key = key.clone();
     alert.connect_response(Some("remove"), move |_, _| downloads::remove(key.clone()));
     alert.present(Some(near));
+}
+
+/// What a removal does to the music of `key` (None: of all downloads).
+pub(crate) fn removal_text(key: Option<&Key>) -> String {
+    if downloads::some_only_here(key) {
+        gettext(
+            "The music is removed from this computer. What is no longer on the server cannot be downloaded again.",
+        )
+    } else {
+        gettext("The music is removed from this computer and stays on the server.")
+    }
 }

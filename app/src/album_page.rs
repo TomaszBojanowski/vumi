@@ -1249,17 +1249,8 @@ impl AlbumPage {
         imp.radio.replace(Some(radio_button));
         let page = self.downgrade();
         download_button::add_to(&imp.actions, download_key(album_id), move || {
-            let page = page.upgrade()?;
-            let imp = page.imp();
-            let album = imp.album.borrow().clone()?;
-            let songs = imp.queue.borrow().as_ref()?.to_vec();
-            Some(Wanted {
-                key: download_key(&album.id),
-                name: album.name,
-                artist: album.artist,
-                cover_art: album.cover_art,
-                songs,
-            })
+            let wanted = page.upgrade().and_then(|page| page.as_download());
+            std::future::ready(wanted)
         });
     }
 
@@ -1430,6 +1421,19 @@ pub(crate) fn open(
 }
 
 impl AlbumPage {
+    fn as_download(&self) -> Option<Wanted> {
+        let imp = self.imp();
+        let album = imp.album.borrow().clone()?;
+        let songs = imp.queue.borrow().as_ref()?.to_vec();
+        Some(Wanted {
+            key: download_key(&album.id),
+            name: album.name,
+            artist: album.artist,
+            cover_art: album.cover_art,
+            songs,
+        })
+    }
+
     /// Radio: a random song of this album, then about 50 songs that sound like
     /// it, as the server finds them (similar.rs). A short note in the window if
     /// the server finds none, e.g. when the album has not been analysed yet, or

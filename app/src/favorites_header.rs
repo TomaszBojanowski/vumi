@@ -6,12 +6,13 @@
 use adw::subclass::prelude::*;
 use gtk::glib;
 use gtk::prelude::*;
-use std::cell::{Cell, RefCell};
+use std::cell::{Cell, OnceCell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 
 use crate::cover_image::CoverImage;
-use crate::{covers, player};
+use crate::download_store::{Key, Kind};
+use crate::{covers, download_button, downloads, library, player, runtime};
 
 /// The side of the collage: next to the text, and in a narrow window.
 const COLLAGE: i32 = 200;
@@ -30,8 +31,12 @@ mod imp {
         pub top_row: gtk::TemplateChild<gtk::Box>,
         #[template_child]
         pub text: gtk::TemplateChild<gtk::Box>,
+        /// The buttons, and what the last of them says about the download.
+        #[template_child]
+        pub controls: gtk::TemplateChild<gtk::Box>,
         #[template_child]
         pub buttons: gtk::TemplateChild<gtk::Box>,
+        pub download_button: OnceCell<gtk::Button>,
         #[template_child]
         pub collage_frame: gtk::TemplateChild<gtk::Overlay>,
         #[template_child]
@@ -84,6 +89,16 @@ mod imp {
                     header.play(true);
                 }
             });
+            let key = Key {
+                kind: Kind::Favorites,
+                id: String::new(),
+            };
+            let button = download_button::add_to(&self.buttons, key, || async {
+                let account = downloads::account();
+                let read = runtime().spawn_blocking(move || downloads::favorites(&account));
+                library::or_log(read.await)
+            });
+            let _ = self.download_button.set(button);
         }
     }
     impl WidgetImpl for FavoritesHeader {}
@@ -126,9 +141,11 @@ impl FavoritesHeader {
         imp.summary.set_label(&parts.join(" · "));
 
         // The buttons play the songs: without any, there is nothing to play.
-        let playable = !songs.is_empty() && client.is_some();
-        imp.play_button.set_sensitive(playable);
-        imp.shuffle_button.set_sensitive(playable);
+        imp.play_button.set_sensitive(!songs.is_empty());
+        imp.shuffle_button.set_sensitive(!songs.is_empty());
+        if let Some(button) = imp.download_button.get() {
+            button.set_visible(!songs.is_empty() || !albums.is_empty());
+        }
         imp.songs.replace(Some(songs.into()));
         imp.client.replace(client.clone());
 
@@ -226,15 +243,15 @@ impl FavoritesHeader {
         let side = if compact { COLLAGE_COMPACT } else { COLLAGE };
         imp.collage_frame.set_size_request(side, side);
         imp.top_row.set_spacing(if compact { 18 } else { 24 });
-        let buttons = imp.buttons.get();
+        let controls = imp.controls.get();
         if compact {
-            imp.text.remove(&buttons);
-            buttons.set_margin_top(0);
-            self.append(&buttons);
+            imp.text.remove(&controls);
+            controls.set_margin_top(0);
+            self.append(&controls);
         } else {
-            self.remove(&buttons);
-            buttons.set_margin_top(6);
-            imp.text.append(&buttons);
+            self.remove(&controls);
+            controls.set_margin_top(6);
+            imp.text.append(&controls);
         }
     }
 

@@ -88,6 +88,8 @@ pub(crate) struct Saved {
     /// The size of the file; None: not here yet.
     pub(crate) size: Option<u64>,
     pub(crate) lower: bool,
+    /// The server no longer has the song.
+    pub(crate) only_here: bool,
     folder: String,
 }
 
@@ -207,8 +209,9 @@ pub(crate) fn load(server: &str) -> io::Result<Contents> {
         let mut stmt = tx.prepare(
             "SELECT id, title, artist, track, disc_number, album, album_id, duration, suffix,
                     bit_rate, cover_art, bit_depth, sampling_rate, starred, artist_id, composer,
-                    size, lower, folder
-             FROM downloaded_songs WHERE server = ?1",
+                    size, lower, folder, NOT EXISTS
+                        (SELECT 1 FROM songs s WHERE s.server = d.server AND s.id = d.id)
+             FROM downloaded_songs d WHERE server = ?1",
         )?;
         let songs = stmt
             .query_map(params![server], |row| {
@@ -220,6 +223,7 @@ pub(crate) fn load(server: &str) -> io::Result<Contents> {
                         size: row.get::<_, Option<i64>>(16)?.map(|size| size as u64),
                         lower: row.get(17)?,
                         folder: row.get(18)?,
+                        only_here: row.get(19)?,
                     },
                 ))
             })?
@@ -389,6 +393,17 @@ pub(crate) fn remove_all(server: &str) -> io::Result<()> {
     let _alone = alone();
     in_database(|tx| tx.execute("DELETE FROM downloads WHERE server = ?1", params![server]))?;
     delete_unused()
+}
+
+/// The server no longer has the album or the playlist (or has it again).
+pub(crate) fn set_gone(server: &str, key: &Key, gone: bool) -> io::Result<()> {
+    in_database(|tx| {
+        tx.execute(
+            "UPDATE downloads SET gone = ?4 WHERE server = ?1 AND kind = ?2 AND id = ?3",
+            params![server, key.kind.name(), key.id, gone],
+        )
+    })?;
+    Ok(())
 }
 
 /// The account `old` has a new address: its downloads go with it, their files

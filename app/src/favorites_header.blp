@@ -79,34 +79,38 @@ template $VumiFavoritesHeader: Box {
         ]
       }
 
-      Box buttons {
-        spacing: 12;
+      Box controls {
+        orientation: vertical;
         margin-top: 6;
 
-        Button play_button {
-          valign: center;
+        Box buttons {
+          spacing: 12;
 
-          styles [
-            "pill",
-            "suggested-action",
-            "album-pill",
-          ]
+          Button play_button {
+            valign: center;
 
-          child: Adw.ButtonContent {
-            icon-name: "media-playback-start-symbolic";
-            label: _("Play Songs");
-          };
-        }
+            styles [
+              "pill",
+              "suggested-action",
+              "album-pill",
+            ]
 
-        Button shuffle_button {
-          icon-name: "media-playlist-shuffle-symbolic";
-          tooltip-text: _("Shuffle");
-          valign: center;
+            child: Adw.ButtonContent {
+              icon-name: "media-playback-start-symbolic";
+              label: _("Play Songs");
+            };
+          }
 
-          styles [
-            "circular",
-            "album-action",
-          ]
+          Button shuffle_button {
+            icon-name: "media-playlist-shuffle-symbolic";
+            tooltip-text: _("Shuffle");
+            valign: center;
+
+            styles [
+              "circular",
+              "album-action",
+            ]
+          }
         }
       }
     }

@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: vumi\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-26 19:16+0100\n"
+"POT-Creation-Date: 2026-12-26 19:26+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -412,7 +412,7 @@ msgid "Could not read the password from the keyring"
 msgstr ""
 
 #: app/src/main.rs:743 app/src/login_page.rs:191 app/src/album_page.rs:309
-#: app/src/artist_page.rs:222 app/src/playlist_page.rs:348
+#: app/src/artist_page.rs:222 app/src/playlist_page.rs:389
 msgid "Something went wrong. Please try again."
 msgstr ""
 
@@ -590,30 +590,30 @@ msgstr ""
 msgid "Check…"
 msgstr ""
 
-#: app/src/main_view.rs:1786
+#: app/src/main_view.rs:1794
 msgid "Recently Starred"
 msgstr ""
 
-#: app/src/main_view.rs:1787 app/src/song_menu.rs:451
+#: app/src/main_view.rs:1795 app/src/song_menu.rs:451
 msgid "Title"
 msgstr ""
 
-#: app/src/main_view.rs:1788 app/src/main_view.blp:522 app/src/song_menu.rs:452
+#: app/src/main_view.rs:1796 app/src/main_view.blp:522 app/src/song_menu.rs:452
 #: app/src/search_provider.rs:253
 msgid "Artist"
 msgstr ""
 
-#: app/src/main_view.rs:2019 app/src/album_page.rs:1177
+#: app/src/main_view.rs:2027 app/src/album_page.rs:1177
 #: app/src/now_playing.rs:334 app/src/mini_player.rs:130
 #: app/src/playlist_page.blp:118
 msgid "Play"
 msgstr ""
 
-#: app/src/main_view.rs:2104 app/src/song_menu.rs:529
+#: app/src/main_view.rs:2119 app/src/song_menu.rs:529
 msgid "Something went wrong"
 msgstr ""
 
-#: app/src/main_view.rs:2118 app/src/playlist_page.rs:162
+#: app/src/main_view.rs:2133 app/src/playlist_page.rs:168
 msgid "This playlist is empty"
 msgstr ""
 
@@ -660,7 +660,7 @@ msgstr ""
 msgid "Jump to Letter"
 msgstr ""
 
-#: app/src/main_view.blp:308 app/src/main_view.blp:316
+#: app/src/main_view.blp:308 app/src/main_view.blp:316 app/src/downloads.rs:186
 #: app/src/downloads_page.rs:169 app/src/favorites_header.blp:64
 msgid "Favorites"
 msgstr ""
@@ -687,7 +687,7 @@ msgid "Downloads"
 msgstr ""
 
 #: app/src/main_view.blp:516 app/src/queue_page.rs:418
-#: app/src/playlist_page.rs:652
+#: app/src/playlist_page.rs:695
 msgid "Name"
 msgstr ""
 
@@ -838,7 +838,7 @@ msgstr ""
 msgid "Resume"
 msgstr ""
 
-#: app/src/album_page.rs:1199 app/src/favorites_header.blp:103
+#: app/src/album_page.rs:1199 app/src/favorites_header.blp:106
 #: app/src/playlist_page.blp:124
 msgid "Shuffle"
 msgstr ""
@@ -856,92 +856,94 @@ msgstr ""
 msgid "Show More"
 msgstr ""
 
-#: app/src/download_button.rs:88 app/src/download_button.rs:187
+#: app/src/download_button.rs:92 app/src/download_button.rs:188
 msgid "Download"
 msgstr ""
 
-#: app/src/download_button.rs:91
+#: app/src/download_button.rs:95
 msgid "Cancel Download"
 msgstr ""
 
-#: app/src/download_button.rs:92
+#: app/src/download_button.rs:96
 msgid "Remove Download"
 msgstr ""
 
-#: app/src/download_button.rs:105 app/src/downloads_page.rs:192
+#: app/src/download_button.rs:109 app/src/downloads_page.rs:192
 msgid "No longer on the server"
 msgstr ""
 
 #. Translators: {size} is the size of the downloaded music, e.g. "34.6 MB".
-#: app/src/download_button.rs:110
+#: app/src/download_button.rs:114
 #, rust-format
 msgid "Downloaded · {size}"
 msgstr ""
 
 #. Translators: {n} of {all} songs of an album or a playlist are here.
-#: app/src/download_button.rs:125
+#: app/src/download_button.rs:129
 #, rust-format
 msgid "Downloading… {n} of {all}"
 msgstr ""
 
 #. Translators: shown while the download waits (no connection, say): {n} of {all} songs are here.
-#: app/src/download_button.rs:128
+#: app/src/download_button.rs:132
 #, rust-format
 msgid "Downloaded {n} of {all}"
 msgstr ""
 
-#: app/src/download_button.rs:140
+#: app/src/download_button.rs:144
 msgid "lower quality"
 msgstr ""
 
-#: app/src/download_button.rs:156 app/src/downloads.rs:442
+#: app/src/download_button.rs:158 app/src/downloads.rs:584
 msgid "Not enough space on this computer"
 msgstr ""
 
-#: app/src/download_button.rs:170
+#: app/src/download_button.rs:171
 #, rust-format
 msgid "It takes about {size}."
 msgstr ""
 
-#: app/src/download_button.rs:174
+#: app/src/download_button.rs:175
 #, rust-format
 msgid "This computer has {free} free."
 msgstr ""
 
-#: app/src/download_button.rs:178
+#: app/src/download_button.rs:179
 msgid "The connection is metered."
 msgstr ""
 
 #. Translators: {name} is an album, a playlist or "Favorites".
-#: app/src/download_button.rs:182
+#: app/src/download_button.rs:183
 #, rust-format
 msgid "Download “{name}”?"
 msgstr ""
 
-#: app/src/download_button.rs:186 app/src/download_button.rs:214
-#: app/src/preferences.rs:396 app/src/preferences.rs:576
+#: app/src/download_button.rs:187 app/src/download_button.rs:210
+#: app/src/preferences.rs:396 app/src/preferences.rs:570
 #: app/src/queue_page.rs:397 app/src/queue_page.rs:423
-#: app/src/playlist_page.rs:658 app/src/playlist_page.rs:722
+#: app/src/playlist_page.rs:701 app/src/playlist_page.rs:765
 msgid "Cancel"
 msgstr ""
 
-#: app/src/download_button.rs:208
-msgid "The music is no longer on the server, so it cannot be downloaded again."
-msgstr ""
-
-#: app/src/download_button.rs:210 app/src/preferences.rs:567
-msgid "The music is removed from this computer and stays on the server."
-msgstr ""
-
-#: app/src/download_button.rs:212
+#: app/src/download_button.rs:206
 msgid "Remove Download?"
 msgstr ""
 
-#: app/src/download_button.rs:215
+#: app/src/download_button.rs:211
 msgid "Remove"
 msgstr ""
 
-#: app/src/downloads.rs:331 app/src/downloads.rs:444
+#: app/src/download_button.rs:225
+msgid ""
+"The music is removed from this computer. What is no longer on the server "
+"cannot be downloaded again."
+msgstr ""
+
+#: app/src/download_button.rs:228
+msgid "The music is removed from this computer and stays on the server."
+msgstr ""
+
+#: app/src/downloads.rs:473 app/src/downloads.rs:586
 msgid "Could not save the download"
 msgstr ""
 
@@ -982,7 +984,7 @@ msgstr ""
 msgid "Collection"
 msgstr ""
 
-#: app/src/favorites_header.blp:97
+#: app/src/favorites_header.blp:100
 msgid "Play Songs"
 msgstr ""
 
@@ -1362,7 +1364,7 @@ msgstr ""
 msgid "Local Data"
 msgstr ""
 
-#: app/src/preferences.blp:333 app/src/preferences.rs:577
+#: app/src/preferences.blp:333 app/src/preferences.rs:571
 msgid "Remove All"
 msgstr ""
 
@@ -1469,11 +1471,7 @@ msgstr ""
 msgid "Could not clear the cache"
 msgstr ""
 
-#: app/src/preferences.rs:571
-msgid "What is no longer on the server cannot be downloaded again."
-msgstr ""
-
-#: app/src/preferences.rs:574
+#: app/src/preferences.rs:568
 msgid "Remove All Downloads?"
 msgstr ""
 
@@ -1679,7 +1677,7 @@ msgstr ""
 msgid "Play Similar"
 msgstr ""
 
-#: app/src/song_menu.rs:76 app/src/song_menu.rs:81 app/src/playlist_page.rs:297
+#: app/src/song_menu.rs:76 app/src/song_menu.rs:81 app/src/playlist_page.rs:332
 msgid "More"
 msgstr ""
 
@@ -1834,72 +1832,72 @@ msgid_plural "{year}, {n} albums"
 msgstr[0] ""
 msgstr[1] ""
 
-#: app/src/playlist_page.rs:161
+#: app/src/playlist_page.rs:167
 msgid "No Tracks"
 msgstr ""
 
-#: app/src/playlist_page.rs:225
+#: app/src/playlist_page.rs:260
 msgid "Rename…"
 msgstr ""
 
-#: app/src/playlist_page.rs:226
+#: app/src/playlist_page.rs:261
 msgid "Delete…"
 msgstr ""
 
-#: app/src/playlist_page.rs:299
+#: app/src/playlist_page.rs:334
 msgid "Needs a connection to the server"
 msgstr ""
 
-#: app/src/playlist_page.rs:468
+#: app/src/playlist_page.rs:511
 msgid "Removed from playlist"
 msgstr ""
 
-#: app/src/playlist_page.rs:469
+#: app/src/playlist_page.rs:512
 msgid "Undo"
 msgstr ""
 
-#: app/src/playlist_page.rs:506
+#: app/src/playlist_page.rs:549
 #, rust-format
 msgid "Position {n} of {total}"
 msgstr ""
 
-#: app/src/playlist_page.rs:597
+#: app/src/playlist_page.rs:640
 msgid "The playlist changed on the server"
 msgstr ""
 
-#: app/src/playlist_page.rs:611 app/src/playlist_page.rs:707
-#: app/src/playlist_page.rs:709
+#: app/src/playlist_page.rs:654 app/src/playlist_page.rs:750
+#: app/src/playlist_page.rs:752
 msgid "Could not change the playlist"
 msgstr ""
 
-#: app/src/playlist_page.rs:655
+#: app/src/playlist_page.rs:698
 msgid "Rename Playlist"
 msgstr ""
 
-#: app/src/playlist_page.rs:659
+#: app/src/playlist_page.rs:702
 msgid "Rename"
 msgstr ""
 
 #. Translators: {name} is the name of a playlist.
-#: app/src/playlist_page.rs:718
+#: app/src/playlist_page.rs:761
 #, rust-format
 msgid "“{name}” will be deleted from the server. This cannot be undone."
 msgstr ""
 
-#: app/src/playlist_page.rs:720
+#: app/src/playlist_page.rs:763
 msgid "Delete Playlist?"
 msgstr ""
 
-#: app/src/playlist_page.rs:723
+#: app/src/playlist_page.rs:766
 msgid "Delete"
 msgstr ""
 
-#: app/src/playlist_page.rs:754 app/src/playlist_page.rs:756
+#: app/src/playlist_page.rs:797 app/src/playlist_page.rs:799
 msgid "Could not delete the playlist"
 msgstr ""
 
 #. Translators: {name} is the name of a playlist.
-#: app/src/playlist_page.rs:779
+#: app/src/playlist_page.rs:822
 #, rust-format
 msgid "Deleted “{name}”"
 msgstr ""

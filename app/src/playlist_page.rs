@@ -16,10 +16,11 @@ use std::cell::{Cell, RefCell};
 use std::collections::{HashSet, VecDeque};
 use std::rc::Rc;
 
+use crate::download_store::{Key, Kind, Wanted};
 use crate::main_view::MainView;
-use crate::playlist_edit::{self, Edit};
+use crate::playlist_edit::{self, Edit, Rights};
 use crate::results_view::{Editing, ResultsView};
-use crate::{covers, error_message, player, reconnect, runtime};
+use crate::{covers, download_button, downloads, error_message, player, reconnect, runtime};
 
 /// A change waiting to go to the server, with its number (for Undo).
 struct Queued {
@@ -78,6 +79,10 @@ mod imp {
         pub client: RefCell<Option<subsonic::Client>>,
         /// The songs in playlist order, read by Play and Shuffle when clicked.
         pub songs: RefCell<Option<Rc<[subsonic::Song]>>>,
+        pub cover_art: RefCell<Option<String>>,
+        /// The page shows the playlist as downloaded, not as the server has it.
+        pub from_disk: Cell<bool>,
+        pub download_button: RefCell<Option<gtk::Button>>,
         /// The playlist's name now.
         pub name_now: RefCell<String>,
         /// The header's ⋮: Rename and Delete.
@@ -148,14 +153,15 @@ impl PlaylistPage {
         self.imp().playlist_id.borrow().clone()
     }
 
-    pub(crate) fn new(id: &str, name: &str, client: subsonic::Client) -> Self {
+    /// Offline (`client` may be None) it shows the playlist as downloaded.
+    pub(crate) fn new(id: &str, name: &str, client: Option<subsonic::Client>) -> Self {
         let page: Self = glib::Object::new();
         crate::offline_banner::attach(&page);
         let imp = page.imp();
 
         page.show_name(name);
         imp.playlist_id.replace(id.to_string());
-        imp.client.replace(Some(client.clone()));
+        imp.client.replace(client.clone());
         imp.results.set_empty(
             "view-list-symbolic",
             &gettext("No Tracks"),
@@ -175,6 +181,16 @@ impl PlaylistPage {
             }
         });
 
+        let weak = page.downgrade();
+        let key = Key {
+            kind: Kind::Playlist,
+            id: id.to_owned(),
+        };
+        let button = download_button::add_to(&imp.actions, key, move || {
+            let wanted = weak.upgrade().and_then(|page| page.as_download());
+            std::future::ready(wanted)
+        });
+        imp.download_button.replace(Some(button));
         page.setup_more();
         let results = imp.results.get();
         imp.narrow.connect_apply(move |_| results.set_narrow(true));
@@ -193,8 +209,27 @@ impl PlaylistPage {
             true
         });
 
-        page.load(client, id.to_string());
+        let stored = downloads::playlist(id).filter(|_| reconnect::is_offline());
+        if let Some(playlist) = stored {
+            page.show(playlist, None);
+        } else if let Some(client) = client {
+            page.load(client, id.to_string());
+        }
         page
+    }
+
+    fn as_download(&self) -> Option<Wanted> {
+        let imp = self.imp();
+        Some(Wanted {
+            key: Key {
+                kind: Kind::Playlist,
+                id: self.playlist_id(),
+            },
+            name: imp.name_now.borrow().clone(),
+            artist: None,
+            cover_art: imp.cover_art.borrow().clone(),
+            songs: imp.songs.borrow().as_ref()?.to_vec(),
+        })
     }
 
     /// The header's ⋮ (Rename…, Delete…), after Shuffle; shown where the user
@@ -311,9 +346,12 @@ impl PlaylistPage {
         }
     }
 
-    /// The connection is back: a page that could not be loaded tries again.
+    /// The connection is back: a page that could not be loaded, or shows what
+    /// is downloaded, tries again.
     pub(crate) fn set_client(&self, client: subsonic::Client) {
-        if self.imp().error_status.is_visible() {
+        let imp = self.imp();
+        if imp.error_status.is_visible() || imp.from_disk.get() {
+            imp.client.replace(Some(client.clone()));
             self.load(client, self.playlist_id());
         }
     }
@@ -334,7 +372,7 @@ impl PlaylistPage {
                 return;
             };
             match result {
-                Ok(Ok(playlist)) => page.show(playlist, client_for_page),
+                Ok(Ok(playlist)) => page.show(playlist, Some(client_for_page)),
                 Ok(Err(e)) => {
                     eprintln!("Could not fetch the playlist: {e}");
                     if e.is_connection() {
@@ -342,7 +380,10 @@ impl PlaylistPage {
                     }
                     // The songs shown stay when they could not be fetched again.
                     if page.imp().songs.borrow().is_none() {
-                        page.show_error(&error_message(&e));
+                        match downloads::playlist(&page.playlist_id()) {
+                            Some(playlist) => page.show(playlist, None),
+                            None => page.show_error(&error_message(&e)),
+                        }
                     }
                 }
                 Err(_) => page.show_error(&gettext("Something went wrong. Please try again.")),
@@ -362,8 +403,11 @@ impl PlaylistPage {
         imp.error_status.set_visible(true);
     }
 
-    fn show(&self, playlist: subsonic::PlaylistWithSongs, client: subsonic::Client) {
+    /// The playlist as the server gave it, or (no `client`) as downloaded.
+    fn show(&self, playlist: subsonic::PlaylistWithSongs, client: Option<subsonic::Client>) {
         let imp = self.imp();
+        imp.from_disk.set(client.is_none());
+        imp.cover_art.replace(playlist.cover_art.clone());
 
         imp.error_status.set_visible(false);
         imp.results.set_visible(true);
@@ -373,16 +417,11 @@ impl PlaylistPage {
         imp.comment.set_visible(!comment.trim().is_empty());
 
         if let Some(cover) = playlist.cover_art.clone() {
-            covers::load_for(
-                &imp.cover.get(),
-                Some(client.clone()),
-                cover,
-                |cover, texture| {
-                    if texture.is_some() {
-                        cover.set_texture(texture.as_ref());
-                    }
-                },
-            );
+            covers::load_for(&imp.cover.get(), client.clone(), cover, |cover, texture| {
+                if texture.is_some() {
+                    cover.set_texture(texture.as_ref());
+                }
+            });
         }
 
         self.show_name(&playlist.name);
@@ -397,10 +436,11 @@ impl PlaylistPage {
 
     /// The songs of `playlist` as the server has them, and what may be done
     /// with them.
-    fn show_songs(&self, playlist: subsonic::PlaylistWithSongs, client: subsonic::Client) {
+    fn show_songs(&self, playlist: subsonic::PlaylistWithSongs, client: Option<subsonic::Client>) {
         let imp = self.imp();
-        let rights =
-            playlist_edit::rights(playlist.owner.as_deref(), playlist.readonly, client.user());
+        let rights = client.as_ref().map_or_else(Rights::default, |client| {
+            playlist_edit::rights(playlist.owner.as_deref(), playlist.readonly, client.user())
+        });
         let whole = playlist_edit::whole(playlist.entry.len(), playlist.song_count);
         imp.unavailable.set_visible(rights.songs && !whole);
         if let Some(more) = imp.more.borrow().as_ref() {
@@ -412,7 +452,7 @@ impl PlaylistPage {
         self.show_details(&playlist.entry);
         let songs: Rc<[subsonic::Song]> = playlist.entry.as_slice().into();
         imp.songs.replace(Some(songs));
-        imp.results.show(&[], playlist.entry, Some(client));
+        imp.results.show(&[], playlist.entry, client);
     }
 
     /// How many songs and how long, under the name; without any there is
@@ -427,6 +467,9 @@ impl PlaylistPage {
         imp.details.set_label(&parts.join(" · "));
         imp.play_button.set_sensitive(!songs.is_empty());
         imp.shuffle_button.set_sensitive(!songs.is_empty());
+        if let Some(button) = imp.download_button.borrow().as_ref() {
+            button.set_visible(!songs.is_empty());
+        }
     }
 
     /// What the list's Remove, Move Up, Move Down and dragging do.
@@ -593,14 +636,14 @@ impl PlaylistPage {
             }
             Outcome::Changed(now) => {
                 self.give_up(number);
-                self.show_songs(now, client);
+                self.show_songs(now, Some(client));
                 self.note(&gettext("The playlist changed on the server"));
                 self.send_next();
             }
             Outcome::Failed { error, server } => {
                 self.give_up(number);
                 match server {
-                    Some(server) => self.show_songs(server, client),
+                    Some(server) => self.show_songs(server, Some(client)),
                     None => {
                         let before = imp.server_songs.borrow().clone();
                         imp.songs.replace(Some(before.as_slice().into()));

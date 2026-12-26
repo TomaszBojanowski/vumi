@@ -15,8 +15,11 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::Duration;
 
-use crate::download_store::{self as store, Contents, Entry, Key, Wanted};
-use crate::{quality, reconnect, runtime};
+use crate::download_store::{self as store, Contents, Entry, Key, Kind, Wanted};
+use crate::{library, quality, reconnect, runtime};
+
+/// The Subsonic error of an id the server does not have.
+const NOT_FOUND: i32 = 70;
 
 /// How often a song that breaks off is asked for before the others go on
 /// without it.
@@ -148,6 +151,58 @@ pub(crate) fn songs(entry: &Entry) -> Vec<subsonic::Song> {
     })
 }
 
+/// The playlist `id` as it is on this computer, if it is downloaded.
+pub(crate) fn playlist(id: &str) -> Option<subsonic::PlaylistWithSongs> {
+    let entry = entries()
+        .into_iter()
+        .find(|entry| entry.key.kind == Kind::Playlist && entry.key.id == id)?;
+    Some(subsonic::PlaylistWithSongs {
+        entry: songs(&entry),
+        id: entry.key.id,
+        name: entry.name,
+        comment: None,
+        song_count: None,
+        duration: None,
+        cover_art: entry.cover_art,
+        owner: None,
+        readonly: Some(true),
+    })
+}
+
+/// The Favorites as a download: the starred songs, and those of the starred
+/// albums. Blocks.
+pub(crate) fn favorites(server: &str) -> rusqlite::Result<Wanted> {
+    let found = library::load_starred(server)?;
+    let mut songs = found.songs;
+    let mut known: HashSet<String> = songs.iter().map(|song| song.id.clone()).collect();
+    for (_, album) in library::load_songs_by_album(server, &found.album_ids)? {
+        songs.extend(album.into_iter().filter(|s| known.insert(s.id.clone())));
+    }
+    Ok(Wanted {
+        key: Key {
+            kind: Kind::Favorites,
+            id: String::new(),
+        },
+        name: gettext("Favorites"),
+        artist: None,
+        cover_art: songs.iter().find_map(|song| song.cover_art.clone()),
+        songs,
+    })
+}
+
+/// Whether the server no longer has some of the songs of `key` (None: of all
+/// downloads).
+pub(crate) fn some_only_here(key: Option<&Key>) -> bool {
+    with(|state| {
+        let entries = state.contents.entries.iter();
+        entries
+            .filter(|entry| key.is_none_or(|key| entry.key == *key))
+            .flat_map(|entry| &entry.song_ids)
+            .filter_map(|id| state.contents.songs.get(id))
+            .any(|saved| saved.only_here)
+    })
+}
+
 pub(crate) fn status(key: &Key) -> Option<Status> {
     with(|state| {
         let entry = state.contents.entries.iter().find(|e| e.key == *key)?;
@@ -212,7 +267,7 @@ pub(crate) async fn free_space() -> Option<u64> {
     }
 }
 
-/// The downloads of `account` open (at the start, after logging in).
+/// The downloads of `account` open.
 pub(crate) fn open(account: String) {
     thread_local! {
         static FOLLOWS: std::cell::OnceCell<()> = const { std::cell::OnceCell::new() };
@@ -258,6 +313,8 @@ pub(crate) async fn settled() {
 
 /// The server answers: what waits goes on.
 pub(crate) fn connected(client: subsonic::Client) {
+    // The first login: nothing was open before.
+    open(client.server_key());
     with(|state| {
         state.client = Some(client);
         state.tries.clear();
@@ -278,6 +335,91 @@ pub(crate) fn add(wanted: Wanted, on_metered: bool) {
             lower && quality::can_be_lower(song)
         })
     }));
+}
+
+/// After a sync: every download gets the songs its album, its playlist or the
+/// Favorites have now. What the server does not tell stays as it is.
+pub(crate) fn update(client: subsonic::Client) {
+    let entries = entries();
+    let account = client.server_key();
+    if entries.is_empty() || account != self::account() {
+        return;
+    }
+    let lower = crate::settings().boolean("lower-quality-downloads");
+    glib::spawn_future_local(async move {
+        let mut news = Vec::new();
+        for entry in entries {
+            match now_on_server(&client, &account, &entry).await {
+                Ok(now) => news.push((entry.key, now)),
+                Err(e) => eprintln!("Could not update a download: {e}"),
+            }
+        }
+        if account != self::account() {
+            return;
+        }
+        change(move |account| {
+            // Removed meanwhile: it does not come back.
+            let still = store::load(account)?.entries;
+            news.retain(|(key, _)| still.iter().any(|entry| entry.key == *key));
+            for (key, now) in &news {
+                match now {
+                    Some(wanted) => {
+                        store::put(account, wanted, |song| lower && quality::can_be_lower(song))?
+                    }
+                    None => store::set_gone(account, key, true)?,
+                }
+            }
+            Ok(())
+        })
+        .await;
+    });
+}
+
+/// `entry` as the server has it now; None: it no longer does.
+async fn now_on_server(
+    client: &subsonic::Client,
+    server: &str,
+    entry: &Entry,
+) -> Result<Option<Wanted>, String> {
+    if entry.key.kind == Kind::Playlist {
+        let (client, id) = (client.clone(), entry.key.id.clone());
+        let playlist = runtime().spawn(async move { client.playlist(&id).await });
+        return match playlist.await.map_err(|e| e.to_string())? {
+            Ok(playlist) => Ok(Some(Wanted {
+                key: entry.key.clone(),
+                name: playlist.name,
+                artist: None,
+                cover_art: playlist.cover_art,
+                songs: playlist.entry,
+            })),
+            Err(subsonic::Error::Server {
+                code: NOT_FOUND, ..
+            }) => Ok(None),
+            Err(e) => Err(e.to_string()),
+        };
+    }
+    let (server, key) = (server.to_owned(), entry.key.clone());
+    let stored = runtime().spawn_blocking(move || match key.kind {
+        Kind::Favorites => favorites(&server).map(Some),
+        _ => album(&server, key),
+    });
+    let stored = stored.await.map_err(|e| e.to_string())?;
+    stored.map_err(|e| e.to_string())
+}
+
+/// The album `key` as the library has it; None: it does not. Blocks.
+fn album(server: &str, key: Key) -> rusqlite::Result<Option<Wanted>> {
+    let albums = library::load_albums(server)?;
+    let Some(album) = albums.into_iter().find(|album| album.id == key.id) else {
+        return Ok(None);
+    };
+    Ok(Some(Wanted {
+        songs: library::load_album_songs(server, &key.id)?,
+        key,
+        name: album.name,
+        artist: album.artist,
+        cover_art: album.cover_art,
+    }))
 }
 
 pub(crate) fn remove(key: Key) {
@@ -555,7 +697,6 @@ fn seconds_of(path: &Path) -> Option<u64> {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
-    use crate::download_store::Kind;
     use crate::playbin_tests::{Lower, Server, run_until, silent_wav};
     use crate::player::{self, QueueOf};
 
@@ -594,7 +735,6 @@ pub(crate) mod tests {
         let client = subsonic::Client::new(&server.url, "user", "password");
         let songs = ["d1", "d2", "d3"].map(song);
         crate::library::save_songs(&client.server_key(), &songs).expect("the songs are not stored");
-        open(client.server_key());
         connected(client.clone());
         (server, client)
     }

@@ -1431,6 +1431,9 @@ impl MainView {
                             // answers one big request at a time more reliably.
                             view.sync_artists();
                             view.check_similar();
+                            if let Some(client) = view.client() {
+                                crate::downloads::update(client);
+                            }
                         }
                     }
                     Ok(Err(e)) => eprintln!("Could not save songs: {e}"),
@@ -1745,6 +1748,7 @@ impl MainView {
             return;
         };
         let generation = self.imp().sync_generation.get();
+        let client_now = client.clone();
         let view = self.downgrade();
         glib::spawn_future_local(async move {
             let result = runtime()
@@ -1757,6 +1761,10 @@ impl MainView {
                 Ok(Ok(playlists)) => {
                     view.imp().playlists.replace(playlists);
                     view.refresh_playlists();
+                    // During a full sync the songs are still to come (sync_songs).
+                    if !view.is_syncing() {
+                        crate::downloads::update(client_now);
+                    }
                 }
                 Ok(Err(e)) => {
                     eprintln!("Could not fetch the playlists: {e}");
@@ -2077,11 +2085,18 @@ impl MainView {
             });
     }
 
-    /// Plays a playlist from its first song, fetched from the server.
+    /// Plays a playlist from its first song, fetched from the server; offline
+    /// as downloaded.
     fn play_playlist(&self, id: &str) {
         let Some(client) = self.imp().client.borrow().clone() else {
             return;
         };
+        let stored = crate::downloads::playlist(id).filter(|_| self.is_offline());
+        if let Some(playlist) = stored {
+            let of = crate::player::QueueOf::Songs;
+            crate::player::play_list(Some(client), playlist.entry.into(), false, of);
+            return;
+        }
         let id = id.to_owned();
         let command = crate::player::get().start_request();
         let view = self.downgrade();
@@ -2132,9 +2147,7 @@ impl MainView {
     /// open_artist_from does for artists.
     fn open_playlist_from(&self, from: &impl IsA<gtk::Widget>, id: &str, name: &str) {
         let imp = self.imp();
-        let Some(client) = imp.client.borrow().clone() else {
-            return;
-        };
+        let client = imp.client.borrow().clone();
         let nav = from
             .ancestor(adw::NavigationView::static_type())
             .and_downcast::<adw::NavigationView>()
