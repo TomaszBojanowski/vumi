@@ -63,7 +63,7 @@ Website: [vumi.bojanowski.me](https://vumi.bojanowski.me/)
 
 ### GNOME integration
 
-- **Keeps playing** after the window is closed, with MPRIS controls in GNOME Shell.
+- **Media controls** in GNOME Shell (MPRIS). Music can keep playing after the window is closed: turn it on in Preferences.
 - **Light and dark style**, with colors taken from the album cover (optional).
 - **Narrow and short windows:** down to 360 px wide, with a compact player bar.
 - **Keyboard shortcuts:** Ctrl+? lists them all.

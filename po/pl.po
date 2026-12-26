@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: vumi\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-26 00:01+0100\n"
+"POT-Creation-Date: 2026-12-26 09:15+0100\n"
 "PO-Revision-Date: 2026-09-27 20:40+0200\n"
 "Last-Translator: Tomasz Bojanowski <tomasz@bojanowski.me>\n"
 "Language-Team: Polish\n"
@@ -47,15 +47,16 @@ msgstr ""
 msgid ""
 "Pick up albums where you left them, go through the library year by year with "
 "the Tuner, and with AudioMuse-AI on the server, play similar songs and "
-"endless radio. Playback is gapless, and the music keeps playing when the "
-"window is closed. Search finds artists, albums and songs, with or without "
-"accents."
+"endless radio. Playback is gapless, and the music can keep playing after the "
+"window is closed (an option in Preferences). Search finds artists, albums "
+"and songs, with or without accents."
 msgstr ""
 "Albumy można wznowić w miejscu przerwania, a bibliotekę przeglądać rok po "
 "roku dzięki Strojeniu. Gdy na serwerze działa AudioMuse-AI, można też "
-"odtwarzać podobne utwory i niekończące się radio. Utwory następują po sobie "
-"bez przerw, a muzyka gra dalej po zamknięciu okna. Wyszukiwanie znajduje "
-"wykonawców, albumy i utwory, ze znakami diakrytycznymi lub bez nich."
+"odtwarzać podobne utwory i radio bez końca. Utwory następują po sobie bez "
+"przerw, a muzyka może grać dalej po zamknięciu okna (opcja w Preferencjach). "
+"Wyszukiwanie znajduje wykonawców, albumy i utwory, ze znakami diakrytycznymi "
+"lub bez nich."
 
 #: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:13
 msgid ""
@@ -118,18 +119,67 @@ msgstr ""
 "Bez połączenia nadal można przeglądać bibliotekę zapisaną na tym komputerze"
 
 #: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:106
+msgid "Removing the last song from a playlist no longer crashes Vumi."
+msgstr ""
+"Usunięcie ostatniego utworu z listy odtwarzania nie powoduje już awarii Vumi."
+
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:107
+msgid ""
+"An open playlist shows songs added to it elsewhere, and all your changes are "
+"saved even if you leave the page right away."
+msgstr ""
+"Otwarta lista odtwarzania pokazuje utwory dodane do niej w innym miejscu, a "
+"wszystkie zmiany są zapisywane także po szybkim opuszczeniu strony."
+
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:108
+msgid ""
+"Undo puts a removed song back in the right place, even after other changes."
+msgstr ""
+"Cofnięcie usunięcia przywraca utwór na właściwe miejsce, także po innych "
+"zmianach."
+
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:109
+msgid ""
+"While the server restarts, Vumi goes offline and reconnects on its own. "
+"Songs you listen to in the meantime are still counted."
+msgstr ""
+"Gdy serwer uruchamia się ponownie, Vumi przechodzi w tryb bez połączenia i "
+"samo łączy się z powrotem. Utwory odsłuchane w tym czasie są nadal liczone."
+
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:110
+msgid "Pages that failed to load try again once the connection is back."
+msgstr ""
+"Strony, których nie udało się wczytać, wczytują się po powrocie połączenia."
+
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:111
+msgid "The window keeps its size when you quit with Ctrl+Q."
+msgstr "Okno zachowuje rozmiar po zakończeniu skrótem Ctrl+Q."
+
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:112
+msgid ""
+"Arrow keys move the position slider, and the keyboard focus no longer gets "
+"lost after you press a star, Radio or Play."
+msgstr ""
+"Klawisze strzałek przesuwają suwak pozycji, a po naciśnięciu gwiazdki, Radia "
+"lub Odtwórz klawiatura zostaje w tym samym miejscu."
+
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:113
+msgid "Favorites stay in place when you remove a star."
+msgstr "Ulubione nie przesuwają się po usunięciu gwiazdki."
+
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:120
 msgid ""
 "Song titles have more room, and the queue shows handles for moving songs."
 msgstr ""
 "Na tytuły utworów jest więcej miejsca, a w kolejce widać uchwyty do "
 "przenoszenia utworów."
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:107
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:121
 msgid "Album covers that are not square keep their shape, without dark bars."
 msgstr ""
 "Okładki, które nie są kwadratowe, zachowują swój kształt, bez ciemnych pasów."
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:108
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:122
 msgid ""
 "With large text, messages and the sort buttons in Favorites are no longer "
 "cut off."
@@ -137,11 +187,11 @@ msgstr ""
 "Przy dużym tekście komunikaty i przełącznik sortowania w Ulubionych nie są "
 "już ucinane."
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:109
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:123
 msgid "Long artist names take up less space on the artist page."
 msgstr "Długie nazwy wykonawców zajmują mniej miejsca na stronie wykonawcy."
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:110
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:124
 msgid ""
 "If your server now uses https with a self-signed certificate, Vumi asks "
 "about it instead of staying offline."
@@ -149,15 +199,15 @@ msgstr ""
 "Jeśli serwer używa teraz https z własnym certyfikatem, Vumi pyta o ten "
 "certyfikat, zamiast pozostawać bez połączenia."
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:111
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:125
 msgid "The Tuner starts more often on a year with many albums."
 msgstr "Strojenie częściej zaczyna się od roku, z którego jest dużo albumów."
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:118
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:132
 msgid "You can now type a server address without http or https."
 msgstr "Adres serwera można teraz wpisać bez http lub https."
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:119
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:133
 msgid ""
 "Vumi works with self-signed certificates. It asks before the first "
 "connection, and again if the certificate changes."
@@ -165,7 +215,7 @@ msgstr ""
 "Vumi działa z certyfikatami self-signed. Pyta przed pierwszym połączeniem i "
 "ponownie, gdy certyfikat się zmieni."
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:120
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:134
 msgid ""
 "When you log in, Vumi asks before it uses an unencrypted connection. It "
 "never follows a redirect from https to http."
@@ -173,7 +223,7 @@ msgstr ""
 "Przy logowaniu Vumi pyta, zanim użyje połączenia bez szyfrowania. Nigdy nie "
 "podąża za przekierowaniem z https na http."
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:121
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:135
 msgid ""
 "Search now shows artists and ignores all accents, including letters like ø "
 "and đ."
@@ -181,35 +231,35 @@ msgstr ""
 "Wyszukiwanie pokazuje też wykonawców i pomija wszystkie znaki diakrytyczne, "
 "także w literach takich jak ø i đ."
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:122
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:136
 msgid "Stars are easier to see on cover colors."
 msgstr "Gwiazdki są lepiej widoczne na kolorach okładek."
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:123
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:137
 msgid "Search and Favorites show albums in two columns in narrow windows."
 msgstr ""
 "Wyszukiwanie i Ulubione pokazują albumy w dwóch kolumnach w wąskim oknie."
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:124
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:138
 msgid "Options in Preferences are no longer cut off with large text."
 msgstr "Opcje w Preferencjach nie są już ucinane przy dużym tekście."
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:125
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:139
 msgid "Stars changed during a sync no longer come back or disappear."
 msgstr "Gwiazdki zmienione podczas synchronizacji nie wracają i nie znikają."
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:126
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:140
 msgid "Pause now works while Endless Radio is waiting for the next song."
 msgstr ""
 "Wstrzymanie działa także wtedy, gdy Radio bez końca czeka na następny utwór."
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:127
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:141
 msgid ""
 "Vumi can save your password again after the system keyring has been reset."
 msgstr ""
 "Hasło można ponownie zapisać także po zresetowaniu systemowej bazy kluczy."
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:128
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:142
 msgid ""
 "Search results appear sooner: in 0.13 s instead of 0.18 s with a library of "
 "651 albums."
@@ -217,7 +267,7 @@ msgstr ""
 "Wyniki wyszukiwania pojawiają się szybciej: po 0,13 s zamiast 0,18 s przy "
 "bibliotece z 651 albumami."
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:135
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:149
 msgid ""
 "Repeat is now a button in the player: off, the queue or one track. You can "
 "also press Ctrl+Shift+R."
@@ -225,49 +275,49 @@ msgstr ""
 "Powtarzanie jest teraz przyciskiem w odtwarzaczu: wyłączone, kolejka lub "
 "jeden utwór. Można też nacisnąć Ctrl+Shift+R."
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:136
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:150
 msgid "Endless Radio has moved from the main menu to the queue."
 msgstr "Radio bez końca jest teraz w kolejce, a nie w głównym menu."
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:137
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:151
 msgid "Text, buttons and the progress bar are easier to read on cover colors."
 msgstr "Tekst, przyciski i pasek postępu są czytelniejsze na kolorach okładek."
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:138
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:152
 msgid "Pages fit narrow windows when you use large text."
 msgstr "Strony mieszczą się w wąskim oknie przy dużym tekście."
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:139
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:153
 msgid "Recently Played on the Start page is now called Continue Listening."
 msgstr ""
 "Półka „Ostatnio słuchane” na stronie Start nazywa się teraz „Kontynuuj "
 "słuchanie”."
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:140
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:154
 msgid ""
 "Continue Listening cards and song lists have clear outlines in high contrast."
 msgstr ""
 "Karty na półce „Kontynuuj słuchanie” i listy utworów mają wyraźne "
 "obramowanie w wysokim kontraście."
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:141
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:155
 msgid ""
 "Progress on the Continue Listening covers now shows in the accent color."
 msgstr ""
 "Postęp na okładkach na półce „Kontynuuj słuchanie” jest teraz w kolorze "
 "wyróżnienia."
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:142
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:156
 msgid "Endless Radio no longer starts while Repeat is on."
 msgstr "Radio bez końca nie włącza się już przy włączonym powtarzaniu."
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:148
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:162
 msgid ""
 "Vumi 0.2 lets you change your playlists and keeps working without the "
 "network."
 msgstr "Vumi 0.2 pozwala zmieniać listy odtwarzania i działa dalej bez sieci."
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:150
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:164
 msgid ""
 "Playlists can be renamed and deleted, and their songs removed with Undo or "
 "moved."
@@ -275,7 +325,7 @@ msgstr ""
 "Można zmieniać nazwy list odtwarzania i je usuwać, a utwory usuwać z "
 "możliwością cofnięcia lub przesuwać."
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:151
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:165
 msgid ""
 "Offline, the library saved on this computer stays at hand, and Vumi connects "
 "again by itself."
@@ -283,28 +333,28 @@ msgstr ""
 "Bez połączenia biblioteka zapisana na tym komputerze zostaje pod ręką, a "
 "Vumi samo łączy się ponownie."
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:152
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:166
 msgid "Listens recorded while offline are sent once the connection is back."
 msgstr "Odsłuchania zapisane bez połączenia są wysyłane po jego przywróceniu."
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:153
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:167
 msgid "The window narrows to 360 px, with large text too."
 msgstr "Okno zwęża się do 360 px, także z dużym tekstem."
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:154
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:168
 msgid "A new album page, with the genre and the record label."
 msgstr "Nowa strona albumu, z gatunkiem i wytwórnią."
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:155
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:169
 msgid "Add to Favorites and Remove from Favorites in every song menu."
 msgstr "„Dodaj do ulubionych” i „Usuń z ulubionych” w menu każdego utworu."
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:156
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:170
 msgid "Screen readers announce cards and buttons and follow the player."
 msgstr ""
 "Czytniki ekranu odczytują nazwy kart i przycisków oraz śledzą odtwarzacz."
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:162
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:176
 msgid ""
 "Vumi 0.1.3 starts faster and uses less memory. On a library of 651 albums "
 "from a Navidrome server in the local network:"
@@ -312,23 +362,23 @@ msgstr ""
 "Vumi 0.1.3 uruchamia się szybciej i zużywa mniej pamięci. Przy bibliotece "
 "651 albumów z serwera Navidrome w sieci lokalnej:"
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:164
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:178
 msgid ""
 "With a saved login, the library is on screen in 0.22 s instead of 0.45 s."
 msgstr ""
 "Przy zapisanym logowaniu biblioteka jest na ekranie po 0,22 s zamiast 0,45 s."
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:165
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:179
 msgid "While idle, Vumi uses 133 MB of memory instead of 224 MB."
 msgstr "W spoczynku Vumi zużywa 133 MB pamięci zamiast 224 MB."
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:166
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:180
 msgid "The start is smoother, and so is the first time Artists opens."
 msgstr ""
 "Uruchamianie jest płynniejsze, podobnie jak pierwsze otwarcie sekcji "
 "„Wykonawcy”."
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:172
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:186
 msgid ""
 "Vumi 0.1.2 is about speed. On a library of 651 albums from a Navidrome "
 "server in the local network:"
@@ -336,7 +386,7 @@ msgstr ""
 "Vumi 0.1.2 stawia na szybkość. Przy bibliotece 651 albumów z serwera "
 "Navidrome w sieci lokalnej:"
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:174
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:188
 msgid ""
 "While music plays in the background, Vumi uses 0.45 % of one CPU core "
 "instead of 6.8 %."
@@ -344,11 +394,11 @@ msgstr ""
 "Podczas odtwarzania w tle Vumi zużywa 0,45 % jednego rdzenia procesora "
 "zamiast 6,8 %."
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:175
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:189
 msgid "Search results are on screen in 186 ms instead of 387 ms."
 msgstr "Wyniki wyszukiwania są na ekranie po 186 ms zamiast 387 ms."
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:176
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:190
 msgid ""
 "Album pages open and close more smoothly, and so does a change of year on "
 "the Tuner."
@@ -356,7 +406,7 @@ msgstr ""
 "Strony albumów otwierają się i zamykają płynniej, podobnie jak zmiana roku w "
 "Strojeniu."
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:177
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:191
 msgid ""
 "Fixes from a code audit: the screen after a failed login, server errors "
 "without a message, the same song twice in a list, album lengths, and Log Out."
@@ -364,7 +414,7 @@ msgstr ""
 "Poprawki z audytu kodu: ekran po nieudanym logowaniu, błędy serwera bez "
 "komunikatu, ten sam utwór dwa razy na liście, długość albumów i wylogowanie."
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:178
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:192
 msgid ""
 "One permission fewer: the media controls' bus name, which Flatpak grants "
 "anyway."
@@ -372,7 +422,7 @@ msgstr ""
 "O jedno uprawnienie mniej: nazwa sterowania multimediami na magistrali "
 "sesji, którą Flatpak i tak przyznaje."
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:184
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:198
 msgid ""
 "Vumi's media controls (MPRIS) now use its app ID as the player name, and "
 "About Vumi links to the new website, vumi.bojanowski.me."
@@ -381,7 +431,7 @@ msgstr ""
 "jako nazwy odtwarzacza, a okno „O aplikacji Vumi” prowadzi do nowej strony "
 "vumi.bojanowski.me."
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:189
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:203
 msgid ""
 "The first release: a fast player for Navidrome and other Subsonic servers, "
 "with the library kept on the computer, gapless playback, and similar songs "
@@ -391,33 +441,33 @@ msgstr ""
 "Subsonic, z biblioteką przechowywaną na komputerze, odtwarzaniem bez przerw "
 "oraz podobnymi utworami i radiem z AudioMuse-AI."
 
-#: app/src/main.rs:425
+#: app/src/main.rs:413
 msgid "Could not remove the password from the keyring"
 msgstr "Nie można usunąć hasła z bazy kluczy"
 
-#: app/src/main.rs:535
+#: app/src/main.rs:520
 msgid "Playback Stopped"
 msgstr "Odtwarzanie przerwane"
 
-#: app/src/main.rs:639
+#: app/src/main.rs:652
 msgid "Could not read the password from the keyring"
 msgstr "Nie można odczytać hasła z bazy kluczy"
 
-#: app/src/main.rs:644 app/src/login_page.rs:188 app/src/album_page.rs:283
-#: app/src/artist_page.rs:222 app/src/playlist_page.rs:313
+#: app/src/main.rs:656 app/src/login_page.rs:191 app/src/album_page.rs:287
+#: app/src/artist_page.rs:222 app/src/playlist_page.rs:342
 msgid "Something went wrong. Please try again."
 msgstr "Wystąpił nieoczekiwany błąd. Spróbuj ponownie."
 
-#: app/src/main.rs:679
+#: app/src/main.rs:691
 msgid "Wrong username or password."
 msgstr "Nieprawidłowa nazwa użytkownika lub hasło."
 
-#: app/src/main.rs:681
+#: app/src/main.rs:693
 msgid "Cannot reach the server. Check the address and your connection."
 msgstr ""
 "Nie uzyskano połączenia z serwerem. Sprawdź adres i połączenie sieciowe."
 
-#: app/src/main.rs:684
+#: app/src/main.rs:696
 msgid ""
 "Could not make a secure connection to the server. Check the address and the "
 "certificate on the server."
@@ -425,15 +475,19 @@ msgstr ""
 "Nie można nawiązać bezpiecznego połączenia z serwerem. Sprawdź adres i "
 "certyfikat na serwerze."
 
-#: app/src/main.rs:688
+#: app/src/main.rs:700
 msgid "Offline — the server’s certificate needs to be checked"
 msgstr "Brak połączenia – certyfikat serwera wymaga sprawdzenia"
 
-#: app/src/main.rs:689
+#: app/src/main.rs:701
 msgid "This address is not valid. Check it for typos."
 msgstr "Nieprawidłowy adres serwera. Sprawdź, czy nie ma w nim literówki."
 
-#: app/src/main.rs:691
+#: app/src/main.rs:703
+msgid "The server is temporarily unavailable. Try again in a moment."
+msgstr "Serwer jest chwilowo niedostępny. Spróbuj ponownie za chwilę."
+
+#: app/src/main.rs:705
 msgid ""
 "There is a server at this address, but it is not Navidrome or another "
 "Subsonic-compatible server. Check the address."
@@ -442,165 +496,173 @@ msgstr ""
 "Sprawdź adres."
 
 #. Translators: {code} is the number of the error sent by the server.
-#: app/src/main.rs:696
+#: app/src/main.rs:710
 #, rust-format
 msgid "Server error (code {code})"
 msgstr "Błąd serwera (kod {code})"
 
 #. Translators: {message} is the error text sent by the server.
-#: app/src/main.rs:699
+#: app/src/main.rs:713
 #, rust-format
 msgid "Server error: {message}"
 msgstr "Błąd serwera: {message}"
 
-#: app/src/main.rs:708
+#: app/src/main.rs:722
 msgid "Wrong username or password"
 msgstr "Nieprawidłowe dane logowania"
 
-#: app/src/main.rs:709
+#: app/src/main.rs:723 app/src/song_menu.rs:180
 msgid "Cannot reach the server"
 msgstr "Nie można połączyć się z serwerem"
 
-#: app/src/main.rs:710
+#: app/src/main.rs:724
 msgid "Invalid server address"
 msgstr "Nieprawidłowy adres serwera"
 
-#: app/src/main.rs:711
+#: app/src/main.rs:725
+msgid "Server temporarily unavailable"
+msgstr "Serwer jest chwilowo niedostępny"
+
+#: app/src/main.rs:726
 msgid "Not a Subsonic-compatible server"
 msgstr "Serwer nie jest zgodny z Subsonic"
 
-#: app/src/main.rs:719 app/src/player.rs:358 app/src/player.rs:436
-#: app/src/player.rs:1860 app/src/player.rs:1959 app/src/player.rs:2121
+#: app/src/main.rs:734 app/src/player.rs:365 app/src/player.rs:440
+#: app/src/player.rs:1859 app/src/player.rs:1976 app/src/player.rs:2138
 msgid "Playback needs a connection"
 msgstr "Odtwarzanie wymaga połączenia"
 
-#: app/src/main.rs:996
+#: app/src/main.rs:1009
 msgid "A music player for Navidrome and other Subsonic servers"
 msgstr "Odtwarzacz muzyki dla serwera Navidrome i innych serwerów Subsonic"
 
-#: app/src/main.rs:998
+#: app/src/main.rs:1011
 msgid "translator-credits"
 msgstr "Tomasz Bojanowski <tomasz@bojanowski.me>"
 
-#: app/src/main.rs:1003
+#: app/src/main.rs:1016
 msgid "Buy Me a Coffee"
 msgstr "Postaw kawę"
 
-#: app/src/main.rs:1007
+#: app/src/main.rs:1020
 msgid "Built With"
 msgstr "Wykorzystane projekty"
 
-#: app/src/main.rs:1065 app/src/preferences.blp:231
+#: app/src/main.rs:1078 app/src/preferences.blp:231
 msgid "Playback"
 msgstr "Odtwarzanie"
 
-#: app/src/main.rs:1067
+#: app/src/main.rs:1080
 msgid "Play or Pause"
 msgstr "Odtworzenie lub wstrzymanie"
 
-#: app/src/main.rs:1068
+#: app/src/main.rs:1081
 msgid "Previous Track"
 msgstr "Poprzedni utwór"
 
-#: app/src/main.rs:1069
+#: app/src/main.rs:1082
 msgid "Next Track"
 msgstr "Następny utwór"
 
-#: app/src/main.rs:1070
+#: app/src/main.rs:1083
 msgid "Change Repeat Mode"
 msgstr "Zmiana trybu powtarzania"
 
-#: app/src/main.rs:1074 app/src/main_view.blp:155 app/src/preferences.blp:174
+#: app/src/main.rs:1087 app/src/main_view.blp:155 app/src/preferences.blp:174
 #: app/src/preferences.blp:185
 msgid "Library"
 msgstr "Biblioteka"
 
-#: app/src/main.rs:1076
+#: app/src/main.rs:1089
 msgid "Search Library"
 msgstr "Wyszukiwanie w bibliotece"
 
-#: app/src/main.rs:1077 app/src/main_view.blp:57 app/src/main_view.blp:521
+#: app/src/main.rs:1090 app/src/main_view.blp:57 app/src/main_view.blp:521
 msgid "Sync Library"
 msgstr "Synchronizuj bibliotekę"
 
-#: app/src/main.rs:1081 app/src/preferences.blp:13
+#: app/src/main.rs:1094 app/src/preferences.blp:13
 msgid "General"
 msgstr "Ogólne"
 
-#: app/src/main.rs:1083 app/src/main_view.blp:528
+#: app/src/main.rs:1096 app/src/main_view.blp:528
 msgid "Preferences"
 msgstr "Preferencje"
 
-#: app/src/main.rs:1084 app/src/main_view.blp:533
+#: app/src/main.rs:1097 app/src/main_view.blp:533
 msgid "Keyboard Shortcuts"
 msgstr "Skróty klawiszowe"
 
-#: app/src/main.rs:1085 app/src/main_view.blp:543
+#: app/src/main.rs:1098 app/src/main_view.blp:543
 msgid "Quit"
 msgstr "Zakończ"
 
-#: app/src/main_view.rs:311
+#: app/src/main_view.rs:323
 msgid "No Favorites"
 msgstr "Brak ulubionych"
 
-#: app/src/main_view.rs:312
+#: app/src/main_view.rs:324
 msgid "Star albums and songs to see them here."
 msgstr "Albumy i utwory oznaczone gwiazdką pojawią się tutaj."
 
-#: app/src/main_view.rs:492 app/src/main_view.rs:562
+#: app/src/main_view.rs:504 app/src/main_view.rs:580
 msgid "Connecting…"
 msgstr "Łączenie…"
 
 #. Translators: {server} is the server software (e.g. navidrome), {version} its version.
-#: app/src/main_view.rs:514
+#: app/src/main_view.rs:529
 #, rust-format
 msgid "Connected to {server} {version}"
 msgstr "Połączono z serwerem {server} {version}"
 
-#: app/src/main_view.rs:520 app/src/preferences.rs:288
+#: app/src/main_view.rs:535 app/src/preferences.rs:288
 msgid "Connected"
 msgstr "Połączono"
 
-#: app/src/main_view.rs:550
+#: app/src/main_view.rs:568
 msgid "Offline"
 msgstr "Brak połączenia"
 
 #. Translators: the banner on every page while the server cannot be reached.
-#: app/src/main_view.rs:576
+#: app/src/main_view.rs:594
 msgid "Offline — showing the library saved on this computer"
 msgstr ""
 "Brak połączenia – wyświetlana jest biblioteka zapisana na tym komputerze"
 
-#: app/src/main_view.rs:577 app/src/main_view.rs:586
+#: app/src/main_view.rs:595 app/src/main_view.rs:604
 msgid "Retry"
 msgstr "Spróbuj ponownie"
 
 #. Translators: a button on the banner; it opens a dialog with the server's certificate.
-#: app/src/main_view.rs:584
+#: app/src/main_view.rs:602
 msgid "Check…"
 msgstr "Sprawdź…"
 
-#: app/src/main_view.rs:1670
+#: app/src/main_view.rs:1686
 msgid "Recently Starred"
 msgstr "Ostatnio polubione"
 
-#: app/src/main_view.rs:1671 app/src/song_menu.rs:475
+#: app/src/main_view.rs:1687 app/src/song_menu.rs:457
 msgid "Title"
 msgstr "Tytuł"
 
-#: app/src/main_view.rs:1672 app/src/main_view.blp:492 app/src/song_menu.rs:476
+#: app/src/main_view.rs:1688 app/src/main_view.blp:492 app/src/song_menu.rs:458
 msgid "Artist"
 msgstr "Wykonawca"
 
-#: app/src/main_view.rs:1903 app/src/album_page.rs:1122
-#: app/src/now_playing.rs:353 app/src/mini_player.rs:130
+#: app/src/main_view.rs:1919 app/src/album_page.rs:1111
+#: app/src/now_playing.rs:334 app/src/mini_player.rs:130
 #: app/src/playlist_page.blp:118
 msgid "Play"
 msgstr "Odtwórz"
 
-#: app/src/main_view.rs:1988 app/src/song_menu.rs:553
+#: app/src/main_view.rs:2004 app/src/song_menu.rs:535
 msgid "Something went wrong"
 msgstr "Wystąpił nieoczekiwany błąd"
+
+#: app/src/main_view.rs:2018 app/src/playlist_page.rs:161
+msgid "This playlist is empty"
+msgstr "Ta lista odtwarzania jest pusta"
 
 #: app/src/main_view.blp:36
 msgid "Hide Sidebar"
@@ -654,7 +716,7 @@ msgstr "Ulubione"
 msgid "Collections"
 msgstr "Kolekcje"
 
-#: app/src/main_view.blp:358 app/src/main_view.blp:364 app/src/song_menu.rs:412
+#: app/src/main_view.blp:358 app/src/main_view.blp:364 app/src/song_menu.rs:387
 msgid "Playlists"
 msgstr "Listy odtwarzania"
 
@@ -667,7 +729,7 @@ msgid "Playlists from the server appear here"
 msgstr "Listy odtwarzania z serwera pojawią się tutaj"
 
 #: app/src/main_view.blp:486 app/src/queue_page.rs:418
-#: app/src/playlist_page.rs:588
+#: app/src/playlist_page.rs:633
 msgid "Name"
 msgstr "Nazwa"
 
@@ -687,11 +749,11 @@ msgstr "Ostatnio dodane"
 msgid "About Vumi"
 msgstr "O aplikacji Vumi"
 
-#: app/src/login_page.rs:233 app/src/login_page.blp:7 app/src/login_page.blp:97
+#: app/src/login_page.rs:236 app/src/login_page.blp:7 app/src/login_page.blp:97
 msgid "Connect"
 msgstr "Połącz"
 
-#: app/src/login_page.rs:297
+#: app/src/login_page.rs:300
 msgid "Could not save the password"
 msgstr "Nie zapisano hasła w bazie kluczy"
 
@@ -771,13 +833,13 @@ msgid "Connect to the server to see the tracks."
 msgstr "Lista utworów będzie dostępna po połączeniu z serwerem."
 
 #. Translators: {name} is the composer of (most of) the album's tracks.
-#: app/src/album_page.rs:366
+#: app/src/album_page.rs:370
 #, rust-format
 msgid "Composer: {name}"
 msgstr "Kompozytor: {name}"
 
 #. Translators: {n} is a number of discs.
-#: app/src/album_page.rs:705
+#: app/src/album_page.rs:709
 #, rust-format
 msgid "{n} disc"
 msgid_plural "{n} discs"
@@ -786,40 +848,40 @@ msgstr[1] "{n} płyty"
 msgstr[2] "{n} płyt"
 
 #. Translators: tracks of one album differ in quality, e.g. "FLAC · up to 24 bit / 96 kHz".
-#: app/src/album_page.rs:760
+#: app/src/album_page.rs:753
 #, rust-format
 msgid "{format} · up to {quality}"
 msgstr "{format} · do {quality}"
 
 #. Translators: header above the tracks of one disc, e.g. "Disc 2".
-#: app/src/album_page.rs:902
+#: app/src/album_page.rs:891
 #, rust-format
 msgid "Disc {n}"
 msgstr "Płyta {n}"
 
-#: app/src/album_page.rs:1088 app/src/start_page.blp:155
+#: app/src/album_page.rs:1077 app/src/start_page.blp:155
 msgid "Play Similar Songs"
 msgstr "Odtwórz podobne utwory"
 
-#: app/src/album_page.rs:1092
+#: app/src/album_page.rs:1081
 msgid "Radio"
 msgstr "Radio"
 
-#: app/src/album_page.rs:1123 app/src/now_playing.rs:348
+#: app/src/album_page.rs:1112 app/src/now_playing.rs:329
 #: app/src/mini_player.rs:126 app/src/continue_tile.rs:134
 msgid "Pause"
 msgstr "Wstrzymaj"
 
-#: app/src/album_page.rs:1124 app/src/continue_tile.rs:136
+#: app/src/album_page.rs:1113 app/src/continue_tile.rs:136
 msgid "Resume"
 msgstr "Wznów"
 
-#: app/src/album_page.rs:1144 app/src/favorites_header.blp:103
+#: app/src/album_page.rs:1133 app/src/favorites_header.blp:103
 #: app/src/playlist_page.blp:124
 msgid "Shuffle"
 msgstr "Odtwórz losowo"
 
-#: app/src/album_page.blp:70 app/src/song_menu.rs:478
+#: app/src/album_page.blp:70 app/src/song_menu.rs:460
 msgid "Album"
 msgstr "Album"
 
@@ -827,26 +889,26 @@ msgstr "Album"
 msgid "About"
 msgstr "Informacje"
 
-#: app/src/album_page.blp:217 app/src/about.rs:102 app/src/artist_page.blp:84
+#: app/src/album_page.blp:217 app/src/about.rs:107 app/src/artist_page.blp:84
 msgid "Show More"
 msgstr "Wyświetl więcej"
 
 #. Translators: a screen reader's name for the star button of a song
 #. or an album, said with its state (pressed or not).
-#: app/src/favorites.rs:160
+#: app/src/favorites.rs:158
 msgctxt "star button"
 msgid "Favorite"
 msgstr "Ulubiony"
 
-#: app/src/favorites.rs:165 app/src/queue_page.rs:665 app/src/song_menu.rs:268
+#: app/src/favorites.rs:163 app/src/queue_page.rs:650 app/src/song_menu.rs:246
 msgid "Remove from Favorites"
 msgstr "Usuń z ulubionych"
 
-#: app/src/favorites.rs:167 app/src/queue_page.rs:667 app/src/song_menu.rs:270
+#: app/src/favorites.rs:165 app/src/queue_page.rs:652 app/src/song_menu.rs:248
 msgid "Add to Favorites"
 msgstr "Dodaj do ulubionych"
 
-#: app/src/favorites.rs:243 app/src/favorites.rs:283
+#: app/src/favorites.rs:211 app/src/favorites.rs:241
 msgid "Could not change favorites"
 msgstr "Nie można zmienić ulubionych"
 
@@ -937,47 +999,47 @@ msgstr "{kbps} kb/s"
 
 #. Translators: said by a screen reader after a song's name, "Song,
 #. Artist, 2:18, playing"; an adjective for the song.
-#: app/src/a11y.rs:28
+#: app/src/a11y.rs:52
 msgctxt "song state"
 msgid "playing"
 msgstr "odtwarzany"
 
 #. Translators: as "playing", for the current song while paused.
-#: app/src/a11y.rs:30
+#: app/src/a11y.rs:54
 msgctxt "song state"
 msgid "paused"
 msgstr "wstrzymany"
 
 #. Translators: said by a screen reader after a song's name when it is a
 #. favourite; an adjective for the song.
-#: app/src/a11y.rs:35
+#: app/src/a11y.rs:59
 msgctxt "song state"
 msgid "favorite"
 msgstr "ulubiony"
 
 #. Translators: a screen reader's text for the position slider of the
 #. player, e.g. "1:23 of 2:18".
-#: app/src/a11y.rs:48
+#: app/src/a11y.rs:72
 #, rust-format
 msgid "{position} of {duration}"
 msgstr "{position} z {duration}"
 
 #. Translators: a screen reader's text for the volume slider, {n} a whole
 #. number from 0 to 100, e.g. "40%".
-#: app/src/a11y.rs:59
+#: app/src/a11y.rs:83
 #, no-c-format, rust-format
 msgid "{n}%"
 msgstr "{n}%"
 
-#: app/src/dates.rs:27
+#: app/src/dates.rs:29
 msgid "today"
 msgstr "dziś"
 
-#: app/src/dates.rs:28 app/src/preferences.rs:341
+#: app/src/dates.rs:30 app/src/preferences.rs:338
 msgid "yesterday"
 msgstr "wczoraj"
 
-#: app/src/dates.rs:30 app/src/preferences.rs:343
+#: app/src/dates.rs:32 app/src/preferences.rs:340
 #, rust-format
 msgid "{n} day ago"
 msgid_plural "{n} days ago"
@@ -985,11 +1047,11 @@ msgstr[0] "{n} dzień temu"
 msgstr[1] "{n} dni temu"
 msgstr[2] "{n} dni temu"
 
-#: app/src/dates.rs:32
+#: app/src/dates.rs:34
 msgid "a week ago"
 msgstr "tydzień temu"
 
-#: app/src/dates.rs:35
+#: app/src/dates.rs:37
 #, rust-format
 msgid "{n} week ago"
 msgid_plural "{n} weeks ago"
@@ -998,65 +1060,65 @@ msgstr[1] "{n} tygodnie temu"
 msgstr[2] "{n} tygodni temu"
 
 #. Translators: {year} is a year, e.g. "in 2024".
-#: app/src/dates.rs:43
+#: app/src/dates.rs:45
 #, rust-format
 msgid "in {year}"
 msgstr "w {year} r."
 
-#: app/src/dates.rs:52
+#: app/src/dates.rs:54
 msgid "in January"
 msgstr "w styczniu"
 
-#: app/src/dates.rs:53
+#: app/src/dates.rs:55
 msgid "in February"
 msgstr "w lutym"
 
-#: app/src/dates.rs:54
+#: app/src/dates.rs:56
 msgid "in March"
 msgstr "w marcu"
 
-#: app/src/dates.rs:55
+#: app/src/dates.rs:57
 msgid "in April"
 msgstr "w kwietniu"
 
-#: app/src/dates.rs:56
+#: app/src/dates.rs:58
 msgid "in May"
 msgstr "w maju"
 
-#: app/src/dates.rs:57
+#: app/src/dates.rs:59
 msgid "in June"
 msgstr "w czerwcu"
 
-#: app/src/dates.rs:58
+#: app/src/dates.rs:60
 msgid "in July"
 msgstr "w lipcu"
 
-#: app/src/dates.rs:59
+#: app/src/dates.rs:61
 msgid "in August"
 msgstr "w sierpniu"
 
-#: app/src/dates.rs:60
+#: app/src/dates.rs:62
 msgid "in September"
 msgstr "we wrześniu"
 
-#: app/src/dates.rs:61
+#: app/src/dates.rs:63
 msgid "in October"
 msgstr "w październiku"
 
-#: app/src/dates.rs:62
+#: app/src/dates.rs:64
 msgid "in November"
 msgstr "w listopadzie"
 
-#: app/src/dates.rs:63
+#: app/src/dates.rs:65
 msgid "in December"
 msgstr "w grudniu"
 
-#: app/src/about.rs:106
+#: app/src/about.rs:111
 msgid "Show Less"
 msgstr "Wyświetl mniej"
 
-#: app/src/now_playing.blp:37 app/src/queue_page.rs:672
-#: app/src/song_menu.rs:283
+#: app/src/now_playing.blp:37 app/src/queue_page.rs:657
+#: app/src/song_menu.rs:261
 msgid "Go to Album"
 msgstr "Przejdź do albumu"
 
@@ -1064,19 +1126,19 @@ msgstr "Przejdź do albumu"
 msgid "Position"
 msgstr "Położenie"
 
-#: app/src/now_playing.blp:179 app/src/queue_page.blp:23
+#: app/src/now_playing.blp:182 app/src/queue_page.blp:23
 msgid "Queue"
 msgstr "Kolejka"
 
-#: app/src/now_playing.blp:205
+#: app/src/now_playing.blp:208
 msgid "Previous"
 msgstr "Przejdź do poprzedniego utworu"
 
-#: app/src/now_playing.blp:226
+#: app/src/now_playing.blp:229
 msgid "Next"
 msgstr "Przejdź do następnego utworu"
 
-#: app/src/now_playing.blp:239 app/src/now_playing.blp:254
+#: app/src/now_playing.blp:242 app/src/now_playing.blp:257
 msgid "Volume"
 msgstr "Głośność"
 
@@ -1084,8 +1146,8 @@ msgstr "Głośność"
 msgid "Show Player"
 msgstr "Wyświetl odtwarzacz"
 
-#: app/src/player.rs:410 app/src/player.rs:464 app/src/player.rs:630
-#: app/src/player.rs:1861
+#: app/src/player.rs:414 app/src/player.rs:466 app/src/player.rs:630
+#: app/src/player.rs:1860
 msgid "Could not play the track"
 msgstr "Nie można odtworzyć utworu"
 
@@ -1093,15 +1155,15 @@ msgstr "Nie można odtworzyć utworu"
 msgid "Could not start playback"
 msgstr "Nie można rozpocząć odtwarzania"
 
-#: app/src/player.rs:1392
+#: app/src/player.rs:1394
 msgid "Repeat: Queue"
 msgstr "Powtarzanie: kolejka"
 
-#: app/src/player.rs:1393
+#: app/src/player.rs:1395
 msgid "Repeat: Track"
 msgstr "Powtarzanie: utwór"
 
-#: app/src/player.rs:1394
+#: app/src/player.rs:1396
 msgid "Repeat: Off"
 msgstr "Powtarzanie: wyłączone"
 
@@ -1138,7 +1200,7 @@ msgid "Account"
 msgstr "Konto"
 
 #: app/src/preferences.blp:148 app/src/preferences.blp:161
-#: app/src/preferences.rs:372
+#: app/src/preferences.rs:369
 msgid "Log Out"
 msgstr "Wyloguj"
 
@@ -1280,11 +1342,11 @@ msgstr[0] "{n} godzinę temu"
 msgstr[1] "{n} godziny temu"
 msgstr[2] "{n} godzin temu"
 
-#: app/src/preferences.rs:365
+#: app/src/preferences.rs:362
 msgid "Log Out?"
 msgstr "Wylogować?"
 
-#: app/src/preferences.rs:367
+#: app/src/preferences.rs:364
 msgid ""
 "Playback stops and the saved password is removed. The library downloaded "
 "from this server stays on this device."
@@ -1292,13 +1354,13 @@ msgstr ""
 "Odtwarzanie zostanie zatrzymane, a zapisane hasło usunięte. Biblioteka "
 "pobrana z tego serwera pozostanie na tym urządzeniu."
 
-#: app/src/preferences.rs:371 app/src/queue_page.rs:397
-#: app/src/queue_page.rs:423 app/src/playlist_page.rs:594
-#: app/src/playlist_page.rs:664
+#: app/src/preferences.rs:368 app/src/queue_page.rs:397
+#: app/src/queue_page.rs:423 app/src/playlist_page.rs:639
+#: app/src/playlist_page.rs:706
 msgid "Cancel"
 msgstr "Anuluj"
 
-#: app/src/preferences.rs:445
+#: app/src/preferences.rs:443
 #, rust-format
 msgid "{n} artist"
 msgid_plural "{n} artists"
@@ -1306,21 +1368,21 @@ msgstr[0] "{n} wykonawca"
 msgstr[1] "{n} wykonawców"
 msgstr[2] "{n} wykonawców"
 
-#: app/src/preferences.rs:460
+#: app/src/preferences.rs:458
 msgid "Syncing the library…"
 msgstr "Synchronizowanie biblioteki…"
 
 #. Translators: {time} is how long ago, e.g. "5 minutes ago", "yesterday", "never".
-#: app/src/preferences.rs:463
+#: app/src/preferences.rs:461
 #, rust-format
 msgid "Last sync: {time}"
 msgstr "Ostatnia synchronizacja: {time}"
 
-#: app/src/preferences.rs:467
+#: app/src/preferences.rs:465
 msgid "never"
 msgstr "nigdy"
 
-#: app/src/preferences.rs:501
+#: app/src/preferences.rs:500
 msgid "Could not clear the cache"
 msgstr "Nie można wyczyścić pamięci"
 
@@ -1435,15 +1497,15 @@ msgstr "%-e %B %Y"
 msgid "Songs"
 msgstr "Utwory"
 
-#: app/src/results_view.rs:562
+#: app/src/results_view.rs:528
 msgid "Move Up"
 msgstr "Przesuń w górę"
 
-#: app/src/results_view.rs:565
+#: app/src/results_view.rs:531
 msgid "Move Down"
 msgstr "Przesuń w dół"
 
-#: app/src/results_view.rs:568
+#: app/src/results_view.rs:534
 msgid "Remove from Playlist"
 msgstr "Usuń z listy odtwarzania"
 
@@ -1489,7 +1551,7 @@ msgstr[2] "Z kolejki zostanie usuniętych {n} utworów."
 msgid "Clear Queue?"
 msgstr "Wyczyścić kolejkę?"
 
-#: app/src/queue_page.rs:421 app/src/song_menu.rs:359
+#: app/src/queue_page.rs:421 app/src/song_menu.rs:329
 msgid "New Playlist"
 msgstr "Nowa lista odtwarzania"
 
@@ -1503,44 +1565,44 @@ msgstr "Zapisz"
 msgid "Saved as “{name}”"
 msgstr "Zapisano jako „{name}”"
 
-#: app/src/queue_page.rs:467
+#: app/src/queue_page.rs:468
 msgid "Could not save the playlist"
 msgstr "Nie można zapisać listy odtwarzania"
 
 #. Translators: {time} is a short duration, e.g. "12 min" or "1 h 5 min".
-#: app/src/queue_page.rs:498
+#: app/src/queue_page.rs:500
 #, rust-format
 msgid "{time} left"
 msgstr "zostało {time}"
 
 #. Translators: in the queue, moves the track to right after the current
 #. one (elsewhere "Play Next" adds a track to the queue).
-#: app/src/queue_page.rs:655
+#: app/src/queue_page.rs:640
 msgctxt "queue"
 msgid "Play Next"
 msgstr "Odtwórz jako następny"
 
-#: app/src/queue_page.rs:657
+#: app/src/queue_page.rs:642
 msgid "Remove from Queue"
 msgstr "Usuń z kolejki"
 
-#: app/src/queue_page.rs:661 app/src/song_menu.rs:264
+#: app/src/queue_page.rs:646 app/src/song_menu.rs:242
 msgid "Add to Playlist…"
 msgstr "Dodaj do listy odtwarzania…"
 
-#: app/src/queue_page.rs:673 app/src/song_menu.rs:285
+#: app/src/queue_page.rs:658 app/src/song_menu.rs:263
 msgid "Go to Artist"
 msgstr "Przejdź do wykonawcy"
 
-#: app/src/queue_page.rs:674 app/src/song_menu.rs:288 app/src/song_menu.rs:526
+#: app/src/queue_page.rs:659 app/src/song_menu.rs:266 app/src/song_menu.rs:508
 msgid "Song Information"
 msgstr "Informacje o utworze"
 
-#: app/src/queue_page.rs:679 app/src/song_menu.rs:277
+#: app/src/queue_page.rs:664 app/src/song_menu.rs:255
 msgid "Play Similar"
 msgstr "Odtwórz podobne"
 
-#: app/src/song_menu.rs:76 app/src/song_menu.rs:81 app/src/playlist_page.rs:290
+#: app/src/song_menu.rs:76 app/src/song_menu.rs:81 app/src/playlist_page.rs:291
 msgid "More"
 msgstr "Więcej"
 
@@ -1552,65 +1614,65 @@ msgstr "Zostanie odtworzony jako następny"
 msgid "Added to the queue"
 msgstr "Dodano na koniec kolejki"
 
-#: app/src/song_menu.rs:261
+#: app/src/song_menu.rs:239
 msgid "Play Next"
 msgstr "Dodaj jako następny"
 
-#: app/src/song_menu.rs:262
+#: app/src/song_menu.rs:240
 msgid "Add to Queue"
 msgstr "Dodaj na koniec kolejki"
 
-#: app/src/song_menu.rs:343
+#: app/src/song_menu.rs:313
 msgid "Add to Playlist"
 msgstr "Dodawanie do listy odtwarzania"
 
 #. Translators: {name} is the name of a playlist.
-#: app/src/song_menu.rs:390 app/src/song_menu.rs:448
+#: app/src/song_menu.rs:360 app/src/song_menu.rs:425
 #, rust-format
 msgid "Added to “{name}”"
 msgstr "Dodano do „{name}”"
 
-#: app/src/song_menu.rs:395 app/src/song_menu.rs:451
+#: app/src/song_menu.rs:369 app/src/song_menu.rs:432
 msgid "Could not add to playlist"
 msgstr "Nie można dodać do listy"
 
-#: app/src/song_menu.rs:477
+#: app/src/song_menu.rs:459
 msgid "Composer"
 msgstr "Kompozytor"
 
-#: app/src/song_menu.rs:479
+#: app/src/song_menu.rs:461
 msgid "Track"
 msgstr "Utwór"
 
-#: app/src/song_menu.rs:480
+#: app/src/song_menu.rs:462
 msgid "Disc"
 msgstr "Płyta"
 
-#: app/src/song_menu.rs:481
+#: app/src/song_menu.rs:463
 msgid "Duration"
 msgstr "Czas trwania"
 
-#: app/src/song_menu.rs:483
+#: app/src/song_menu.rs:465
 msgid "Format"
 msgstr "Format"
 
-#: app/src/song_menu.rs:488
+#: app/src/song_menu.rs:470
 msgid "Bit Depth"
 msgstr "Rozdzielczość"
 
-#: app/src/song_menu.rs:492
+#: app/src/song_menu.rs:474
 msgid "Sample Rate"
 msgstr "Częstotliwość próbkowania"
 
-#: app/src/song_menu.rs:496
+#: app/src/song_menu.rs:478
 msgid "Bit Rate"
 msgstr "Przepływność"
 
-#: app/src/song_menu.rs:546 app/src/start_page.rs:515
+#: app/src/song_menu.rs:528 app/src/start_page.rs:523
 msgid "Not enough similar songs"
 msgstr "Za mało podobnych utworów"
 
-#: app/src/song_menu.rs:547 app/src/start_page.rs:518
+#: app/src/song_menu.rs:529 app/src/start_page.rs:526
 msgid "No similar songs found"
 msgstr "Nie znaleziono podobnych utworów"
 
@@ -1622,11 +1684,11 @@ msgstr "Brak wyników"
 msgid "Try other words"
 msgstr "Można spróbować innych słów"
 
-#: app/src/search_page.rs:73
+#: app/src/search_page.rs:72
 msgid "Previous Artists"
 msgstr "Wyświetl poprzednich wykonawców"
 
-#: app/src/search_page.rs:74
+#: app/src/search_page.rs:73
 msgid "Next Artists"
 msgstr "Wyświetl następnych wykonawców"
 
@@ -1637,16 +1699,16 @@ msgstr "Wyświetl następnych wykonawców"
 msgid "Password for {user} on {server}"
 msgstr "Hasło użytkownika {user} do serwera {server}"
 
-#: app/src/start_page.rs:467
+#: app/src/start_page.rs:475
 msgid "Previous Albums"
 msgstr "Wyświetl poprzednie albumy"
 
-#: app/src/start_page.rs:467
+#: app/src/start_page.rs:475
 msgid "Next Albums"
 msgstr "Wyświetl następne albumy"
 
 #. Translators: {title} is the title of the song that played last.
-#: app/src/start_page.rs:694
+#: app/src/start_page.rs:704
 #, rust-format
 msgid "Similar to “{title}”"
 msgstr "Podobne do „{title}”"
@@ -1663,7 +1725,7 @@ msgstr[0] "{n} album z tego roku w bibliotece"
 msgstr[1] "{n} albumy z tego roku w bibliotece"
 msgstr[2] "{n} albumów z tego roku w bibliotece"
 
-#: app/src/tuner.rs:421
+#: app/src/tuner.rs:423
 msgid "Could not play this year"
 msgstr "Nie można odtworzyć rocznika"
 
@@ -1697,76 +1759,72 @@ msgstr[0] "{year}, {n} album"
 msgstr[1] "{year}, {n} albumy"
 msgstr[2] "{year}, {n} albumów"
 
-#: app/src/playlist_page.rs:159
+#: app/src/playlist_page.rs:160
 msgid "No Tracks"
 msgstr "Brak utworów"
 
-#: app/src/playlist_page.rs:160
-msgid "This playlist is empty"
-msgstr "Ta lista odtwarzania jest pusta"
-
-#: app/src/playlist_page.rs:218
+#: app/src/playlist_page.rs:219
 msgid "Rename…"
 msgstr "Zmień nazwę…"
 
-#: app/src/playlist_page.rs:219
+#: app/src/playlist_page.rs:220
 msgid "Delete…"
 msgstr "Usuń…"
 
-#: app/src/playlist_page.rs:292
+#: app/src/playlist_page.rs:293
 msgid "Needs a connection to the server"
 msgstr "Wymaga połączenia z serwerem"
 
-#: app/src/playlist_page.rs:417
+#: app/src/playlist_page.rs:455
 msgid "Removed from playlist"
 msgstr "Usunięto z listy"
 
-#: app/src/playlist_page.rs:418
+#: app/src/playlist_page.rs:456
 msgid "Undo"
 msgstr "Cofnij"
 
-#: app/src/playlist_page.rs:448
+#: app/src/playlist_page.rs:495
 #, rust-format
 msgid "Position {n} of {total}"
 msgstr "Pozycja {n} z {total}"
 
-#: app/src/playlist_page.rs:534
+#: app/src/playlist_page.rs:579
 msgid "The playlist changed on the server"
 msgstr "Lista zmieniła się na serwerze"
 
-#: app/src/playlist_page.rs:553 app/src/playlist_page.rs:649
-#: app/src/playlist_page.rs:651
+#: app/src/playlist_page.rs:593 app/src/playlist_page.rs:691
+#: app/src/playlist_page.rs:693
 msgid "Could not change the playlist"
 msgstr "Nie można zmienić listy odtwarzania"
 
-#: app/src/playlist_page.rs:591
+#: app/src/playlist_page.rs:636
 msgid "Rename Playlist"
 msgstr "Zmiana nazwy listy odtwarzania"
 
-#: app/src/playlist_page.rs:595
+#: app/src/playlist_page.rs:640
 msgid "Rename"
 msgstr "Zmień nazwę"
 
 #. Translators: {name} is the name of a playlist.
-#: app/src/playlist_page.rs:660
+#: app/src/playlist_page.rs:702
 #, rust-format
 msgid "“{name}” will be deleted from the server. This cannot be undone."
 msgstr "Lista „{name}” zostanie usunięta z serwera. Nie można tego cofnąć."
 
-#: app/src/playlist_page.rs:662
+#: app/src/playlist_page.rs:704
 msgid "Delete Playlist?"
 msgstr "Usunąć listę odtwarzania?"
 
-#: app/src/playlist_page.rs:665
+#: app/src/playlist_page.rs:707
 msgid "Delete"
 msgstr "Usuń"
 
-#: app/src/playlist_page.rs:696 app/src/playlist_page.rs:698
+#: app/src/playlist_page.rs:738 app/src/playlist_page.rs:740
 msgid "Could not delete the playlist"
 msgstr "Nie można usunąć listy odtwarzania"
 
 #. Translators: {name} is the name of a playlist.
-#: app/src/playlist_page.rs:723
+#: app/src/playlist_page.rs:763
 #, rust-format
 msgid "Deleted “{name}”"
 msgstr "Usunięto „{name}”"
