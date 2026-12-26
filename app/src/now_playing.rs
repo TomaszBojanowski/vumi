@@ -132,10 +132,7 @@ impl NowPlaying {
         imp.previous.connect_clicked(|_| player::get().previous());
         imp.next.connect_clicked(|_| player::get().next());
         imp.queue_button.connect_clicked(|button| {
-            if let Some(main) = button
-                .ancestor(MainView::static_type())
-                .and_downcast::<MainView>()
-            {
+            if let Some(main) = MainView::of(button) {
                 main.toggle_queue();
             }
         });
@@ -157,27 +154,11 @@ impl NowPlaying {
             let Some(song) = player::get().current() else {
                 return;
             };
-            let Some(album_id) = song.album_id.clone() else {
+            let Some(album) = crate::main_view::album_of(&song) else {
                 return;
             };
-            let fallback = subsonic::Album {
-                id: album_id.clone(),
-                name: song.album.clone().unwrap_or_default(),
-                artist: song.artist.clone(),
-                year: None,
-                song_count: None,
-                cover_art: song.cover_art.clone(),
-                created: None,
-                artist_id: None,
-                starred: None,
-                genre: None,
-                record_label: None,
-            };
-            if let Some(main) = bar
-                .ancestor(MainView::static_type())
-                .and_downcast::<MainView>()
-            {
-                main.open_album(&album_id, fallback);
+            if let Some(main) = MainView::of(&bar) {
+                main.open_album(album);
             }
         });
         imp.cover_button.set_cursor_from_name(Some("pointer"));

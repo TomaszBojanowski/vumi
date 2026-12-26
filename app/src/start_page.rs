@@ -319,11 +319,8 @@ impl StartPage {
                 tile.set_album(album, client.clone());
                 let opened = Arc::clone(album);
                 tile.connect_open(move |button| {
-                    if let Some(main) = button
-                        .ancestor(MainView::static_type())
-                        .and_downcast::<MainView>()
-                    {
-                        main.open_album_from(button, &opened.id, (*opened).clone());
+                    if let Some(main) = MainView::of(button) {
+                        main.open_album_from(button, (*opened).clone());
                     }
                 });
                 let page = self.downgrade();

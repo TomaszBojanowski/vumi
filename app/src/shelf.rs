@@ -48,11 +48,8 @@ fn album_button(album: &Arc<subsonic::Album>, client: Option<subsonic::Client>) 
 
     let album = Arc::clone(album);
     button.connect_clicked(move |button| {
-        if let Some(main) = button
-            .ancestor(MainView::static_type())
-            .and_downcast::<MainView>()
-        {
-            main.open_album_from(button, &album.id, (*album).clone());
+        if let Some(main) = MainView::of(button) {
+            main.open_album_from(button, (*album).clone());
         }
     });
     button

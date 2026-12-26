@@ -202,10 +202,7 @@ pub(crate) fn star_button(
         let key = item.key();
         // Found now, while the button is still in a window: the Favorites page
         // is refreshed even if the button is gone by the time the server answers.
-        let main = button
-            .ancestor(crate::main_view::MainView::static_type())
-            .and_downcast::<crate::main_view::MainView>()
-            .map(|m| m.downgrade());
+        let main = crate::main_view::MainView::of(button).map(|m| m.downgrade());
         let button = button.downgrade();
         let reverting = reverting.clone();
         glib::spawn_future_local(async move {
@@ -272,9 +269,7 @@ pub(crate) fn set(
         Favorite::Song(id) => (false, id.clone()),
     };
     let key = item.key();
-    let main = widget
-        .ancestor(crate::main_view::MainView::static_type())
-        .and_downcast::<crate::main_view::MainView>();
+    let main = crate::main_view::MainView::of(widget);
     let widget = widget.upcast_ref::<gtk::Widget>().downgrade();
     glib::spawn_future_local(async move {
         let result = runtime()

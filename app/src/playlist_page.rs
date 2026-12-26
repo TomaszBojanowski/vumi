@@ -541,10 +541,7 @@ impl PlaylistPage {
         let Some(Queued { edit, number }) = imp.queue.borrow_mut().pop_front() else {
             // All done: the Playlists section shows the new count, length
             // and cover.
-            if let Some(main) = self
-                .ancestor(MainView::static_type())
-                .and_downcast::<MainView>()
-            {
+            if let Some(main) = MainView::of(self) {
                 main.sync_playlists();
             }
             return;
@@ -688,10 +685,7 @@ impl PlaylistPage {
                     page.set_title(&name);
                     imp.name.set_label(&name);
                     imp.name_now.replace(name);
-                    if let Some(main) = page
-                        .ancestor(MainView::static_type())
-                        .and_downcast::<MainView>()
-                    {
+                    if let Some(main) = MainView::of(&page) {
                         main.sync_playlists();
                     }
                 }
@@ -755,9 +749,7 @@ impl PlaylistPage {
     /// a note says what happened. A queue started from it plays on.
     fn deleted(&self) {
         let name = self.imp().name_now.borrow().clone();
-        let main = self
-            .ancestor(MainView::static_type())
-            .and_downcast::<MainView>();
+        let main = MainView::of(self);
         if let Some(nav) = self
             .ancestor(adw::NavigationView::static_type())
             .and_downcast::<adw::NavigationView>()

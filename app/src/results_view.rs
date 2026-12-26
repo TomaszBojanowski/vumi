@@ -264,11 +264,9 @@ impl ResultsView {
                 .borrow()
                 .as_ref()
                 .and_then(|(_, albums, _)| albums.get(child.index() as usize).cloned());
-            let main = child
-                .ancestor(MainView::static_type())
-                .and_downcast::<MainView>();
+            let main = MainView::of(child);
             if let (Some(album), Some(main)) = (album, main) {
-                main.open_album_from(child, &album.id, (*album).clone());
+                main.open_album_from(child, (*album).clone());
             }
         });
 

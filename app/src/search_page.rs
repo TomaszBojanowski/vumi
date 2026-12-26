@@ -182,10 +182,7 @@ fn artist_button(artist: &ArtistItem, client: Option<subsonic::Client>) -> gtk::
         .build();
     let (id, name) = (artist.id.clone(), artist.name.clone());
     button.connect_clicked(move |button| {
-        if let Some(main) = button
-            .ancestor(MainView::static_type())
-            .and_downcast::<MainView>()
-        {
+        if let Some(main) = MainView::of(button) {
             // Offline too: the page shows the albums in the library.
             let client = main.imp().client.borrow().clone();
             main.open_artist_from(button, &id, &name, client);

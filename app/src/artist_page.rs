@@ -143,11 +143,8 @@ impl ArtistPage {
                 return;
             };
             // Back to the album's page if it is open already.
-            if let Some(main) = page
-                .ancestor(crate::main_view::MainView::static_type())
-                .and_downcast::<crate::main_view::MainView>()
-            {
-                main.open_album_from(&page, &album.id.clone(), album);
+            if let Some(main) = crate::main_view::MainView::of(&page) {
+                main.open_album_from(&page, album);
             }
         });
 

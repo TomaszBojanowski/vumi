@@ -457,10 +457,7 @@ impl QueuePage {
                             &playlist.name,
                         );
                         // The new playlist shows in the Playlists section.
-                        if let Some(main) = page
-                            .ancestor(crate::main_view::MainView::static_type())
-                            .and_downcast::<crate::main_view::MainView>()
-                        {
+                        if let Some(main) = crate::main_view::MainView::of(&page) {
                             main.sync_playlists();
                         }
                     }

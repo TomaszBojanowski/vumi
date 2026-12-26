@@ -1222,10 +1222,7 @@ impl AlbumPage {
             let client = page.imp().client.borrow().clone();
             // Back to the artist's page if it is open already (album, artist,
             // album, artist... does not stack up pages).
-            if let Some(main) = button
-                .ancestor(crate::main_view::MainView::static_type())
-                .and_downcast::<crate::main_view::MainView>()
-            {
+            if let Some(main) = crate::main_view::MainView::of(button) {
                 main.open_artist_from(button, &artist_id, &name, client.clone());
             }
         });

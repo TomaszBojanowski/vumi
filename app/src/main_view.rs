@@ -292,6 +292,11 @@ glib::wrapper! {
 }
 
 impl MainView {
+    /// The main view `widget` is in.
+    pub(crate) fn of(widget: &impl IsA<gtk::Widget>) -> Option<Self> {
+        widget.ancestor(Self::static_type()).and_downcast()
+    }
+
     pub(crate) fn new() -> Self {
         let view: Self = glib::Object::new();
         view.set_title(APP_NAME);
@@ -1042,10 +1047,10 @@ impl MainView {
 
     /// Opens an album page in the Albums section, e.g. the album that plays
     /// (from the sidebar card, which belongs to no section).
-    pub(crate) fn open_album(&self, id: &str, fallback: subsonic::Album) {
+    pub(crate) fn open_album(&self, album: subsonic::Album) {
         let imp = self.imp();
         imp.views.set_visible_child_name("library");
-        self.open_album_on(&imp.library_nav.get(), id, fallback);
+        self.open_album_on(&imp.library_nav.get(), album);
     }
 
     /// The navigation view of the section `from` is in, where a page opened
@@ -1072,14 +1077,9 @@ impl MainView {
 
     /// Opens an album page in the section `from` belongs to (Start, Favorites,
     /// search results), so that Back returns there.
-    pub(crate) fn open_album_from(
-        &self,
-        from: &impl IsA<gtk::Widget>,
-        id: &str,
-        fallback: subsonic::Album,
-    ) {
+    pub(crate) fn open_album_from(&self, from: &impl IsA<gtk::Widget>, album: subsonic::Album) {
         let nav = self.section_of(from);
-        self.open_album_on(&nav, id, fallback);
+        self.open_album_on(&nav, album);
     }
 
     /// Opens an artist page in the section `from` belongs to, as
@@ -1160,22 +1160,22 @@ impl MainView {
         LocalArtist { albums, picture }
     }
 
-    /// Uses the full album from the library if it is there, else `fallback`.
-    fn open_album_on(&self, nav: &adw::NavigationView, id: &str, fallback: subsonic::Album) {
+    /// Uses the full album from the library if it is there, else `album`.
+    fn open_album_on(&self, nav: &adw::NavigationView, album: subsonic::Album) {
         let imp = self.imp();
         let album = imp
             .current
             .borrow()
             .iter()
-            .find(|a| a.id == id)
+            .find(|a| a.id == album.id)
             .cloned()
-            .unwrap_or_else(|| Arc::new(fallback));
+            .unwrap_or_else(|| Arc::new(album));
         let client = imp.client.borrow().clone();
         if imp.split.is_collapsed() {
             imp.split.set_show_sidebar(false);
         }
 
-        if !back_to::<AlbumPage>(nav, |page| page.album_id() == id) {
+        if !back_to::<AlbumPage>(nav, |page| page.album_id() == album.id) {
             crate::album_page::open(nav, &album, client, imp.server.borrow().clone());
         }
     }
@@ -1351,6 +1351,17 @@ impl MainView {
             }
         });
     }
+}
+
+/// The album of `song`, as far as the song tells.
+pub(crate) fn album_of(song: &subsonic::Song) -> Option<subsonic::Album> {
+    Some(subsonic::Album {
+        id: song.album_id.clone()?,
+        name: song.album.clone().unwrap_or_default(),
+        artist: song.artist.clone(),
+        cover_art: song.cover_art.clone(),
+        ..Default::default()
+    })
 }
 
 /// Goes back to the page of `nav` that `same` recognises, if one is open

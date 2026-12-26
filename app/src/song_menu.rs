@@ -209,27 +209,11 @@ pub(crate) fn install_actions(row: &gtk::Widget, current: &Current) {
     add(
         "go-to-album",
         Box::new(|row, song, _| {
-            let Some(album_id) = song.album_id.clone() else {
+            let Some(album) = crate::main_view::album_of(&song) else {
                 return;
             };
-            let fallback = subsonic::Album {
-                id: album_id.clone(),
-                name: song.album.clone().unwrap_or_default(),
-                artist: song.artist.clone(),
-                year: None,
-                song_count: None,
-                created: None,
-                cover_art: song.cover_art.clone(),
-                artist_id: None,
-                starred: None,
-                genre: None,
-                record_label: None,
-            };
-            if let Some(main) = row
-                .ancestor(MainView::static_type())
-                .and_downcast::<MainView>()
-            {
-                main.open_album_from(row, &album_id, fallback);
+            if let Some(main) = MainView::of(row) {
+                main.open_album_from(row, album);
             }
         }),
     );
@@ -240,10 +224,7 @@ pub(crate) fn install_actions(row: &gtk::Widget, current: &Current) {
                 return;
             };
             let name = song.artist.clone().unwrap_or_default();
-            if let Some(main) = row
-                .ancestor(MainView::static_type())
-                .and_downcast::<MainView>()
-            {
+            if let Some(main) = MainView::of(row) {
                 main.open_artist_from(row, &artist_id, &name, client);
             }
         }),
@@ -332,10 +313,7 @@ pub(crate) fn play_radio(
 /// Add to Playlist: a dialog with a field for a new playlist and the list of
 /// the existing ones; a click on one adds the song to it.
 fn choose_playlist(parent: &gtk::Widget, song: subsonic::Song, client: subsonic::Client) {
-    let Some(main) = parent
-        .ancestor(MainView::static_type())
-        .and_downcast::<MainView>()
-    else {
+    let Some(main) = MainView::of(parent) else {
         return;
     };
 

@@ -602,8 +602,8 @@ fn show_more_works_on_a_page_that_loaded_again() -> Outcome {
 fn a_double_click_opens_one_album_page() -> Outcome {
     let music = Music::start(&[]);
     let (window, main) = synced_view(&music)?;
-    main.open_album_from(&main, "al", album());
-    main.open_album_from(&main, "al", album());
+    main.open_album_from(&main, album());
+    main.open_album_from(&main, album());
     run_until(Duration::from_secs(1), || false);
     let pages = main.imp().library_nav.navigation_stack().n_items();
     window.destroy();
