@@ -14,15 +14,17 @@ pub(crate) fn starred_ago(date: &str) -> String {
     }
 }
 
+/// The number of the day in local time, so "yesterday" follows midnight.
+pub(crate) fn day_number(time: &glib::DateTime) -> i64 {
+    (time.to_unix() + time.utc_offset().as_seconds()).div_euclid(86400)
+}
+
 /// starred_ago as seen at `now` (local time).
 fn starred_ago_at(date: &str, now: &glib::DateTime) -> String {
     let Ok(then) = glib::DateTime::from_iso8601(date, None).and_then(|then| then.to_local()) else {
         return String::new();
     };
-    // The number of the day in local time, so "yesterday" follows midnight.
-    let day =
-        |time: &glib::DateTime| (time.to_unix() + time.utc_offset().as_seconds()).div_euclid(86400);
-    let days = (day(now) - day(&then)).max(0);
+    let days = (day_number(now) - day_number(&then)).max(0);
     match days {
         0 => gettext("today"),
         1 => gettext("yesterday"),

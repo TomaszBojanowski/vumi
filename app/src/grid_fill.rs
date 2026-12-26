@@ -18,7 +18,7 @@ const KEPT_ROWS: u32 = 33;
 /// How many of `total` items a grid shows after `shown`: `first` to begin
 /// with, then `step` more; all of them (`u32::MAX`, the fill is over) once
 /// that reaches `limit` or `total`. Nothing while there is nothing.
-pub(crate) fn next_size(shown: u32, total: u32, first: u32, step: u32, limit: u32) -> u32 {
+fn next_size(shown: u32, total: u32, first: u32, step: u32, limit: u32) -> u32 {
     if total == 0 {
         return shown;
     }

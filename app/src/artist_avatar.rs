@@ -22,7 +22,7 @@ use gtk::{gdk, glib, graphene, pango};
 use std::cell::{Cell, RefCell};
 
 /// The avatars' size, as AdwAvatar's "size".
-pub(crate) const SIZE: i32 = 120;
+const SIZE: i32 = 120;
 
 /// The initials' font sizes come in steps of this many pixels.
 const STEP: f64 = 4.0;
@@ -45,7 +45,7 @@ mod imp {
         pub color: Cell<u32>,
         pub label: RefCell<Option<gtk::Label>>,
         pub image: RefCell<Option<gtk::Image>>,
-        pub picture: RefCell<Option<gdk::Paintable>>,
+        pub picture: RefCell<Option<gdk::Texture>>,
     }
 
     #[glib::object_subclass]
@@ -122,7 +122,7 @@ impl ArtistAvatar {
     }
 
     /// The artist's picture; None: the initials.
-    pub(crate) fn set_picture(&self, picture: Option<&gdk::Paintable>) {
+    pub(crate) fn set_picture(&self, picture: Option<&gdk::Texture>) {
         let imp = self.imp();
         imp.picture.replace(picture.cloned());
         if picture.is_some() {
@@ -211,17 +211,7 @@ impl ArtistAvatar {
                 image
             })
             .clone();
-        let (width, height) = (source.intrinsic_width(), source.intrinsic_height());
-        let texture = source.downcast_ref::<gdk::Texture>();
-        // A square that is not a texture is shown as it is.
-        if width == height && texture.is_none() {
-            image.set_paintable(Some(&source));
-            return;
-        }
-        if width <= 0 || height <= 0 {
-            image.set_paintable(None::<&gdk::Paintable>);
-            return;
-        }
+        let (width, height) = (source.width(), source.height());
         let size = (SIZE * self.scale_factor()) as f32;
         let (scaled_width, scaled_height) = if width > height {
             (width as f32 * size / height as f32, size)
@@ -235,21 +225,16 @@ impl ArtistAvatar {
             (size - scaled_width) / 2.0,
             (size - scaled_height) / 2.0,
         ));
-        match texture {
-            Some(texture) => {
-                let filter = if scaled_width > width as f32 || scaled_height > height as f32 {
-                    gtk::gsk::ScalingFilter::Nearest
-                } else {
-                    gtk::gsk::ScalingFilter::Trilinear
-                };
-                snapshot.append_scaled_texture(
-                    texture,
-                    filter,
-                    &graphene::Rect::new(0.0, 0.0, scaled_width, scaled_height),
-                );
-            }
-            None => source.snapshot(&snapshot, scaled_width as f64, scaled_height as f64),
-        }
+        let filter = if scaled_width > width as f32 || scaled_height > height as f32 {
+            gtk::gsk::ScalingFilter::Nearest
+        } else {
+            gtk::gsk::ScalingFilter::Trilinear
+        };
+        snapshot.append_scaled_texture(
+            &source,
+            filter,
+            &graphene::Rect::new(0.0, 0.0, scaled_width, scaled_height),
+        );
         let square = snapshot.to_paintable(Some(&graphene::Size::new(size, size)));
         image.set_paintable(square.as_ref());
     }
@@ -257,7 +242,7 @@ impl ArtistAvatar {
 
 /// The initials of `text` as AdwAvatar takes them (extract_initials_from_text):
 /// upper case, the first character, and the first after the last space.
-pub(crate) fn initials(text: &str) -> String {
+fn initials(text: &str) -> String {
     let upper = text.to_uppercase();
     // g_strstrip: ASCII white space only.
     let stripped = upper.trim_matches(|c: char| c.is_ascii_whitespace() || c == '\u{b}');
@@ -275,7 +260,7 @@ pub(crate) fn initials(text: &str) -> String {
 }
 
 /// AdwAvatar's colour of a name: color1 to color14 by GLib's string hash.
-pub(crate) fn color_class(text: &str) -> u32 {
+fn color_class(text: &str) -> u32 {
     str_hash(text) % COLORS + 1
 }
 
@@ -289,7 +274,7 @@ fn str_hash(text: &str) -> u32 {
 /// The initials' font size in pixels for a text `width` x `height` pixels at
 /// its own size, in an avatar `size` pixels wide: AdwAvatar's size, rounded
 /// to a whole step, and never past the largest it allows.
-pub(crate) fn initials_size(width: i32, height: i32, size: i32) -> f64 {
+fn initials_size(width: i32, height: i32, size: i32) -> f64 {
     let square = size as f64 / DIAGONAL;
     let padding = (size as f64 * 0.4 - 5.0).max(0.0);
     let largest = square - padding;

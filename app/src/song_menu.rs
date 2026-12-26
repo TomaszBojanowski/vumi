@@ -1,5 +1,5 @@
-//! The menu of a song row (album pages, search results, favourites): a ⋮
-//! button at the end of the row, and only there, by design (no right-click
+//! The menu of a song row (album pages, search results, favourites,
+//! playlists): a ⋮ button at the end of the row, and only there, by design (no right-click
 //! menu).
 
 use adw::prelude::*;
@@ -177,10 +177,7 @@ pub(crate) fn install_actions(row: &gtk::Widget, current: &Current) {
         "add-to-playlist",
         Box::new(|row, song, client| match client {
             Some(client) => choose_playlist(row, song, client),
-            None => crate::toast(
-                row,
-                &crate::error_note(&subsonic::Error::Unreachable(String::new())),
-            ),
+            None => crate::toast(row, &gettext("Cannot reach the server")),
         }),
     );
     // Adds the song to the favourites, or takes it out if it is one: the
@@ -202,7 +199,7 @@ pub(crate) fn install_actions(row: &gtk::Widget, current: &Current) {
     add(
         "play-similar",
         Box::new(|row, song, client| match client {
-            Some(client) => play_similar(row, song, client),
+            Some(client) => play_radio(row, client, song, || {}),
             None => crate::cannot_play(row),
         }),
     );
@@ -236,7 +233,7 @@ pub(crate) fn install_actions(row: &gtk::Widget, current: &Current) {
 /// The menu of a song in a list, for the actions above; `starred`: the song
 /// is a favourite now.
 fn menu(go_to_album: bool, starred: bool) -> gio::Menu {
-    // Grouped as in the picture: queue, radio, navigation, information.
+    // Grouped: queue and playlists, radio, navigation, information.
     let menu = gio::Menu::new();
     let queue = gio::Menu::new();
     queue.append(Some(&gettext("Play Next")), Some("song.play-next"));
@@ -269,11 +266,6 @@ fn menu(go_to_album: bool, starred: bool) -> gio::Menu {
     info.append(Some(&gettext("Song Information")), Some("song.info"));
     menu.append_section(None, &info);
     menu
-}
-
-/// Play Similar: this song, then songs that sound like it.
-fn play_similar(row: &gtk::Widget, song: subsonic::Song, client: subsonic::Client) {
-    play_radio(row, client, song, || {});
 }
 
 /// Radio from `seed`: the song, then about 50 songs that sound like it (as
@@ -370,7 +362,12 @@ fn choose_playlist(parent: &gtk::Widget, song: subsonic::Song, client: subsonic:
                         );
                         main.sync_playlists();
                     }
-                    _ => crate::toast(&main, &gettext("Could not add to playlist")),
+                    failed => {
+                        if let Ok(Err(e)) = failed {
+                            eprintln!("Could not add to the playlist: {e}");
+                        }
+                        crate::toast(&main, &gettext("Could not add to playlist"));
+                    }
                 }
             });
         });
@@ -428,7 +425,12 @@ fn choose_playlist(parent: &gtk::Widget, song: subsonic::Song, client: subsonic:
                             crate::toast_with_name(&main, &gettext("Added to “{name}”"), &name);
                             main.playlist_grew(&playlist, &client);
                         }
-                        _ => crate::toast(&main, &gettext("Could not add to playlist")),
+                        failed => {
+                            if let Ok(Err(e)) = failed {
+                                eprintln!("Could not add to the playlist: {e}");
+                            }
+                            crate::toast(&main, &gettext("Could not add to playlist"));
+                        }
                     }
                 });
             });
@@ -515,7 +517,7 @@ fn show_info(parent: &gtk::Widget, song: &subsonic::Song) {
 /// (similar.rs), or None after a note in the window near `widget`: why the
 /// request failed, that the server found none (an album not analysed yet,
 /// say), or too few for a radio.
-pub(crate) fn similar_found(
+fn similar_found(
     widget: Option<&impl IsA<gtk::Widget>>,
     seed: &str,
     result: Result<Result<Vec<subsonic::Song>, subsonic::Error>, tokio::task::JoinError>,

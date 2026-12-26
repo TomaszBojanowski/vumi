@@ -120,7 +120,6 @@ listview.song-list.queue-list > row > box.song-row.last {
   margin-bottom: 12px;
 }
 
-
 /* The album name: the largest text on the page, as in a record sleeve. */
 .album-title {
   font-size: 34px;

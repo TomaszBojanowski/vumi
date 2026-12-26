@@ -6,9 +6,9 @@
 //! its source (it goes through mipmaps), which showed in the small playlist
 //! covers. The cover fills the widget, never stretched: its frame has its shape
 //! (Square below), and where it cannot (the collage of Favorites) the edges
-//! are cropped. The downscaling
-//! runs in the background, not while the frame is drawn: a new cover shows
-//! once it is ready, a resized one keeps its former copy until then.
+//! are cropped. The downscaling runs in the background, not while the frame
+//! is drawn: a new cover shows once it is ready, a resized one keeps its
+//! former copy until then.
 //!
 //! `Square` is a square place for a cover: of its child's own size, or
 //! (set_grows) as wide as it is given and as tall as that. A cover that is not
@@ -435,18 +435,18 @@ mod tests {
             .flat_map(|i| if i % 64 < 32 { left } else { right })
             .collect();
         let small = downscale(&source, 64, 64, 32, 32);
-        assert!(
-            small[0..4]
-                .iter()
-                .zip(left)
-                .all(|(g, w)| g.abs_diff(w) <= 2)
-        );
-        let last = (32 * 32 - 1) * 4;
-        assert!(
-            small[last..last + 4]
-                .iter()
-                .zip(right)
-                .all(|(g, w)| g.abs_diff(w) <= 2)
-        );
+        // The corners: top left, top right, bottom left, bottom right.
+        for (pixel, want) in [
+            (0, left),
+            (31, right),
+            (31 * 32, left),
+            (32 * 32 - 1, right),
+        ] {
+            let got = &small[pixel * 4..pixel * 4 + 4];
+            assert!(
+                got.iter().zip(want).all(|(g, w)| g.abs_diff(w) <= 2),
+                "pixel {pixel}: {got:?}"
+            );
+        }
     }
 }

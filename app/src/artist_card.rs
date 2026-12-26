@@ -128,11 +128,7 @@ impl ArtistCard {
             covers::load_for(self, Some(client), id.clone(), move |card, texture| {
                 let imp = card.imp();
                 if imp.picture_id.borrow().as_deref() == Some(id.as_str()) {
-                    imp.avatar.set_picture(
-                        texture
-                            .as_ref()
-                            .map(|t| t.upcast_ref::<gtk::gdk::Paintable>()),
-                    );
+                    imp.avatar.set_picture(texture.as_ref());
                 }
             });
         }

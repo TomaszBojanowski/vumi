@@ -66,8 +66,7 @@ mod imp {
                 &gettext("No Results"),
                 &gettext("Try other words"),
             );
-            self.results
-                .set_header_top(Some(&self.artists_section.get()));
+            self.results.set_header_top(&self.artists_section.get());
             let (previous, next) = add_arrows(
                 &self.artists_arrows,
                 &gettext("Previous Artists"),

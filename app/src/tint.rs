@@ -1,8 +1,8 @@
 //! Tints from the dominant colour of an album cover: the colour itself
 //! (dominant_color), the colours the pages and cards draw themselves
 //! (page_stops, card_color; tint_layer.rs), and the now-playing card's style
-//! rule (Dynamic). The rule follows the style the app shows through
-//! Adwaita's own colours, so one rule fits light and dark.
+//! rule (Dynamic). The rule is written for the style the app shows, light or
+//! dark, and written again when that changes (reload).
 
 use gtk::gdk;
 use gtk::prelude::*;
@@ -309,7 +309,6 @@ pub(crate) fn card_color(color: (u8, u8, u8), dark: bool) -> [f32; 4] {
 
 /// "Cover Colors" in Preferences.
 pub(crate) fn enabled() -> bool {
-    use gtk::gio::prelude::*;
     crate::settings().boolean("cover-colors")
 }
 

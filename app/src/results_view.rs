@@ -70,8 +70,6 @@ mod imp {
         pub albums_count: gtk::TemplateChild<gtk::Label>,
         #[template_child]
         pub songs_count: gtk::TemplateChild<gtk::Label>,
-        /// Whether the headings say how many albums and songs there are.
-        pub show_counts: Cell<bool>,
         #[template_child]
         pub header_top: gtk::TemplateChild<adw::Bin>,
         #[template_child]
@@ -240,16 +238,14 @@ impl ResultsView {
                 crate::cannot_play(&view);
                 return;
             };
-            {
-                let player = player::get();
-                // Started from this list, the queue is this list: a song in
-                // it twice is then told apart by its place.
-                let clicked = player::clicked(&player.queue(), &songs, index);
-                if clicked.is_some_and(|clicked| player.toggle_if_current(clicked)) {
-                    return;
-                }
-                player.play(client, songs, index, player::QueueOf::Songs);
+            let player = player::get();
+            // Started from this list, the queue is this list: a song in
+            // it twice is then told apart by its place.
+            let clicked = player::clicked(&player.queue(), &songs, index);
+            if clicked.is_some_and(|clicked| player.toggle_if_current(clicked)) {
+                return;
             }
+            player.play(client, songs, index, player::QueueOf::Songs);
         });
 
         // A click (or Enter) on an album card opens the album.
@@ -364,31 +360,17 @@ impl ResultsView {
     /// classes go on the song row itself: the list's own row widget must not
     /// be touched while it is being filled (GTK has not taken hold of it yet).
     fn set_ends(&self, row: &SongRow) {
-        let count = self
-            .imp()
-            .entries
-            .get()
-            .map_or(0, |entries| entries.n_items());
-        let position = row
-            .imp()
-            .item
-            .borrow()
-            .as_ref()
-            .and_then(|item| item.upgrade())
-            .filter(|item| item.item().is_some())
-            .map(|item| item.position());
-        let (first, last) = match position {
-            // The header is the first item: the songs start after it.
-            Some(position) if position >= 1 => (position == 1, position + 1 == count),
-            _ => (false, false),
-        };
-        for (class, on) in [("first", first), ("last", last)] {
-            if on {
-                row.add_css_class(class);
-            } else {
-                row.remove_css_class(class);
-            }
-        }
+        let entries = self.imp().entries.get();
+        let index = Self::index_of(row);
+        // The header is an item too, before the songs.
+        let last = entries.and_then(|entries| (entries.n_items() as usize).checked_sub(2));
+        row.set_ends(index == Some(0), index.is_some() && index == last);
+    }
+
+    /// The rows that exist now.
+    fn live_rows(&self) -> Vec<SongRow> {
+        let rows = self.imp().rows.borrow();
+        rows.iter().filter_map(|row| row.upgrade()).collect()
     }
 
     /// After every change of the list (a song moved, removed, put back, the
@@ -396,41 +378,32 @@ impl ResultsView {
     /// now. GTK fills again only rows whose item changed, so a row whose song
     /// merely moved would keep the corners of where it was.
     fn update_ends(&self) {
-        let rows: Vec<SongRow> = self
-            .imp()
-            .rows
-            .borrow()
-            .iter()
-            .filter_map(|row| row.upgrade())
-            .collect();
-        for row in rows {
+        for row in self.live_rows() {
             self.set_ends(&row);
         }
     }
 
-    /// Whether the "Albums" and "Songs" headings say how many there are
-    /// (the Favorites page).
-    pub(crate) fn set_show_counts(&self, show: bool) {
+    /// The "Albums" and "Songs" headings say how many there are (the
+    /// Favorites page).
+    pub(crate) fn show_counts(&self) {
         let imp = self.imp();
-        imp.show_counts.set(show);
-        imp.albums_count.set_visible(show);
-        imp.songs_count.set_visible(show);
+        imp.albums_count.set_visible(true);
+        imp.songs_count.set_visible(true);
     }
 
     /// Puts `widget` above everything else in the view (a page header); it
-    /// scrolls away with the list. None takes it out again.
-    pub(crate) fn set_header_top(&self, widget: Option<&impl IsA<gtk::Widget>>) {
+    /// scrolls away with the list.
+    pub(crate) fn set_header_top(&self, widget: &impl IsA<gtk::Widget>) {
         let top = &self.imp().header_top;
-        top.set_child(widget);
-        top.set_visible(widget.is_some());
+        top.set_child(Some(widget));
+        top.set_visible(true);
     }
 
     /// Puts `widget` at the end of the "Songs" heading (a sort switch, say).
-    /// None takes it out again.
-    pub(crate) fn set_songs_end(&self, widget: Option<&impl IsA<gtk::Widget>>) {
+    pub(crate) fn set_songs_end(&self, widget: &impl IsA<gtk::Widget>) {
         let end = &self.imp().songs_end;
-        end.set_child(widget);
-        end.set_visible(widget.is_some());
+        end.set_child(Some(widget));
+        end.set_visible(true);
     }
 
     /// What to say about each song on its row, before its length; None for
@@ -493,13 +466,7 @@ impl ResultsView {
         let imp = self.imp();
         let shown = imp.editing.borrow().is_some();
         let on = imp.edits_on.get();
-        let rows: Vec<SongRow> = imp
-            .rows
-            .borrow()
-            .iter()
-            .filter_map(|row| row.upgrade())
-            .collect();
-        for row in rows {
+        for row in self.live_rows() {
             if let Some(handle) = row.set_handle(shown, on) {
                 self.add_drag_source(&row, &handle);
             }
@@ -626,13 +593,13 @@ impl ResultsView {
             if !same || !imp.edits_on.get() {
                 return false;
             }
-            match crate::playlist_edit::dropped::<()>(from as usize, target) {
-                Some(Edit::Move { from, to }) => {
-                    (editing.move_to)(from, to);
-                    true
-                }
-                _ => false,
+            // It takes that row's place, as in the queue.
+            let from = from as usize;
+            if from == target {
+                return false;
             }
+            (editing.move_to)(from, target);
+            true
         });
         row.add_controller(target);
     }

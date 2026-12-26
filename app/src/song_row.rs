@@ -1,9 +1,9 @@
 //! One song in a list (search results, Favorites, playlists, the queue): the
 //! title, a line below it with bars while the song plays, a note where the
-//! list has one, the length and whatever the list adds at the end (the ⋮ menu). It is the content of a list
-//! view's row, not the row itself, and carries the look of the row
-//! (style.css). A list view reuses its rows while scrolling, so set_song() is
-//! called many times on the same row.
+//! list has one, the length and whatever the list adds at the end (the ⋮
+//! menu). It is the content of a list view's row, not the row itself, and
+//! carries the look of the row (style.css). A list view reuses its rows while
+//! scrolling, so set_song() is called many times on the same row.
 //!
 //! A row holds only what it shows: the bars exist in the playing row alone,
 //! the note only in lists that have notes.
@@ -202,16 +202,24 @@ impl SongRow {
         self.speak();
     }
 
-    /// How many lines the title may take before it is cut short with an
-    /// ellipsis; 0 (the default) lets it wrap as far as it needs.
-    pub(crate) fn set_title_lines(&self, lines: i32) {
+    /// Keeps the title on one line, cut short with an ellipsis; otherwise it
+    /// wraps as far as it needs.
+    pub(crate) fn cut_title(&self) {
         let title = &self.imp().title;
-        title.set_lines(lines);
-        title.set_ellipsize(if lines > 0 {
-            gtk::pango::EllipsizeMode::End
-        } else {
-            gtk::pango::EllipsizeMode::None
-        });
+        title.set_lines(1);
+        title.set_ellipsize(gtk::pango::EllipsizeMode::End);
+    }
+
+    /// The first and the last row of a list round the corners of the card the
+    /// rows make (style.css).
+    pub(crate) fn set_ends(&self, first: bool, last: bool) {
+        for (class, on) in [("first", first), ("last", last)] {
+            if on {
+                self.add_css_class(class);
+            } else {
+                self.remove_css_class(class);
+            }
+        }
     }
 
     /// The song the row shows now, if any.

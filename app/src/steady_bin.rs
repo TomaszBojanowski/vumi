@@ -19,7 +19,8 @@ use gtk::prelude::*;
 use std::cell::{Cell, RefCell};
 
 /// The longest a slide is waited for: after it the child follows the bin
-/// again (the slide was cut short, or the window resized during it).
+/// again (the slide was cut short, or the window resized during it). In
+/// microseconds, as glib::monotonic_time().
 const LONGEST: i64 = 1_000_000;
 
 mod imp {

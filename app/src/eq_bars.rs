@@ -41,7 +41,7 @@ const STILL: [f32; 3] = [0.65, 1.0, 0.45];
 
 /// How tall each bar is, from 0 to 1 of its full height, `seconds` after the
 /// bars began to move.
-pub(crate) fn pose(mode: Mode, backdrop: bool, animate: bool, seconds: f64) -> [f32; 3] {
+fn pose(mode: Mode, backdrop: bool, animate: bool, seconds: f64) -> [f32; 3] {
     match mode {
         Mode::Paused => [LOW; 3],
         Mode::Moving if animate && !backdrop => {
@@ -114,7 +114,6 @@ mod imp {
         fn constructed(&self) {
             self.parent_constructed();
             let obj = self.obj();
-            obj.add_css_class("eq");
             obj.set_halign(gtk::Align::End);
             obj.set_valign(gtk::Align::Center);
             let bars: Vec<gtk::Widget> = (0..3)

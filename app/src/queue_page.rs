@@ -115,14 +115,14 @@ mod imp {
             let page = self.obj().downgrade();
             player::get().connect_seeked(move |_| {
                 if let Some(page) = page.upgrade() {
-                    page.update_subtitle();
+                    page.update_summary();
                 }
             });
             let page = self.obj().downgrade();
             glib::timeout_add_seconds_local(10, move || match page.upgrade() {
                 Some(page) => {
                     if page.is_mapped() && player::get().is_playing() {
-                        page.update_subtitle();
+                        page.update_summary();
                     }
                     glib::ControlFlow::Continue
                 }
@@ -262,7 +262,7 @@ impl QueuePage {
     /// queue it is only when they are used.
     fn new_row(&self, item: &gtk::ListItem) -> SongRow {
         let row = SongRow::new();
-        row.set_title_lines(1);
+        row.cut_title();
         row.set_handle(true, true);
 
         // A ⋮ menu at the end of the row. Its actions are made on the first
@@ -341,7 +341,7 @@ impl QueuePage {
         let imp = self.imp();
         let queue = player::get().queue();
 
-        self.update_subtitle();
+        self.update_summary();
         imp.stack
             .set_visible_child_name(if queue.is_empty() { "empty" } else { "queue" });
         // The buttons for the whole queue: each only while it would do something.
@@ -461,7 +461,12 @@ impl QueuePage {
                             main.sync_playlists();
                         }
                     }
-                    _ => crate::toast(&page, &gettext("Could not save the playlist")),
+                    failed => {
+                        if let Ok(Err(e)) = failed {
+                            eprintln!("Could not save the playlist: {e}");
+                        }
+                        crate::toast(&page, &gettext("Could not save the playlist"));
+                    }
                 }
             });
         });
@@ -472,7 +477,7 @@ impl QueuePage {
     /// much of that is still to come, the rest of the current track included
     /// ("122 tracks · 8 h 12 min · 7 h 40 min left"). Nothing is left to come
     /// when nothing is in progress (the queue has ended, playback failed).
-    fn update_subtitle(&self) {
+    fn update_summary(&self) {
         let player = player::get();
         let queue = player.queue();
         let mut parts = Vec::new();
@@ -497,19 +502,13 @@ impl QueuePage {
                 }
             }
         }
-        // In a narrow panel the line wraps: between the parts, never inside
-        // one (no-break spaces), and the dot stays with the part before it.
-        let parts: Vec<String> = parts
-            .iter()
-            .map(|part| part.replace(' ', "\u{a0}"))
-            .collect();
-        let subtitle = parts.join("\u{a0}· ");
+        let text = format::info_line(&parts);
         // Asked for often (a timer, every change of the player): the label
         // is touched only when the text is another one.
         let summary = &self.imp().summary;
-        if summary.label() != subtitle {
-            summary.set_label(&subtitle);
-            summary.set_visible(!subtitle.is_empty());
+        if summary.label() != text {
+            summary.set_label(&text);
+            summary.set_visible(!text.is_empty());
         }
     }
 
@@ -562,19 +561,8 @@ impl QueuePage {
     }
 
     fn place_row(&self, row: &SongRow, item: &gtk::ListItem) {
-        // The tracks look like one card: the first and the last row round
-        // its corners (style.css).
-        let last = self.imp().tracks.get().map_or(0, |tracks| tracks.n_items());
-        for (class, on) in [
-            ("first", item.position() == 0),
-            ("last", item.position() + 1 == last),
-        ] {
-            if on {
-                row.add_css_class(class);
-            } else {
-                row.remove_css_class(class);
-            }
-        }
+        let count = self.imp().tracks.get().map_or(0, |tracks| tracks.n_items());
+        row.set_ends(item.position() == 0, item.position() + 1 == count);
         let player = player::get();
         let current = player.is_active().then(|| player.position());
         // A row without a track (off screen) is nobody's.

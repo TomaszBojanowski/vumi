@@ -649,9 +649,8 @@ const ALBUM_SONGS: &str = "SELECT id, title, artist, track, disc_number, album, 
  FROM songs WHERE server = ?1 AND album_id = ?2
  ORDER BY COALESCE(disc_number, 1), COALESCE(track, 0), position";
 
-/// What a search (or the favourites) found: album ids (the albums themselves
-/// are in memory) and
-/// songs: first those that start with the searched text, then the best matches.
+/// What a search or the favourites found: album ids (the albums themselves
+/// are in memory) and songs, in the order search() and load_starred() give.
 pub(crate) struct SearchResults {
     pub(crate) album_ids: Vec<String>,
     pub(crate) songs: Vec<subsonic::Song>,
@@ -659,6 +658,7 @@ pub(crate) struct SearchResults {
 
 /// Searches albums and songs of one server; every word of `query` must match
 /// the start of a word, ignoring case and accents ("zolw" finds "Żółw").
+/// First the songs that start with the searched text, then the best matches.
 pub(crate) fn search(server: &str, query: &str, limit: usize) -> rusqlite::Result<SearchResults> {
     let Some(fts) = fts_query(query) else {
         return Ok(SearchResults {
@@ -936,7 +936,8 @@ mod tests {
             scanning: false,
             last_scan: Some("2026-10-31T21:26:55Z".into()),
         };
-        assert!(!library_unchanged(None, Some(&status)));
+        let stored = last_scan(SERVER).unwrap();
+        assert!(!library_unchanged(stored.as_deref(), Some(&status)));
         let albums = load_albums(SERVER).unwrap();
         assert_eq!(albums[0].genre, None);
         assert_eq!(albums[0].record_label, None);

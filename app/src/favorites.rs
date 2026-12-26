@@ -142,9 +142,7 @@ pub(crate) fn star_button(
     item: Favorite,
 ) -> gtk::ToggleButton {
     let key = item.key();
-    let starred = KNOWN
-        .with(|known| known.borrow().get(&key))
-        .unwrap_or(starred);
+    let starred = is_starred(&item, starred);
     let button = gtk::ToggleButton::builder()
         .active(starred)
         .valign(gtk::Align::Center)
@@ -187,48 +185,19 @@ pub(crate) fn star_button(
             return;
         };
         let starred = button.is_active();
-        // For the local copy, once the server has confirmed the change.
-        let server = client.server_key();
-        let (is_album, id) = match &item {
-            Favorite::Album(id) => (true, id.clone()),
-            Favorite::Song(id) => (false, id.clone()),
-        };
-
         // One request at a time: no second click can overtake this one.
         let give_focus_back = crate::a11y::keep_focus(button);
         button.set_sensitive(false);
 
         let item = item.clone();
-        let key = item.key();
         // Found now, while the button is still in a window: the Favorites page
         // is refreshed even if the button is gone by the time the server answers.
         let main = crate::main_view::MainView::of(button).map(|m| m.downgrade());
         let button = button.downgrade();
         let reverting = reverting.clone();
         glib::spawn_future_local(async move {
-            let result = runtime()
-                .spawn(async move { client.set_starred(item.as_starrable(), starred).await })
-                .await;
-            let confirmed = matches!(result, Ok(Ok(())));
-            if confirmed {
-                // Confirmed: the local database follows now, whether or not the
-                // button still exists (the page may have been left meanwhile).
-                let saved = runtime()
-                    .spawn_blocking(move || {
-                        crate::library::set_starred(&server, is_album, &id, starred)
-                    })
-                    .await;
-                if let Ok(Err(e)) = saved {
-                    eprintln!("Could not save the star in the library database: {e}");
-                }
-                // The Favorites page follows the database, without waiting for
-                // the next sync.
-                if let Some(main) = main.as_ref().and_then(|m| m.upgrade()) {
-                    main.refresh_favorites();
-                }
-                // Every other star for the same item follows.
-                share(&key, starred);
-            }
+            // Also when the button is gone (the page left meanwhile).
+            let confirmed = change(client, item, starred, main).await;
             let Some(button) = button.upgrade() else {
                 return;
             };
@@ -263,35 +232,55 @@ pub(crate) fn set(
     item: Favorite,
     starred: bool,
 ) {
+    let main = crate::main_view::MainView::of(widget).map(|m| m.downgrade());
+    let widget = widget.upcast_ref::<gtk::Widget>().downgrade();
+    glib::spawn_future_local(async move {
+        if !change(client, item, starred, main).await
+            && let Some(widget) = widget.upgrade()
+        {
+            crate::toast(&widget, &gettext("Could not change favorites"));
+        }
+    });
+}
+
+/// Changes the star of `item` on the server; once it has confirmed, the local
+/// database follows, then the Favorites page and every star button for it.
+/// False when the server did not take it.
+async fn change(
+    client: subsonic::Client,
+    item: Favorite,
+    starred: bool,
+    main: Option<glib::WeakRef<crate::main_view::MainView>>,
+) -> bool {
     let server = client.server_key();
+    let key = item.key();
     let (is_album, id) = match &item {
         Favorite::Album(id) => (true, id.clone()),
         Favorite::Song(id) => (false, id.clone()),
     };
-    let key = item.key();
-    let main = crate::main_view::MainView::of(widget);
-    let widget = widget.upcast_ref::<gtk::Widget>().downgrade();
-    glib::spawn_future_local(async move {
-        let result = runtime()
-            .spawn(async move { client.set_starred(item.as_starrable(), starred).await })
-            .await;
-        if !matches!(result, Ok(Ok(()))) {
-            if let Some(widget) = widget.upgrade() {
-                crate::toast(&widget, &gettext("Could not change favorites"));
-            }
-            return;
+    let result = runtime()
+        .spawn(async move { client.set_starred(item.as_starrable(), starred).await })
+        .await;
+    match result {
+        Ok(Ok(())) => {}
+        Ok(Err(e)) => {
+            eprintln!("Could not change the star: {e}");
+            return false;
         }
-        let saved = runtime()
-            .spawn_blocking(move || crate::library::set_starred(&server, is_album, &id, starred))
-            .await;
-        if let Ok(Err(e)) = saved {
-            eprintln!("Could not save the star in the library database: {e}");
-        }
-        if let Some(main) = main {
-            main.refresh_favorites();
-        }
-        share(&key, starred);
-    });
+        Err(_) => return false,
+    }
+    let saved = runtime()
+        .spawn_blocking(move || crate::library::set_starred(&server, is_album, &id, starred))
+        .await;
+    if let Ok(Err(e)) = saved {
+        eprintln!("Could not save the star in the library database: {e}");
+    }
+    // Without waiting for the next sync.
+    if let Some(main) = main.and_then(|main| main.upgrade()) {
+        main.refresh_favorites();
+    }
+    share(&key, starred);
+    true
 }
 
 fn update_icon(button: &gtk::ToggleButton) {
@@ -359,10 +348,9 @@ mod tests {
         known.record("album:b", false);
         let since = known.changes();
         // The server: song a not starred (unstarred elsewhere), album b starred.
-        let changed = known.settle(since, |key| key == "album:b");
+        let mut changed = known.settle(since, |key| key == "album:b");
         assert_eq!(known.get("song:a"), Some(false));
         assert_eq!(known.get("album:b"), Some(true));
-        let mut changed = changed;
         changed.sort();
         assert_eq!(
             changed,

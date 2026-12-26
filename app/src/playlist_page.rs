@@ -17,7 +17,7 @@ use std::collections::{HashSet, VecDeque};
 use std::rc::Rc;
 
 use crate::main_view::MainView;
-use crate::playlist_edit::{self, Edit, Rights};
+use crate::playlist_edit::{self, Edit};
 use crate::results_view::{Editing, ResultsView};
 use crate::{covers, error_message, player, reconnect, runtime};
 
@@ -80,8 +80,6 @@ mod imp {
         pub songs: RefCell<Option<Rc<[subsonic::Song]>>>,
         /// The playlist's name now.
         pub name_now: RefCell<String>,
-        /// What the user may do with the playlist.
-        pub(crate) rights: Cell<Rights>,
         /// The header's ⋮: Rename and Delete.
         pub more: RefCell<Option<gtk::Button>>,
         /// The songs as the server last had them, after the changes it took.
@@ -393,7 +391,6 @@ impl PlaylistPage {
         let rights =
             playlist_edit::rights(playlist.owner.as_deref(), playlist.readonly, client.user());
         let whole = playlist_edit::whole(playlist.entry.len(), playlist.song_count);
-        imp.rights.set(rights);
         imp.unavailable.set_visible(rights.songs && !whole);
         if let Some(more) = imp.more.borrow().as_ref() {
             more.set_visible(rights.manage);
@@ -593,17 +590,17 @@ impl PlaylistPage {
                         imp.results.show(&[], before, Some(client));
                     }
                 }
-                let note = match &error {
-                    Some(e) if e.is_connection() => {
-                        reconnect::request_failed();
-                        crate::error_note(e)
+                let text = gettext("Could not change the playlist");
+                match &error {
+                    Some(e) => {
+                        eprintln!("Could not change the playlist: {e}");
+                        self.failed_note(e, &text);
                     }
-                    _ => gettext("Could not change the playlist"),
-                };
-                if let Some(e) = &error {
-                    eprintln!("Could not change the playlist: {e}");
+                    None => {
+                        eprintln!("Could not change the playlist: the server has another list");
+                        crate::toast(self, &text);
+                    }
                 }
-                crate::toast(self, &note);
                 self.send_next();
             }
         }
@@ -851,7 +848,10 @@ async fn send(
         Ok(now) => {
             let server = match client.set_playlist_songs(&id, &ids(&before)).await {
                 Ok(back) => back,
-                Err(_) => now,
+                Err(e) => {
+                    eprintln!("Could not put the playlist back: {e}");
+                    now
+                }
             };
             Outcome::Failed {
                 error: None,

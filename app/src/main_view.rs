@@ -1689,8 +1689,8 @@ impl MainView {
     fn setup_favorites(&self) {
         let imp = self.imp();
         let header = crate::favorites_header::FavoritesHeader::new();
-        imp.favorites.set_header_top(Some(&header));
-        imp.favorites.set_show_counts(true);
+        imp.favorites.set_header_top(&header);
+        imp.favorites.show_counts();
         // Recently starred, title or artist: the songs are sorted again
         // right away (show_favorites).
         let sort = adw::ToggleGroup::builder()
@@ -1711,7 +1711,7 @@ impl MainView {
                 view.show_favorites();
             }
         });
-        imp.favorites.set_songs_end(Some(&sort));
+        imp.favorites.set_songs_end(&sort);
         let _ = imp.favorites_sort.set(sort);
 
         // A narrow page: a smaller header, less room around the list, the

@@ -1,4 +1,4 @@
-//! One album in the library grid. The grid reuses cards while scrolling,
+//! One album as a card (the library grid, shelves, search). The grid reuses cards while scrolling,
 //! so set_album() is called many times on the same card.
 
 use adw::subclass::prelude::*;

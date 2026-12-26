@@ -98,7 +98,7 @@ glib::wrapper! {
 }
 
 impl TintLayer {
-    pub(crate) fn new() -> Self {
+    fn new() -> Self {
         glib::Object::new()
     }
 

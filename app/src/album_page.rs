@@ -260,6 +260,9 @@ impl AlbumPage {
             if matches!(&result, Ok(Err(e)) if e.is_connection()) {
                 crate::reconnect::request_failed();
             }
+            if let Ok(Err(e)) = &result {
+                eprintln!("Could not fetch the album: {e}");
+            }
             match result {
                 Ok(Ok(album)) => {
                     // Nothing new: the page stays exactly as it is.
@@ -427,7 +430,7 @@ impl AlbumPage {
                 seconds,
             )
         };
-        imp.details.set_label(&info_line(&parts));
+        imp.details.set_label(&format::info_line(&parts));
         self.show_quality(songs);
 
         // The list fades in only when it arrives while the page is on screen; the
@@ -713,20 +716,9 @@ fn info_parts(
     parts
 }
 
-/// The album's info line, e.g. "1995 · Classique · Decca · 10 tracks · 58
-/// minutes": the parts are joined with no-break spaces inside them and
-/// before each "·", so a narrow window breaks the line only after a "·".
-fn info_line(parts: &[String]) -> String {
-    parts
-        .iter()
-        .map(|part| part.replace(' ', "\u{a0}"))
-        .collect::<Vec<_>>()
-        .join("\u{a0}· ")
-}
-
 /// E.g. "FLAC · 24 bit / 96 kHz" or "MP3 · 320 kbps", plus whether it is hi-res.
 /// None if the server did not say anything useful.
-pub(crate) fn quality_text(songs: &[subsonic::Song]) -> Option<(String, bool)> {
+fn quality_text(songs: &[subsonic::Song]) -> Option<(String, bool)> {
     let first = songs.first()?;
     let format = first.suffix.as_deref()?.to_uppercase();
 
@@ -784,14 +776,10 @@ impl AlbumPage {
                 .map(about::plain_text)
                 .unwrap_or_default();
             if !text.is_empty() {
-                page.show_about(&text);
+                let imp = page.imp();
+                about::fill(&imp.about, &imp.about_text, &imp.about_more, &text);
             }
         });
-    }
-
-    fn show_about(&self, text: &str) {
-        let imp = self.imp();
-        about::fill(&imp.about, &imp.about_text, &imp.about_more, text);
     }
 }
 
@@ -1076,7 +1064,7 @@ impl AlbumPage {
         }
     }
 
-    /// The round Play and Shuffle buttons (once per page). They read the queue
+    /// Play, Shuffle and Radio (once per page). They read the queue
     /// and the client when clicked, so after a refresh they play the current
     /// track list, and once the connection is back they play at all.
     fn build_actions(&self, album_id: &str) {
@@ -1338,12 +1326,13 @@ pub(crate) fn open(
     let album = album.clone();
     glib::spawn_future_local(async move {
         let id = album.id.clone();
-        let local = runtime()
+        let read = runtime()
             .spawn_blocking(move || crate::library::load_album_songs(&server, &id))
-            .await
-            .ok()
-            .and_then(Result::ok)
-            .unwrap_or_default();
+            .await;
+        if let Ok(Err(e)) = &read {
+            eprintln!("Could not read the album from the library: {e}");
+        }
+        let local = read.ok().and_then(Result::ok).unwrap_or_default();
         // Opened meanwhile (a second click): once is enough.
         if let Some(nav) = nav.upgrade()
             && !crate::main_view::back_to::<AlbumPage>(&nav, |page| page.album_id() == album.id)
@@ -1477,22 +1466,6 @@ mod tests {
             info_parts(Some(1995), Some("Classique"), None, 1, 10, 3480).len(),
             4
         );
-    }
-
-    #[test]
-    fn the_info_line_breaks_only_after_a_dot() {
-        let parts = [
-            "1965".to_string(),
-            "UMC (Universal Music Catalogue)".to_string(),
-            "68 tracks".to_string(),
-        ];
-        assert_eq!(
-            info_line(&parts),
-            "1965\u{a0}· UMC\u{a0}(Universal\u{a0}Music\u{a0}Catalogue)\u{a0}· 68\u{a0}tracks"
-        );
-        // The only ordinary spaces follow the dots.
-        assert_eq!(info_line(&parts).matches(' ').count(), 2);
-        assert_eq!(info_line(&parts[..1]), "1965");
     }
 
     #[test]

@@ -209,7 +209,9 @@ impl ArtistPage {
                 return;
             };
             match result {
-                Ok(Ok(artist)) => page.show_artist(artist, client_for_cards),
+                Ok(Ok(artist)) => {
+                    page.show_albums(artist.album, Some(client_for_cards), artist.cover_art)
+                }
                 Ok(Err(e)) => {
                     eprintln!("Could not fetch the artist: {e}");
                     if e.is_connection() {
@@ -231,10 +233,6 @@ impl ArtistPage {
         imp.error_status
             .set_description(Some(&glib::markup_escape_text(message)));
         imp.error_status.set_visible(true);
-    }
-
-    fn show_artist(&self, artist: subsonic::ArtistWithAlbums, client: subsonic::Client) {
-        self.show_albums(artist.album, Some(client), artist.cover_art);
     }
 
     /// The artist's albums as cards, and the photo; without a client (offline)

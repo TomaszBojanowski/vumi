@@ -104,9 +104,36 @@ pub fn kbps_text(kbps: u32) -> String {
     gettext("{kbps} kbps").replace("{kbps}", &kbps.to_string())
 }
 
+/// Parts of a line of details, e.g. "1995 · Classique · Decca · 10 tracks · 58
+/// minutes": joined with no-break spaces inside them and before each "·", so
+/// a narrow window breaks the line only after a "·".
+pub(crate) fn info_line(parts: &[String]) -> String {
+    parts
+        .iter()
+        .map(|part| part.replace(' ', "\u{a0}"))
+        .collect::<Vec<_>>()
+        .join("\u{a0}· ")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_info_line_breaks_only_after_a_dot() {
+        let parts = [
+            "1965".to_string(),
+            "UMC (Universal Music Catalogue)".to_string(),
+            "68 tracks".to_string(),
+        ];
+        assert_eq!(
+            info_line(&parts),
+            "1965\u{a0}· UMC\u{a0}(Universal\u{a0}Music\u{a0}Catalogue)\u{a0}· 68\u{a0}tracks"
+        );
+        // The only ordinary spaces follow the dots.
+        assert_eq!(info_line(&parts).matches(' ').count(), 2);
+        assert_eq!(info_line(&parts[..1]), "1965");
+    }
 
     // No translations in tests: the texts are the English ones.
 

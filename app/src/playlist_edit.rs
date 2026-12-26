@@ -146,13 +146,6 @@ pub(crate) fn safe_replace(edit: &Edit<&str>, old: &[&str], new: &[&str]) -> boo
     }
 }
 
-/// The move made by dropping the song dragged from `from` on the row at
-/// `target`: it takes that row's place, as in the queue. None when dropped
-/// on itself.
-pub(crate) fn dropped<T>(from: usize, target: usize) -> Option<Edit<T>> {
-    (from != target).then_some(Edit::Move { from, to: target })
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -305,15 +298,5 @@ mod tests {
     fn a_removal_never_replaces_the_list() {
         let old = ["a", "b"];
         assert!(!safe_replace(&Edit::Remove(0), &old, &["b"]));
-    }
-
-    #[test]
-    fn a_dropped_song_takes_the_place_of_its_row() {
-        let list = ["a", "b", "c", "d"];
-        let down = dropped(1, 3).unwrap().apply(&list);
-        assert_eq!(down, Some(vec!["a", "c", "d", "b"]));
-        let up = dropped(3, 0).unwrap().apply(&list);
-        assert_eq!(up, Some(vec!["d", "a", "b", "c"]));
-        assert_eq!(dropped::<&str>(2, 2), None);
     }
 }

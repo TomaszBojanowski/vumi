@@ -3,7 +3,7 @@ using Adw 1;
 
 translation-domain "vumi";
 
-// Albums as cards and songs as a list: search results, favourites.
+// Albums as cards and songs as a list: search results, favourites, playlists.
 // What stands above the songs, and scrolls away with them: put into the
 // first row of the list from the code.
 Box header {
@@ -113,7 +113,7 @@ template $VumiResultsView: Adw.Bin {
           maximum-size: 1000;
 
           // Only rows on screen exist; they are reused while scrolling. The
-          // first row holds "header" below, the others one song each. The
+          // first row holds "header" above, the others one song each. The
           // rows are styled to look like a boxed list (style.css).
           child: ListView songs_list {
             single-click-activate: true;
@@ -129,7 +129,7 @@ template $VumiResultsView: Adw.Bin {
     StackPage {
       name: "empty";
 
-      // Texts set from code: they differ between search and favourites.
+      // Texts set from code: each page has its own.
       child: Adw.StatusPage empty_page {
         icon-name: "system-search-symbolic";
       };

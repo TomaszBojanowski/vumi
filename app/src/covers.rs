@@ -1,12 +1,12 @@
 //! Album covers: fetched from the server at a size that suits the screen
-//! (see SIZE), cached on disk,
-//! decoded off the main thread. Only a few downloads run at once.
+//! (see SIZE), cached on disk, decoded off the main thread. Only a few
+//! downloads run at once.
 
 use gtk::prelude::*;
 use gtk::{gdk, glib};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::{Mutex, OnceLock};
+use std::sync::{LazyLock, Mutex};
 use tokio::sync::Semaphore;
 
 use crate::runtime;
@@ -41,27 +41,19 @@ fn update_size() {
 }
 
 /// At most this many covers are downloaded at the same time.
-const MAX_DOWNLOADS: usize = 6;
+static DOWNLOADS: Semaphore = Semaphore::const_new(6);
 
 /// Inside Flatpak this is ~/.var/app/<app id>/cache/vumi/covers.
 fn cache_dir() -> PathBuf {
     glib::user_cache_dir().join("vumi").join("covers")
 }
 
-fn downloads() -> &'static Semaphore {
-    static DOWNLOADS: OnceLock<Semaphore> = OnceLock::new();
-    DOWNLOADS.get_or_init(|| Semaphore::new(MAX_DOWNLOADS))
-}
-
 /// Which server and account the covers belong to ("user@url"). Known even
 /// offline, because the main view sets it from the saved login.
-fn current_server() -> &'static Mutex<String> {
-    static SERVER: OnceLock<Mutex<String>> = OnceLock::new();
-    SERVER.get_or_init(|| Mutex::new(String::new()))
-}
+static SERVER: Mutex<String> = Mutex::new(String::new());
 
 pub(crate) fn set_server(key: String) {
-    if let Ok(mut server) = current_server().lock() {
+    if let Ok(mut server) = SERVER.lock() {
         *server = key;
     }
 }
@@ -91,18 +83,15 @@ pub(crate) fn song_cover(song: &subsonic::Song) -> Option<String> {
 
 /// A stable, collision-free file name: MD5 of server, cover id and size.
 /// (Rust's own hasher may change between compiler versions; MD5 never does.)
-fn cache_path(server: &str, id: &str) -> PathBuf {
-    let digest = md5::compute(format!("{server}\n{id}\n{}", size()));
+fn cache_path(server: &str, id: &str, size: u32) -> PathBuf {
+    let digest = md5::compute(format!("{server}\n{id}\n{size}"));
     cache_dir().join(format!("{digest:x}.img"))
 }
 
 /// Disk cache first; the server only when connected (`client` is Some).
 /// Returns None if there is no usable image.
 pub(crate) async fn load(client: Option<subsonic::Client>, id: String) -> Option<gdk::Texture> {
-    let server = current_server()
-        .lock()
-        .map(|s| s.clone())
-        .unwrap_or_default();
+    let server = SERVER.lock().map(|s| s.clone()).unwrap_or_default();
 
     let size = size();
     let key = format!("{server}\n{id}\n{size}");
@@ -112,7 +101,7 @@ pub(crate) async fn load(client: Option<subsonic::Client>, id: String) -> Option
 
     let result = runtime()
         .spawn(async move {
-            let path = cache_path(&server, &id);
+            let path = cache_path(&server, &id, size);
 
             if let Ok(bytes) = tokio::fs::read(&path).await {
                 if let Some(texture) = decode(bytes).await {
@@ -127,7 +116,7 @@ pub(crate) async fn load(client: Option<subsonic::Client>, id: String) -> Option
             // Not cached and not connected (yet): nothing to show for now.
             let client = client?;
 
-            let _permit = downloads().acquire().await.ok()?;
+            let _permit = DOWNLOADS.acquire().await.ok()?;
             let bytes = match client.cover_art(&id, size).await {
                 Ok(bytes) => bytes,
                 Err(e) => {
@@ -153,8 +142,13 @@ pub(crate) async fn load(client: Option<subsonic::Client>, id: String) -> Option
             // the real name, and two downloads of the same cover never write
             // into one temporary file.
             let temporary = path.with_extension(format!("part-{}", fastrand::u64(..)));
-            if tokio::fs::write(&temporary, &bytes).await.is_ok() {
-                let _ = tokio::fs::rename(&temporary, &path).await;
+            let saved = match tokio::fs::write(&temporary, &bytes).await {
+                Ok(()) => tokio::fs::rename(&temporary, &path).await,
+                Err(e) => Err(e),
+            };
+            if let Err(e) = saved {
+                eprintln!("Could not save cover {id}: {e}");
+                let _ = tokio::fs::remove_file(&temporary).await;
             }
             Some(texture)
         })
@@ -179,11 +173,9 @@ struct Memory {
 }
 
 // Shared by all threads: clearing the cache runs on a worker thread.
-static MEMORY: std::sync::LazyLock<std::sync::Mutex<Memory>> =
-    std::sync::LazyLock::new(Default::default);
+static MEMORY: LazyLock<Mutex<Memory>> = LazyLock::new(Default::default);
 
 fn texture_bytes(texture: &gdk::Texture) -> usize {
-    use gtk::gdk::prelude::TextureExt as _;
     texture.width().max(0) as usize * texture.height().max(0) as usize * 4
 }
 
@@ -236,13 +228,13 @@ pub(crate) fn load_for<W>(
     owner: &W,
     client: Option<subsonic::Client>,
     id: String,
-    apply: impl FnOnce(&W, Option<gtk::gdk::Texture>) + 'static,
+    apply: impl FnOnce(&W, Option<gdk::Texture>) + 'static,
 ) where
-    W: gtk::glib::object::IsA<gtk::glib::Object>,
+    W: IsA<glib::Object>,
 {
     update_size();
-    let owner = gtk::glib::object::ObjectExt::downgrade(owner);
-    gtk::glib::spawn_future_local(async move {
+    let owner = owner.downgrade();
+    glib::spawn_future_local(async move {
         let texture = load(client, id).await;
         if let Some(owner) = owner.upgrade() {
             apply(&owner, texture);
@@ -261,8 +253,8 @@ pub(crate) fn show(picture: &gtk::Picture, texture: Option<&gdk::Texture>) {
 /// Where the cover `id` is cached on disk, if it is. MPRIS hands this path to
 /// GNOME Shell, which shows the cover in its media controls.
 pub(crate) fn cached_path(id: &str) -> Option<PathBuf> {
-    let server = current_server().lock().ok()?.clone();
-    let path = cache_path(&server, id);
+    let server = SERVER.lock().ok()?.clone();
+    let path = cache_path(&server, id, size());
     path.exists().then_some(path)
 }
 

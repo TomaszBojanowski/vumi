@@ -334,10 +334,7 @@ fn time_ago(then: i64) -> String {
         let n = (seconds / 3600) as u32;
         return ngettext("{n} hour ago", "{n} hours ago", n).replace("{n}", &n.to_string());
     }
-    // The number of the day in local time, so "yesterday" follows midnight.
-    let day =
-        |time: &glib::DateTime| (time.to_unix() + time.utc_offset().as_seconds()).div_euclid(86400);
-    match (day(&now) - day(&then_local)).max(1) {
+    match (crate::dates::day_number(&now) - crate::dates::day_number(&then_local)).max(1) {
         1 => gettext("yesterday"),
         n @ 2..=6 => {
             ngettext("{n} day ago", "{n} days ago", n as u32).replace("{n}", &n.to_string())

@@ -49,8 +49,6 @@ mod imp {
         pub songs: RefCell<Option<Rc<[subsonic::Song]>>>,
         pub client: RefCell<Option<subsonic::Client>>,
         pub compact: Cell<bool>,
-        /// Told the colour of the first cover, for the page behind the
-        /// header; None when there is no cover.
         pub color_handler: RefCell<Option<super::ColorHandler>>,
     }
 
