@@ -369,7 +369,7 @@ impl QueuePage {
         // through only when the queue, the current track or the play state
         // is another one.
         let state = (
-            player.is_active().then(|| player.position()),
+            player.has_place().then(|| player.position()),
             player.is_playing(),
         );
         if !same || imp.placed.get() != Some(state) {
@@ -490,9 +490,9 @@ impl QueuePage {
             if total > 0 {
                 parts.push(format::short_duration(total));
             }
-            if player.is_active() {
+            if player.has_place() {
                 let position = player.position().min(queue.len() - 1);
-                let played = player.position_secs().unwrap_or(0.0) as u32;
+                let played = player.resume_position().unwrap_or(0.0) as u32;
                 let left = seconds(&queue[position..]).saturating_sub(played);
                 if left > 0 {
                     parts.push(
@@ -564,7 +564,7 @@ impl QueuePage {
         let count = self.imp().tracks.get().map_or(0, |tracks| tracks.n_items());
         row.set_ends(item.position() == 0, item.position() + 1 == count);
         let player = player::get();
-        let current = player.is_active().then(|| player.position());
+        let current = player.has_place().then(|| player.position());
         // A row without a track (off screen) is nobody's.
         let playing = row.song().is_some() && current == Some(item.position() as usize);
         row.set_playing(playing, !player.is_playing());

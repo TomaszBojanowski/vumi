@@ -1139,12 +1139,25 @@ fn the_queue_comes_back_with_the_connection() -> Outcome {
         player.current().is_some_and(|song| song.id == "s2")
     });
     let (count, plays) = (player.queue().len(), player.is_active());
+    // The queue panel marks the song it is at.
+    let split = main.imp().queue_split.get();
+    split.set_show_sidebar(true);
+    let panel = split
+        .sidebar()
+        .and_downcast::<crate::queue_page::QueuePage>();
+    let placed = || panel.as_ref().and_then(|panel| panel.imp().placed.get());
+    run_until(LONG, || placed().is_some());
+    let marked = placed();
     player.reset();
     window.destroy();
     check(early.is_none(), "it is there without a connection")?;
     check(
         back && count == 3 && !plays,
         format!("{count} songs, playing: {plays}"),
+    )?;
+    check(
+        marked == Some((Some(1), false)),
+        format!("the panel is at {marked:?}"),
     )
 }
 

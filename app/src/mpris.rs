@@ -169,7 +169,7 @@ fn handle_method(
         (_, "Seek") => {
             // Offset in microseconds, from the current position.
             if let Some(offset) = params.child_value(0).get::<i64>() {
-                let target = player.position_secs().unwrap_or(0.0) + offset as f64 / 1e6;
+                let target = player.resume_position().unwrap_or(0.0) + offset as f64 / 1e6;
                 // Past the end of the track: like Next (the MPRIS specification).
                 // Before its start, seek() goes to the start.
                 if track_length().is_some_and(|length| target > length) {
@@ -266,7 +266,7 @@ fn get_property(interface: &str, property: &str) -> glib::Variant {
         // As on the app's own slider, from 0 to 1.
         (_, "Volume") => player.volume().to_variant(),
         (_, "Metadata") => metadata(),
-        (_, "Position") => ((player.position_secs().unwrap_or(0.0) * 1e6) as i64).to_variant(),
+        (_, "Position") => ((player.resume_position().unwrap_or(0.0) * 1e6) as i64).to_variant(),
         (_, "CanGoNext") => player.has_next().to_variant(),
         (_, "CanGoPrevious") | (_, "CanPlay") | (_, "CanPause") | (_, "CanSeek") => {
             loaded.to_variant()

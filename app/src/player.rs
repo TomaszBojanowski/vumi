@@ -677,6 +677,12 @@ impl Player {
         self.is_playing() || self.is_paused()
     }
 
+    /// Whether the queue is somewhere: its current track is in progress, or
+    /// waits since the last run.
+    pub(crate) fn has_place(&self) -> bool {
+        self.is_active() || *self.state.borrow() == State::Restored
+    }
+
     /// The error text when playback has failed, `None` otherwise.
     pub(crate) fn failure(&self) -> Option<String> {
         match &*self.state.borrow() {
