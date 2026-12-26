@@ -214,7 +214,8 @@ impl PlaylistPage {
             };
             // An error over the songs has switched them off (show_error).
             if page.imp().results.is_visible() {
-                page.show_usable(&page.shown().unwrap_or_default());
+                let songs = page.imp().songs.borrow().clone();
+                page.show_usable(&songs.unwrap_or_default());
             }
             true
         });

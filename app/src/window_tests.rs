@@ -1705,12 +1705,15 @@ fn only_downloads_start_without_a_connection() -> Outcome {
     }
     main.refresh_favorites();
     let favorites = main.imp().favorites_header.get().ok_or("no Favorites")?;
+    // The playlist comes while another section is on screen.
+    music.set(|state| state.delay = Duration::from_millis(400));
     let playlist = open_playlist(&main, &music)?;
     let other = open_album(&main, "al2")?;
     let album = open_album(&main, "al")?;
     let radio = button(&album, "Play Similar Songs")?;
     let ready = || favorites.imp().play_button.is_sensitive() && songs_of(&playlist).len() == 2;
     check(run_until(LONG, ready), "nothing to play online")?;
+    music.set(|state| state.delay = Duration::ZERO);
 
     // Play and Shuffle of the album, the other album, the playlist and the
     // Favorites.
