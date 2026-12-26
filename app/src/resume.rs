@@ -5,11 +5,16 @@
 //! Saved when the song changes, on pause, when the player leaves a track by
 //! hand (another album, Stop), when the app closes and when the session ends;
 //! not every second, so the disk stays quiet.
+//! The whole play queue, whatever it was started as, is kept in the library
+//! database at the same moments, for the next start (Player::restore).
 
 use gtk::gio;
 use gtk::glib::variant::ToVariant;
 use gtk::prelude::*;
+use std::collections::BTreeMap;
+use std::sync::{Mutex, PoisonError};
 
+use crate::library::{self, SavedQueue};
 use crate::player;
 
 /// The settings key; one (album, song, seconds) entry per album.
@@ -43,7 +48,12 @@ pub(crate) fn watch() {
     let player = player::get();
     {
         let settings = settings.clone();
-        player.connect_changed(move || save(&settings));
+        player.connect_changed(move || {
+            save(&settings);
+            if keep_queue() {
+                crate::runtime().spawn_blocking(write_queues);
+            }
+        });
     }
     // Leaving a track by hand: where it was, read just before the player moves
     // on; the change that follows knows only the new track.
@@ -86,6 +96,49 @@ pub(crate) fn save_on_terminate(quit: impl Fn() + 'static) {
 pub(crate) fn save_now() {
     save(&crate::settings());
     gio::Settings::sync();
+    keep_queue();
+    write_queues();
+}
+
+/// The queues waiting to be written, by account: of each only the newest.
+static QUEUES: Mutex<BTreeMap<String, SavedQueue<String>>> = Mutex::new(BTreeMap::new());
+
+/// Has the player's queue wait for write_queues; false if there is none to keep.
+fn keep_queue() -> bool {
+    let Some((server, queue)) = player::get().queue_to_save() else {
+        return false;
+    };
+    let mut queues = QUEUES.lock().unwrap_or_else(PoisonError::into_inner);
+    queues.insert(server, queue);
+    true
+}
+
+/// Writes the queues that wait, one call at a time, so that an older one never
+/// lands over a newer. Blocks: on a worker thread, but for the end of the app.
+fn write_queues() {
+    static WRITING: Mutex<()> = Mutex::new(());
+    let _alone = WRITING.lock().unwrap_or_else(PoisonError::into_inner);
+    let queues = std::mem::take(&mut *QUEUES.lock().unwrap_or_else(PoisonError::into_inner));
+    for (server, queue) in queues {
+        if let Err(e) = library::save_queue(&server, &queue) {
+            eprintln!("Could not save the queue: {e}");
+        }
+    }
+}
+
+/// Logging out: the queue of the account `server` does not come back.
+pub(crate) fn forget_queue(server: String) {
+    let none = SavedQueue {
+        songs: Vec::new(),
+        position: 0,
+        seconds: 0,
+        album_id: None,
+    };
+    QUEUES
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .insert(server, none);
+    crate::runtime().spawn_blocking(write_queues);
 }
 
 fn read(settings: &gio::Settings) -> Vec<(String, String, u32)> {
@@ -325,5 +378,100 @@ pub(crate) mod tests {
             failures.push("the volume was not written after the steps".into());
         }
         player.disconnect(listener);
+    }
+
+    pub(crate) fn a_queue_comes_back_stopped_where_it_was(failures: &mut Vec<String>) {
+        let server = Server::start(silent_wav(30));
+        let client = subsonic::Client::new(&server.url, "user", "password");
+        let account = client.server_key();
+        let player = player::get();
+        let long = Duration::from_secs(15);
+        let songs = [song("q1", "Q"), song("q2", "Q"), song("q3", "Q")];
+        library::save_songs(&account, &songs).expect("the songs are not stored");
+        let kept = || {
+            let queue = library::load_queue(&account).ok()??;
+            let ids: Vec<String> = queue.songs.into_iter().map(|song| song.id).collect();
+            Some((ids.join(" "), queue.position, queue.seconds))
+        };
+        let current = || player.current().map(|song| song.id).unwrap_or_default();
+
+        // A list of songs, left paused in its second song.
+        player.play_from(
+            client.clone(),
+            songs.to_vec().into(),
+            1,
+            12.0,
+            player::QueueOf::Songs,
+        );
+        assert!(
+            run_until(long, || player.is_playing()
+                && player.position_secs().is_some_and(|at| at >= 12.3)),
+            "q2 did not play"
+        );
+        player.toggle_pause();
+        if !run_until(long, || kept() == Some(("q1 q2 q3".into(), 1, 12))) {
+            failures.push(format!("kept after a pause: {:?}", kept()));
+        }
+
+        // The next start: the player is new, the queue comes back, and nothing
+        // is asked of the server until Play.
+        player.reset();
+        let asked = server.requests().len();
+        player.restore(client.clone());
+        let back = run_until(long, || current() == "q2");
+        run_until(Duration::from_millis(500), || false);
+        if !back || player.is_active() || player.resume_position() != Some(12.0) {
+            failures.push(format!(
+                "restored: {:?}, active {}, at {:?}",
+                current(),
+                player.is_active(),
+                player.resume_position()
+            ));
+        }
+        player.toggle_pause();
+        let goes_on = run_until(long, || {
+            player.is_playing() && player.position_secs().is_some_and(|at| at >= 12.3)
+        });
+        if !goes_on || current() != "q2" {
+            failures.push(format!(
+                "Play: {:?} at {:?}",
+                current(),
+                player.position_secs()
+            ));
+        }
+
+        // Its current song removed: the next one waits, still without the server.
+        player.toggle_pause();
+        run_until(long, || kept().is_some_and(|kept| kept.1 == 1));
+        player.reset();
+        let asked_before = server.requests().len();
+        player.restore(client.clone());
+        run_until(long, || current() == "q2");
+        player.remove(1);
+        player.enqueue(client.clone(), song("q1", "Q"));
+        run_until(Duration::from_millis(500), || false);
+        let ids: Vec<String> = player.queue().iter().map(|song| song.id.clone()).collect();
+        if ids != ["q1", "q3", "q1"] || current() != "q3" || player.is_active() {
+            failures.push(format!("changed after the start: {ids:?}, {:?}", current()));
+        }
+        if asked == 0 || server.requests().len() != asked_before {
+            failures.push("a queue that waits asked the server".into());
+        }
+
+        // Something else played first: the old queue stays away.
+        player.reset();
+        player.restore(client.clone());
+        player.play(client.clone(), vec![song("n1", "N")].into(), 0, album("N"));
+        run_until(Duration::from_millis(500), || false);
+        if current() != "n1" {
+            failures.push(format!("over what plays came {:?}", current()));
+        }
+
+        // Logged out: nothing comes back.
+        player.reset();
+        forget_queue(account.clone());
+        if !run_until(long, || kept().is_none()) {
+            failures.push(format!("after logging out: {:?}", kept()));
+        }
     }
 }

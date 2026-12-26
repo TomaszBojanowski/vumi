@@ -10,6 +10,8 @@ use std::cell::{Cell, OnceCell, RefCell};
 use std::rc::{Rc, Weak};
 use std::sync::{Arc, Mutex};
 
+use crate::library::SavedQueue;
+
 /// What the player is doing. Paused and Ended look alike (nothing sounds),
 /// but act differently: Play resumes a paused track and restarts an ended queue.
 #[derive(Clone, Debug, PartialEq)]
@@ -18,6 +20,9 @@ enum State {
     Idle,
     Playing,
     Paused,
+    /// The queue of the last run is back (restore). Nothing of it is loaded:
+    /// Play goes on from where it was.
+    Restored,
     /// The queue played to its end.
     Ended,
     /// Playback failed; the text is shown to the user.
@@ -447,8 +452,9 @@ impl Player {
             self.listen.replace(undo.listen);
             self.prepare_next();
             // Nothing had played yet, or the queue had played to its end: so
-            // it stays (Play starts it from the first track).
-            if matches!(undo.state, State::Idle | State::Ended) {
+            // it stays (Play starts it from the first track). So does a
+            // queue from the last run.
+            if matches!(undo.state, State::Idle | State::Ended | State::Restored) {
                 state = undo.state;
             }
         }
@@ -697,7 +703,8 @@ impl Player {
     }
 
     /// Play/Pause: pauses or resumes; after the end of the queue it starts again,
-    /// after an error it tries the same track once more, from where it stopped.
+    /// after an error it tries the same track once more, from where it stopped,
+    /// and a queue from the last run goes on from where it was.
     pub(crate) fn toggle_pause(&self) {
         let state = self.state.borrow().clone();
         match state {
@@ -709,13 +716,13 @@ impl Player {
                 Ok(_) => self.set_state(State::Playing),
                 Err(_) => self.fail(gettext("Could not start playback")),
             },
-            State::Ended | State::Failed(_) if self.offline() => {}
+            State::Ended | State::Failed(_) | State::Restored if self.offline() => {}
             State::Ended => {
                 self.new_command();
                 self.keep_undo();
                 self.play_at(0);
             }
-            State::Failed(_) => {
+            State::Failed(_) | State::Restored => {
                 self.new_command();
                 self.keep_undo();
                 self.continue_listen.set(true);
@@ -770,6 +777,12 @@ impl Player {
             if let Some(at) = self.resume_position() {
                 self.notify_seeked(at);
             }
+            return;
+        }
+        if *self.state.borrow() == State::Restored {
+            // Nothing is loaded yet: Play starts there.
+            self.pending_seek.set(Some(seconds.max(0.0)));
+            self.notify_seeked(seconds.max(0.0));
             return;
         }
         if self.is_active() {
@@ -1486,7 +1499,16 @@ impl Player {
 
     /// After a pause or Stop a track that comes next waits for Play.
     fn next_waits(&self) -> bool {
-        matches!(*self.state.borrow(), State::Paused | State::Ended)
+        matches!(
+            *self.state.borrow(),
+            State::Paused | State::Restored | State::Ended
+        )
+    }
+
+    /// Whether a song added to the queue joins it: one is in progress, or
+    /// waits after an error or since the last run. Otherwise the song plays.
+    fn has_queue(&self) -> bool {
+        !matches!(*self.state.borrow(), State::Idle | State::Ended)
     }
 
     /// True if there is a track after the current one (MPRIS: CanGoNext).
@@ -1617,10 +1639,19 @@ impl Player {
         songs.remove(index);
         let position = self.position.get();
         self.queue.replace(songs.into());
-        if index == position {
+        let next = self.in_queue(position);
+        if index == position
+            && *self.state.borrow() == State::Restored
+            && next < self.queue.borrow().len()
+        {
+            // Nothing is loaded: the next track waits for Play.
+            self.position.set(next);
+            self.pending_seek.set(None);
+            self.notify();
+        } else if index == position {
             // The next track now sits at this index; past the end, the queue
             // starts again when it repeats, or ends.
-            self.load(self.in_queue(position), !self.next_waits());
+            self.load(next, !self.next_waits());
         } else {
             if index < position {
                 self.position.set(position - 1);
@@ -1657,7 +1688,7 @@ impl Player {
             return false;
         }
         self.new_command();
-        if !self.is_active() && self.failure().is_none() {
+        if !self.has_queue() {
             return self.start_queue(client, vec![song].into(), 0, QueueOf::Songs);
         }
         let mut songs = self.queue.borrow().to_vec();
@@ -1715,7 +1746,7 @@ impl Player {
     /// would have played, offline: the user is told).
     pub(crate) fn enqueue(&self, client: subsonic::Client, song: subsonic::Song) -> bool {
         self.new_command();
-        if !self.is_active() && self.failure().is_none() {
+        if !self.has_queue() {
             return self.start_queue(client, vec![song].into(), 0, QueueOf::Songs);
         }
         let mut songs = self.queue.borrow().to_vec();
@@ -1724,6 +1755,58 @@ impl Player {
         self.prepare_next();
         self.notify();
         true
+    }
+
+    /// The queue as it is to be kept for the next start (resume.rs), and whose
+    /// it is. None: what is kept stays (nothing was played, or a track is
+    /// just starting, and the queue before it may still come back).
+    pub(crate) fn queue_to_save(&self) -> Option<(String, SavedQueue<String>)> {
+        if *self.state.borrow() == State::Idle || self.is_starting() {
+            return None;
+        }
+        let server = self.client.borrow().as_ref()?.server_key();
+        // Play starts an ended queue from its first track.
+        let (position, seconds) = if *self.state.borrow() == State::Ended {
+            (0, 0.0)
+        } else {
+            (self.position.get(), self.resume_position().unwrap_or(0.0))
+        };
+        let queue = SavedQueue {
+            songs: self.queue.borrow().iter().map(|s| s.id.clone()).collect(),
+            position,
+            seconds: seconds as u32,
+            album_id: self.queue_album.borrow().clone(),
+        };
+        Some((server, queue))
+    }
+
+    /// The queue kept for the account of `client` comes back, stopped where it
+    /// was, unless something has played, or is asked for meanwhile. The
+    /// server hears nothing of it until Play.
+    pub(crate) fn restore(&self, client: subsonic::Client) {
+        if *self.state.borrow() != State::Idle {
+            return;
+        }
+        let command = self.command.get();
+        let server = client.server_key();
+        gst::glib::spawn_future_local(async move {
+            let read = crate::runtime()
+                .spawn_blocking(move || crate::library::load_queue(&server))
+                .await;
+            let Some(saved) = crate::library::or_log(read).flatten() else {
+                return;
+            };
+            let player = get();
+            if *player.state.borrow() != State::Idle || !player.is_current(command) {
+                return;
+            }
+            player.client.replace(Some(client));
+            player.queue.replace(saved.songs.into());
+            player.queue_album.replace(saved.album_id);
+            player.position.set(saved.position);
+            player.pending_seek.set(Some(f64::from(saved.seconds)));
+            player.set_state(State::Restored);
+        });
     }
 
     /// Forgets everything (logging out): the queue, the client with its

@@ -395,6 +395,7 @@ fn build_ui(app: &adw::Application) {
             }
             let url = settings.string("server-url").to_string();
             let user = settings.string("username").to_string();
+            resume::forget_queue(subsonic::server_key(&url, &user));
             certificate::forget();
             let login = login_page.clone();
             gtk::glib::spawn_future_local(async move {

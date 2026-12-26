@@ -7,7 +7,7 @@
 //! next start simply runs it again.
 
 use gtk::glib;
-use rusqlite::{Connection, TransactionBehavior, params};
+use rusqlite::{Connection, OptionalExtension, TransactionBehavior, params};
 use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -221,6 +221,22 @@ fn migrate(conn: &mut Connection) -> rusqlite::Result<()> {
         tx.execute_batch(
             "UPDATE sync_state SET last_scan = NULL;
              PRAGMA user_version = 10;",
+        )?;
+        tx.commit()?;
+    }
+    if version < 11 {
+        // Version 11: the play queue of each account, for the next start. A
+        // table of its own, so an older Vumi can still use the database.
+        let tx = conn.transaction()?;
+        tx.execute_batch(
+            "CREATE TABLE play_queue (
+                 server   TEXT NOT NULL PRIMARY KEY,
+                 song_ids TEXT NOT NULL,
+                 position INTEGER NOT NULL,
+                 seconds  INTEGER NOT NULL,
+                 album_id TEXT
+             );
+             PRAGMA user_version = 11;",
         )?;
         tx.commit()?;
     }
@@ -642,6 +658,95 @@ pub(crate) fn probe_songs(
     })
 }
 
+/// The play queue as it is kept for the next start; `S` is a song's id where it
+/// is saved, the song where it is read.
+#[derive(Debug, PartialEq)]
+pub(crate) struct SavedQueue<S> {
+    pub(crate) songs: Vec<S>,
+    /// Which of the songs is the current one, and where in it playback is.
+    pub(crate) position: usize,
+    pub(crate) seconds: u32,
+    /// The album the queue was started as (player::QueueOf), if it was.
+    pub(crate) album_id: Option<String>,
+}
+
+/// Keeps `queue` as the one of `server`; one without songs only removes the
+/// queue kept before.
+pub(crate) fn save_queue(server: &str, queue: &SavedQueue<String>) -> rusqlite::Result<()> {
+    with_connection(|conn| {
+        if queue.songs.is_empty() {
+            conn.execute("DELETE FROM play_queue WHERE server = ?1", params![server])?;
+            return Ok(());
+        }
+        conn.execute(
+            "INSERT OR REPLACE INTO play_queue (server, song_ids, position, seconds, album_id)
+             VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![
+                server,
+                queue.songs.join("\n"),
+                queue.position as i64,
+                queue.seconds,
+                queue.album_id
+            ],
+        )?;
+        Ok(())
+    })
+}
+
+/// The queue kept for `server`, without the songs the library no longer has;
+/// with the current one gone, the next one takes its place, from its start.
+pub(crate) fn load_queue(server: &str) -> rusqlite::Result<Option<SavedQueue<subsonic::Song>>> {
+    with_connection(|conn| {
+        let saved = conn
+            .query_row(
+                "SELECT song_ids, position, seconds, album_id FROM play_queue WHERE server = ?1",
+                params![server],
+                |row| {
+                    Ok((
+                        row.get::<_, String>(0)?,
+                        row.get::<_, i64>(1)? as usize,
+                        row.get(2)?,
+                        row.get(3)?,
+                    ))
+                },
+            )
+            .optional()?;
+        let Some((ids, current, mut seconds, album_id)) = saved else {
+            return Ok(None);
+        };
+        let mut stmt = conn.prepare_cached(
+            "SELECT id, title, artist, track, disc_number, album, album_id, duration,
+                    suffix, bit_rate, cover_art, bit_depth, sampling_rate, starred, artist_id,
+                    composer
+             FROM songs WHERE server = ?1 AND id = ?2",
+        )?;
+        let mut songs = Vec::new();
+        let mut position = 0;
+        for (index, id) in ids.split('\n').enumerate() {
+            if index == current {
+                position = songs.len();
+            }
+            match stmt
+                .query_row(params![server, id], song_from_row)
+                .optional()?
+            {
+                Some(song) => songs.push(song),
+                None if index == current => seconds = 0,
+                None => {}
+            }
+        }
+        let Some(last) = songs.len().checked_sub(1) else {
+            return Ok(None);
+        };
+        Ok(Some(SavedQueue {
+            songs,
+            position: position.min(last),
+            seconds,
+            album_id,
+        }))
+    })
+}
+
 /// The songs of one album, in the album's order.
 const ALBUM_SONGS: &str = "SELECT id, title, artist, track, disc_number, album, album_id, duration,
         suffix, bit_rate, cover_art, bit_depth, sampling_rate, starred, artist_id,
@@ -905,7 +1010,7 @@ mod tests {
         assert_eq!(albums[0].created, None);
         with_connection(|conn| {
             let version: i64 = conn.query_row("PRAGMA user_version", [], |row| row.get(0))?;
-            assert_eq!(version, 10);
+            assert_eq!(version, 11);
             let mode: String = conn.query_row("PRAGMA journal_mode", [], |row| row.get(0))?;
             assert_eq!(mode, "wal");
             Ok(())
@@ -954,6 +1059,50 @@ mod tests {
         let albums = load_albums(SERVER).unwrap();
         assert_eq!(albums[0].genre, None);
         assert_eq!(albums[0].record_label, None);
+    }
+
+    fn queue(songs: &[&str], position: usize, seconds: u32) -> SavedQueue<String> {
+        SavedQueue {
+            songs: songs.iter().map(|id| id.to_string()).collect(),
+            position,
+            seconds,
+            album_id: None,
+        }
+    }
+
+    #[test]
+    fn a_kept_queue_comes_back_without_the_songs_that_are_gone() {
+        let _temporary = Temporary::new("queue");
+        let songs = ["a", "b", "c"].map(|id| song(id, id, "x", 1, 1));
+        save_songs(SERVER, &songs).unwrap();
+        let load = || {
+            let found = load_queue(SERVER).unwrap()?;
+            let songs = found.songs.iter().map(|song| song.id.clone()).collect();
+            Some((songs, found.position, found.seconds))
+        };
+        let is = |songs: &[&str], position, seconds| {
+            let songs: Vec<String> = songs.iter().map(|id| id.to_string()).collect();
+            Some((songs, position, seconds))
+        };
+        assert_eq!(load(), None);
+        // The order is the queue's, and a song may be there twice.
+        save_queue(SERVER, &queue(&["c", "a", "c"], 2, 40)).unwrap();
+        assert_eq!(load(), is(&["c", "a", "c"], 2, 40));
+        save_queue(SERVER, &queue(&["gone", "a", "b"], 2, 40)).unwrap();
+        assert_eq!(load(), is(&["a", "b"], 1, 40));
+        // The current song is gone: the next one, or the last, from its start.
+        save_queue(SERVER, &queue(&["a", "gone", "b"], 1, 40)).unwrap();
+        assert_eq!(load(), is(&["a", "b"], 1, 0));
+        save_queue(SERVER, &queue(&["a", "b", "gone"], 2, 40)).unwrap();
+        assert_eq!(load(), is(&["a", "b"], 1, 0));
+        save_queue(SERVER, &queue(&["gone"], 0, 40)).unwrap();
+        assert_eq!(load(), None);
+        // Every account has its own; one without songs goes.
+        save_queue(SERVER, &queue(&["a"], 0, 1)).unwrap();
+        save_queue("other@http://server", &queue(&[], 0, 0)).unwrap();
+        assert_eq!(load(), is(&["a"], 0, 1));
+        save_queue(SERVER, &queue(&[], 0, 0)).unwrap();
+        assert_eq!(load(), None);
     }
 
     #[test]
@@ -1187,7 +1336,7 @@ mod tests {
         let _temporary = Temporary::new("fold");
         mark_synced(SERVER, Some("2026-10-31T21:26:55Z")).unwrap();
         with_connection(|conn| {
-            conn.execute_batch("PRAGMA user_version = 9;")?;
+            conn.execute_batch("DROP TABLE play_queue; PRAGMA user_version = 9;")?;
             migrate(conn)
         })
         .unwrap();

@@ -34,6 +34,7 @@ fn scenarios_with_a_real_playbin() {
     crate::resume::tests::only_albums_played_as_albums_go_into_the_history_and_keep_their_place(
         &mut failures,
     );
+    crate::resume::tests::a_queue_comes_back_stopped_where_it_was(&mut failures);
     crate::player::tests::a_failed_stream_says_why_and_play_goes_on_from_there(&mut failures);
     crate::player::tests::offline_leaves_the_queue_and_the_track_as_they_were(&mut failures);
     crate::player::tests::a_jump_offline_leaves_the_track_where_it_was(&mut failures);

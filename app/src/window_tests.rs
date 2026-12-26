@@ -147,6 +147,10 @@ const SCENARIOS: &[Scenario] = &[
         "a playlist in a narrow window has narrow margins",
         a_narrow_playlist_has_narrow_margins,
     ),
+    (
+        "the queue comes back with the connection",
+        the_queue_comes_back_with_the_connection,
+    ),
 ];
 
 fn check(holds: bool, what: impl Into<String>) -> Outcome {
@@ -1105,4 +1109,37 @@ fn a_narrow_playlist_has_narrow_margins() -> Outcome {
     let edge = edge();
     window.destroy();
     check(narrow, format!("{edge:?} px from the edge"))
+}
+
+fn the_queue_comes_back_with_the_connection() -> Outcome {
+    let music = Music::start(&[]);
+    synced_view(&music)?.0.destroy();
+    let server = music.client().server_key();
+    let queue = crate::library::SavedQueue {
+        songs: ["t1", "s2", "s1"].map(String::from).to_vec(),
+        position: 1,
+        seconds: 30,
+        album_id: None,
+    };
+    crate::library::save_queue(&server, &queue).map_err(|e| e.to_string())?;
+    let player = crate::player::get();
+    player.reset();
+    // The next start: first the library from the disk, then the server.
+    let main = MainView::new();
+    let window = window(&main);
+    main.load_cached(server);
+    run_until(Duration::from_millis(500), || false);
+    let early = player.current();
+    connect(&main, &music);
+    let back = run_until(LONG, || {
+        player.current().is_some_and(|song| song.id == "s2")
+    });
+    let (count, plays) = (player.queue().len(), player.is_active());
+    player.reset();
+    window.destroy();
+    check(early.is_none(), "it is there without a connection")?;
+    check(
+        back && count == 3 && !plays,
+        format!("{count} songs, playing: {plays}"),
+    )
 }

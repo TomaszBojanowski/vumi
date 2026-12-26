@@ -512,6 +512,7 @@ impl MainView {
         self.set_connection(Connection::from_response(r));
         // Listens finished while the server could not be reached go now.
         crate::player::send_unsent_listens(client.clone());
+        crate::player::get().restore(client.clone());
         // Pages opened offline get the client and refresh; those that could
         // not be loaded try again.
         for page in self.open_pages() {
