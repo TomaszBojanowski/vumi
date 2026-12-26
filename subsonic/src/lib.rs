@@ -104,6 +104,8 @@ pub struct Client {
     http: reqwest::Client,
     /// For ping_fresh: keeps no connection (made on the first check).
     fresh: Arc<std::sync::OnceLock<reqwest::Client>>,
+    /// For whole files, which take longer than any answer (made on the first).
+    files: Arc<std::sync::OnceLock<reqwest::Client>>,
     /// Whether the server takes parameters in a POST body (the OpenSubsonic
     /// formPost extension); asked once, by the first call that sends a list.
     form_post: Arc<std::sync::OnceLock<bool>>,
@@ -122,15 +124,27 @@ pub const ANSWER_TIMEOUT: Duration = Duration::from_secs(35);
 /// An HTTP client for the server at `address`, with the app's timeouts;
 /// `keep` false: no connection is kept for the next request.
 fn http_client(address: &str, trust: &Trust, keep: bool) -> reqwest::Client {
-    let mut builder = reqwest::Client::builder()
-        .connect_timeout(Duration::from_secs(5))
-        .timeout(ANSWER_TIMEOUT)
-        .use_preconfigured_tls(trust::tls_config(address, trust))
-        .redirect(redirects(address, trust));
+    let mut builder = http_builder(address, trust).timeout(ANSWER_TIMEOUT);
     if !keep {
         builder = builder.pool_max_idle_per_host(0);
     }
     builder.build().expect("failed to create HTTP client")
+}
+
+/// An HTTP client for whole files: only a server that has gone silent runs
+/// out of time.
+fn file_client(address: &str, trust: &Trust) -> reqwest::Client {
+    http_builder(address, trust)
+        .read_timeout(ANSWER_TIMEOUT)
+        .build()
+        .expect("failed to create HTTP client")
+}
+
+fn http_builder(address: &str, trust: &Trust) -> reqwest::ClientBuilder {
+    reqwest::Client::builder()
+        .connect_timeout(Duration::from_secs(5))
+        .use_preconfigured_tls(trust::tls_config(address, trust))
+        .redirect(redirects(address, trust))
 }
 
 /// Redirects are followed, ten at most, but never from https to http: the
@@ -330,6 +344,7 @@ impl Client {
             password: password.into(),
             http,
             fresh: Arc::default(),
+            files: Arc::default(),
             form_post: Arc::default(),
             led_to: Arc::default(),
             trust: trust.clone(),
@@ -593,21 +608,51 @@ impl Client {
             &[("id", id.to_string()), ("size", size.to_string())],
         )?;
         let response = self.http.get(url).send().await?.error_for_status()?;
-        // A failure comes like any other, HTTP 200 with the error in a JSON
-        // body, not as an image.
-        let json = response
-            .headers()
-            .get(reqwest::header::CONTENT_TYPE)
-            .and_then(|value| value.to_str().ok())
-            .is_some_and(|value| value.contains("json"));
-        let bytes = response.bytes().await?;
-        if json {
-            let envelope: Envelope =
-                serde_json::from_slice(&bytes).map_err(|e| Error::BadResponse(e.to_string()))?;
-            checked(envelope.response)?;
-            return Err(Error::BadResponse("no image in the answer".into()));
-        }
-        Ok(bytes.to_vec())
+        Ok(not_json(response).await?.bytes().await?.to_vec())
+    }
+
+    /// Asks for the whole file of a song, in the quality stream_url() takes.
+    pub async fn download(&self, song_id: &str, max_bit_rate: Option<u32>) -> Result<Download> {
+        let url = self.stream_url(song_id, max_bit_rate)?;
+        let http = self
+            .files
+            .get_or_init(|| file_client(&self.base_url, &self.trust));
+        let response = http.get(url).send().await?.error_for_status()?;
+        Ok(Download(not_json(response).await?))
+    }
+}
+
+/// `response`, unless it is a failure: that comes like any other, HTTP 200 with
+/// the error in a JSON body, not as an image or a song.
+async fn not_json(response: reqwest::Response) -> Result<reqwest::Response> {
+    let json = response
+        .headers()
+        .get(reqwest::header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .is_some_and(|value| value.contains("json"));
+    if !json {
+        return Ok(response);
+    }
+    let envelope: Envelope = response.json().await?;
+    checked(envelope.response)?;
+    Err(Error::BadResponse("no file in the answer".into()))
+}
+
+/// A song on its way (Client::download).
+pub struct Download(reqwest::Response);
+
+impl Download {
+    /// How long the file is, if the server says: then a shorter one is an error
+    /// (next). A file still being made has no length.
+    pub fn length(&self) -> Option<u64> {
+        self.0.content_length()
+    }
+
+    /// The next piece; None after the last.
+    pub async fn next(&mut self) -> Result<Option<impl AsRef<[u8]> + use<>>> {
+        // Broken off on the way: reqwest calls it a decoding error.
+        let broken = |e: reqwest::Error| Error::Unreachable(describe(&e.without_url()));
+        self.0.chunk().await.map_err(broken)
     }
 }
 

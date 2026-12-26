@@ -417,7 +417,7 @@ pub(crate) mod tests {
         // is asked of the server until Play.
         player.reset();
         let asked = server.requests().len();
-        player.restore(client.clone());
+        player.restore(account.clone(), Some(client.clone()));
         let back = run_until(long, || current() == "q2");
         run_until(Duration::from_millis(500), || false);
         if !back || player.is_active() || player.resume_position() != Some(12.0) {
@@ -445,7 +445,7 @@ pub(crate) mod tests {
         run_until(long, || kept().is_some_and(|kept| kept.1 == 1));
         player.reset();
         let asked_before = server.requests().len();
-        player.restore(client.clone());
+        player.restore(account.clone(), Some(client.clone()));
         run_until(long, || current() == "q2");
         player.remove(1);
         player.enqueue(client.clone(), song("q1", "Q"));
@@ -460,7 +460,7 @@ pub(crate) mod tests {
 
         // Something else played first: the old queue stays away.
         player.reset();
-        player.restore(client.clone());
+        player.restore(account.clone(), Some(client.clone()));
         player.play(client.clone(), vec![song("n1", "N")].into(), 0, album("N"));
         run_until(Duration::from_millis(500), || false);
         if current() != "n1" {

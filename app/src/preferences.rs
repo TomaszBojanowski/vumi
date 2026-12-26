@@ -7,6 +7,7 @@ use gettextrs::{gettext, ngettext};
 use gtk::glib;
 use std::cell::{Cell, RefCell};
 
+use crate::downloads;
 use crate::format;
 use crate::main_view::{Connection, MainView};
 
@@ -67,6 +68,12 @@ mod imp {
         #[template_child]
         pub lower_metered: gtk::TemplateChild<adw::SwitchRow>,
         #[template_child]
+        pub lower_downloads: gtk::TemplateChild<adw::SwitchRow>,
+        #[template_child]
+        pub downloads_row: gtk::TemplateChild<adw::ActionRow>,
+        #[template_child]
+        pub remove_downloads: gtk::TemplateChild<gtk::Button>,
+        #[template_child]
         pub covers_row: gtk::TemplateChild<adw::ActionRow>,
         #[template_child]
         pub clear_covers: gtk::TemplateChild<gtk::Button>,
@@ -98,6 +105,7 @@ mod imp {
             self.server_address
                 .set_label(&settings.string("server-url"));
             self.obj().setup_covers();
+            self.obj().setup_downloads();
 
             // One of the two shows, by the width of the dialog.
             for button in [&*self.logout_side, &*self.logout_below] {
@@ -142,6 +150,9 @@ mod imp {
                 .build();
             settings
                 .bind("lower-quality-metered", &*self.lower_metered, "active")
+                .build();
+            settings
+                .bind("lower-quality-downloads", &*self.lower_downloads, "active")
                 .build();
             for toggles in [&*self.color_scheme, &*self.replay_gain] {
                 take_up_and_down(toggles);
@@ -368,12 +379,19 @@ fn capitalized(name: &str) -> String {
 impl Preferences {
     /// Log Out asks first: the queue and the saved password go with it.
     fn confirm_logout(&self) {
-        let alert = adw::AlertDialog::new(
-            Some(&gettext("Log Out?")),
-            Some(&gettext(
-                "Playback stops and the saved password is removed. The library downloaded from this server stays on this device.",
-            )),
+        let mut text = gettext(
+            "Playback stops and the saved password is removed. The library downloaded from this server stays on this device.",
         );
+        let size = downloads::size();
+        if size > 0 {
+            // Translators: {size} is the size of the downloaded music, e.g. "1.4 GB".
+            let music = gettext("Downloaded music ({size}) is removed too.");
+            text = format!(
+                "{text}\n\n{}",
+                music.replace("{size}", &glib::format_size(size))
+            );
+        }
+        let alert = adw::AlertDialog::new(Some(&gettext("Log Out?")), Some(&text));
         alert.add_responses(&[
             ("cancel", &gettext("Cancel")),
             ("logout", &gettext("Log Out")),
@@ -520,6 +538,49 @@ impl Preferences {
         });
 
         self.update_cache_size();
+    }
+
+    fn setup_downloads(&self) {
+        let dialog = self.downgrade();
+        self.imp().remove_downloads.connect_clicked(move |_| {
+            if let Some(dialog) = dialog.upgrade() {
+                dialog.confirm_remove_downloads();
+            }
+        });
+        let dialog = self.downgrade();
+        let show = move || {
+            let Some(dialog) = dialog.upgrade() else {
+                return false;
+            };
+            let imp = dialog.imp();
+            imp.downloads_row
+                .set_subtitle(&glib::format_size(downloads::size()));
+            imp.remove_downloads
+                .set_sensitive(!downloads::entries().is_empty());
+            true
+        };
+        show();
+        downloads::watch(show);
+    }
+
+    fn confirm_remove_downloads(&self) {
+        let mut text = gettext("The music is removed from this computer and stays on the server.");
+        if downloads::entries().iter().any(|entry| entry.gone) {
+            text = format!(
+                "{text} {}",
+                gettext("What is no longer on the server cannot be downloaded again.")
+            );
+        }
+        let alert = adw::AlertDialog::new(Some(&gettext("Remove All Downloads?")), Some(&text));
+        alert.add_responses(&[
+            ("cancel", &gettext("Cancel")),
+            ("remove", &gettext("Remove All")),
+        ]);
+        alert.set_response_appearance("remove", adw::ResponseAppearance::Destructive);
+        alert.set_default_response(Some("cancel"));
+        alert.set_close_response("cancel");
+        alert.connect_response(Some("remove"), |_, _| downloads::remove_all());
+        alert.present(Some(self));
     }
 
     /// Shows the size of the cover cache, e.g. "48.2 MB".

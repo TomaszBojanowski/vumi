@@ -171,6 +171,10 @@ const SCENARIOS: &[Scenario] = &[
         "an album page shows the artist's other albums, offline too",
         an_album_page_shows_the_artists_other_albums,
     ),
+    (
+        "an album is downloaded, plays without a connection and is removed",
+        an_album_is_downloaded_and_removed,
+    ),
 ];
 
 fn check(holds: bool, what: impl Into<String>) -> Outcome {
@@ -276,6 +280,17 @@ fn answer(mut stream: TcpStream, state: &Mutex<State>) {
         let _ = stream.write_all(
             b"HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
         );
+        return;
+    }
+    if endpoint == "download" || endpoint == "stream" {
+        let wav = crate::playbin_tests::silent_wav(60);
+        let _ = write!(
+            stream,
+            "HTTP/1.1 200 OK\r\nContent-Type: audio/x-wav\r\nContent-Length: {}\r\n\
+             Connection: close\r\n\r\n",
+            wav.len()
+        );
+        let _ = stream.write_all(&wav);
         return;
     }
     let mut state = state.lock().expect("the server's state");
@@ -1328,4 +1343,97 @@ fn an_album_opened_offline_gets_its_cover() -> Outcome {
     check(covers() == 0, "asked without a connection")?;
     page.set_client(music.client());
     check(run_until(LONG, || covers() == 1), "never asked for")
+}
+
+/// The open dialog over `window`, once it asks; its answer is `response`.
+fn answer_dialog(window: &adw::Window, response: &str) -> Result<String, String> {
+    let dialog = || {
+        let dialog = window.visible_dialog()?;
+        dialog.downcast::<adw::AlertDialog>().ok()
+    };
+    check(run_until(LONG, || dialog().is_some()), "no question")?;
+    let dialog = dialog().ok_or("no question")?;
+    let text = dialog.body().to_string();
+    let answer = glib::Quark::from_str(response);
+    dialog.emit_by_name_with_details::<()>("response", answer, &[&response]);
+    dialog.force_close();
+    Ok(text)
+}
+
+fn an_album_is_downloaded_and_removed() -> Outcome {
+    let music = Music::start(&[]);
+    synced_view(&music)?.0.destroy();
+    let main = MainView::new();
+    let window = window(&main);
+    main.load_cached(music.client().server_key());
+    connect(&main, &music);
+    let section = main.imp().downloads_page.get();
+    let early = section.is_visible();
+    main.imp().views.set_visible_child_name("library");
+    main.open_album_from(&main, album());
+    let page = || {
+        let page = main.imp().library_nav.visible_page();
+        page.and_downcast::<crate::album_page::AlbumPage>()
+    };
+    let loaded = run_until(LONG, || {
+        page().is_some_and(|page| page.imp().queue.borrow().is_some())
+    });
+    check(loaded && !early, "no album page, or a section too early")?;
+    let page = page().ok_or("no album page")?;
+    button(&page, "Download")?.emit_clicked();
+    let done = run_until(LONG, || button(&page, "Remove Download").is_ok());
+    let says = |text: &str| {
+        !all(&page, &|widget| {
+            let label = widget.downcast_ref::<gtk::Label>();
+            label.is_some_and(|label| label.is_mapped() && label.label().starts_with(text))
+        })
+        .is_empty()
+    };
+    let key = crate::downloads::entries().first().map(|e| e.key.clone());
+    let status = key.and_then(|key| crate::downloads::status(&key));
+    check(
+        done && says("Downloaded · 1"),
+        format!("it did not come: {done}, {status:?}"),
+    )?;
+    check(section.is_visible(), "no Downloads section")?;
+
+    crate::reconnect::set_offline(true);
+    let opacities = |page: &gtk::Widget| -> Vec<bool> {
+        let rows = all(page, &|widget| widget.has_css_class("track"));
+        rows.iter().map(|row| row.opacity() < 0.9).collect()
+    };
+    check(
+        opacities(page.upcast_ref()) == [false, false],
+        "downloaded songs are dimmed",
+    )?;
+    main.open_album_from(
+        &main,
+        subsonic::Album {
+            id: "al2".into(),
+            ..album()
+        },
+    );
+    let other = || {
+        let page = main.imp().library_nav.visible_page()?;
+        Some(opacities(page.upcast_ref()))
+    };
+    let dimmed = run_until(LONG, || other() == Some(vec![true, true]));
+    check(dimmed, format!("without a file, dimmed: {:?}", other()))?;
+    crate::reconnect::set_offline(false);
+    check(other() == Some(vec![false, false]), "dimmed for good")?;
+
+    main.imp().views.set_visible_child_name("downloads");
+    let list = section.child();
+    let shown = run_until(LONG, || button(&list, "Remove Download").is_ok());
+    check(shown, "no row in Downloads")?;
+    button(&list, "Remove Download")?.emit_clicked();
+    let text = answer_dialog(&window, "remove")?;
+    let removed = run_until(LONG, || crate::downloads::entries().is_empty());
+    check(removed && text.contains("stays on the server"), text)?;
+    check(section.is_visible(), "the section went away under the user")?;
+    main.imp().views.set_visible_child_name("start");
+    check(!section.is_visible(), "an empty section stays")?;
+    check(button(&page, "Download").is_ok(), "the page did not notice")?;
+    window.destroy();
+    Ok(())
 }

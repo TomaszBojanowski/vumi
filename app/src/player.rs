@@ -312,7 +312,7 @@ impl Player {
     }
 
     /// Hands `message` to the error handler.
-    fn tell(&self, message: &str) {
+    pub(crate) fn tell(&self, message: &str) {
         if let Some(handler) = self.error_handler.borrow().as_ref() {
             handler(message);
         }
@@ -377,16 +377,42 @@ impl Player {
         self.notify();
     }
 
-    /// While the server cannot be reached nothing new can play: says so (the
-    /// toast of the error handler, nothing stops) and wakes the attempts to
-    /// connect. True then.
-    fn offline(&self) -> bool {
-        if !crate::reconnect::is_offline() {
+    /// While the server cannot be reached only a downloaded song can play: for
+    /// any other says so (the toast of the error handler, nothing stops) and
+    /// wakes the attempts to connect. True then.
+    fn needs_server(&self, song: Option<&subsonic::Song>) -> bool {
+        let connected = self.client.borrow().is_some() && !crate::reconnect::is_offline();
+        if connected || song.is_some_and(|song| crate::downloads::file(&song.id).is_some()) {
             return false;
         }
         self.tell(&gettext("Playback needs a connection"));
         crate::reconnect::wake();
         true
+    }
+
+    /// needs_server() for the track at `index` of the queue; none is there: no.
+    fn needs_server_at(&self, index: usize) -> bool {
+        let song = self.queue.borrow().get(index).cloned();
+        song.is_some() && self.needs_server(song.as_ref())
+    }
+
+    /// Whether the track in progress plays from its file.
+    fn plays_file(&self) -> bool {
+        self.playbin
+            .property::<Option<String>>("current-uri")
+            .is_some_and(|address| address.starts_with("file:"))
+    }
+
+    /// Where `song` plays from: its file if it is downloaded, else the server,
+    /// in the quality set or as the original file. None: nowhere now.
+    fn address(&self, song: &subsonic::Song, original: bool) -> Option<String> {
+        if let Some(file) = crate::downloads::file(&song.id) {
+            return gst::glib::filename_to_uri(file, None).ok().map(Into::into);
+        }
+        let quality = crate::quality::of_stream(song).filter(|_| !original);
+        let client = self.client.borrow();
+        let url = client.as_ref()?.stream_url(&song.id, quality);
+        url.ok().map(Into::into)
     }
 
     /// Stops, remembers the error and tells the user (a track that could not
@@ -422,6 +448,18 @@ impl Player {
             .or(at)
             .filter(|seconds| *seconds >= 1.0);
         self.pending_seek.set(resume);
+        let opened = self.playbin.property::<Option<String>>("uri");
+        if let Some(song) = self.current()
+            && crate::downloads::file(&song.id).is_some()
+            && self.address(&song, false) == opened
+        {
+            // The file is gone or broken: the server has the song.
+            crate::downloads::file_failed(&song.id);
+            self.continue_listen.set(true);
+            self.load(self.position.get(), self.is_playing());
+            self.seek_when_ready(resume);
+            return;
+        }
         if crate::reconnect::is_offline() {
             self.server_gone();
             return;
@@ -543,32 +581,38 @@ impl Player {
     }
 
     /// Replaces the queue with `songs`, started as `of`, and starts playing
-    /// the one at `start`.
+    /// the one at `start`. Offline (`client` may be None) only the downloaded
+    /// ones go into the queue.
     pub(crate) fn play(
         &self,
-        client: subsonic::Client,
+        client: impl Into<Option<subsonic::Client>>,
         songs: Rc<[subsonic::Song]>,
         start: usize,
         of: QueueOf,
     ) {
-        self.start_queue(client, songs, start, of);
+        self.start_queue(client.into(), songs, start, of);
     }
 
     /// play(); false if nothing started (offline).
     fn start_queue(
         &self,
-        client: subsonic::Client,
+        client: Option<subsonic::Client>,
         songs: Rc<[subsonic::Song]>,
         start: usize,
         of: QueueOf,
     ) -> bool {
-        if self.offline() {
+        if let Some(client) = client {
+            self.client.replace(Some(client));
+        }
+        if self.needs_server(songs.get(start)) {
             return false;
         }
+        let Some((songs, start)) = crate::downloads::playable(songs, start) else {
+            return false;
+        };
         self.keep_undo();
         self.leave();
         self.new_command();
-        self.client.replace(Some(client));
         self.queue.replace(songs);
         self.queue_album.replace(match of {
             QueueOf::Album(id) => Some(id),
@@ -590,13 +634,13 @@ impl Player {
     /// waits for AsyncDone.
     pub(crate) fn play_from(
         &self,
-        client: subsonic::Client,
+        client: impl Into<Option<subsonic::Client>>,
         songs: Rc<[subsonic::Song]>,
         start: usize,
         seconds: f64,
         of: QueueOf,
     ) {
-        if self.start_queue(client, songs, start, of) {
+        if self.start_queue(client.into(), songs, start, of) {
             self.seek_when_ready(Some(seconds));
         }
     }
@@ -626,8 +670,7 @@ impl Player {
         self.seek_wait.set(None);
         let original = self.original.take();
         let song = self.queue.borrow().get(index).cloned();
-        let client = self.client.borrow().clone();
-        let (Some(song), Some(client)) = (song, client) else {
+        let Some(song) = song else {
             // Endless radio: at the end of the queue, songs similar to the last
             // one are added instead of stopping.
             if index > 0
@@ -648,24 +691,24 @@ impl Player {
         };
 
         self.position.set(index);
-        // Nothing can be fetched while offline: the track waits for the
-        // server, and Play starts it once it is back. Only steps that come by
-        // themselves get here (the end of a track, a removed one); commands by
-        // hand stop earlier.
-        if crate::reconnect::is_offline() {
+        // Nothing can be fetched while offline: a track that is not downloaded
+        // waits for the server, and Play starts it once it is back. Only steps
+        // that come by themselves get here (the end of a track, a removed one);
+        // commands by hand stop earlier.
+        let connected = self.client.borrow().is_some() && !crate::reconnect::is_offline();
+        if !connected && crate::downloads::file(&song.id).is_none() {
             let _ = self.playbin.set_state(gst::State::Null);
             self.server_gone();
             return;
         }
-        let quality = crate::quality::of_stream(&song).filter(|_| !original);
-        let Ok(url) = client.stream_url(&song.id, quality) else {
+        let Some(address) = self.address(&song, original) else {
             self.fail(gettext("Could not play the track"));
             return;
         };
         let _ = self.playbin.set_state(gst::State::Null);
         self.apply_replay_gain();
         self.apply_volume();
-        self.playbin.set_property("uri", url.as_str());
+        self.playbin.set_property("uri", address.as_str());
         let target = if play {
             gst::State::Playing
         } else {
@@ -751,7 +794,8 @@ impl Player {
                 Ok(_) => self.set_state(State::Playing),
                 Err(_) => self.fail(gettext("Could not start playback")),
             },
-            State::Ended | State::Failed(_) | State::Restored if self.offline() => {}
+            State::Ended if self.needs_server_at(0) => {}
+            State::Failed(_) | State::Restored if self.needs_server_at(self.position.get()) => {}
             State::Ended => {
                 self.new_command();
                 self.keep_undo();
@@ -770,45 +814,40 @@ impl Player {
     }
 
     pub(crate) fn next(&self) {
-        if self.offline() {
+        // By hand: on to the next track even when one track repeats; past the
+        // end only when the whole queue does.
+        let next = self.in_queue(self.position.get() + 1);
+        if self.needs_server_at(next) {
             return;
         }
         self.new_command();
-        // By hand: on to the next track even when one track repeats; past the
-        // end only when the whole queue does.
-        let next = self.position.get() + 1;
-        let len = self.queue.borrow().len();
-        if next < len {
+        if next < self.queue.borrow().len() {
             self.keep_undo();
             self.play_at(next);
-        } else if repeat_mode() == "queue" && len > 0 {
-            self.keep_undo();
-            self.play_at(0);
         }
     }
 
     /// Back to the start of the track, or to the previous track if we are at its start.
     pub(crate) fn previous(&self) {
-        // Offline even the start of the track needs the server again.
-        if self.offline() {
-            return;
-        }
-        self.new_command();
         let position = self.position.get();
-        if self.position_secs().unwrap_or(0.0) > 3.0 || position == 0 {
+        let back = self.position_secs().unwrap_or(0.0) > 3.0 || position == 0;
+        if back {
+            self.new_command();
             self.seek(0.0);
-        } else {
+        } else if !self.needs_server_at(position - 1) {
+            self.new_command();
             self.keep_undo();
             self.play_at(position - 1);
         }
     }
 
-    /// A jump by hand (the slider, MPRIS). Offline it would need the server:
-    /// the stream comes again from the new place, and what was downloaded
+    /// A jump by hand (the slider, MPRIS). Offline a stream would need the
+    /// server: it comes again from the new place, and what has come of it
     /// goes. So the track plays on from where it is, the slider goes back
     /// there, and the user is told.
     pub(crate) fn seek(&self, seconds: f64) {
-        if self.offline() {
+        let from_disk = self.is_active() && self.plays_file();
+        if !from_disk && self.needs_server(self.current().filter(|_| !self.is_active()).as_ref()) {
             if let Some(at) = self.resume_position() {
                 self.notify_seeked(at);
             }
@@ -864,11 +903,7 @@ impl Player {
             self.open_original(self.is_playing(), Some(seconds));
             return;
         }
-        let (Some(song), Some(client)) = (self.current(), self.client()) else {
-            return;
-        };
-        let quality = crate::quality::of_stream(&song);
-        let Ok(address) = client.stream_url(&song.id, quality) else {
+        let Some(address) = self.current().and_then(|song| self.address(&song, false)) else {
             return;
         };
         let _ = self.playbin.set_state(gst::State::Null);
@@ -992,11 +1027,19 @@ impl Player {
 /// Plays `songs` from the first, or in a random order (`shuffle`), as `of`
 /// (the Play and Shuffle buttons of albums, playlists and Favorites).
 pub(crate) fn play_list(
-    client: subsonic::Client,
+    client: Option<subsonic::Client>,
     songs: Rc<[subsonic::Song]>,
     shuffle: bool,
     of: QueueOf,
 ) {
+    // Offline from the first that is downloaded; with none the player says so.
+    let first = songs
+        .iter()
+        .position(|song| crate::downloads::can_play(&song.id));
+    let songs = match first.and_then(|first| crate::downloads::playable(songs.clone(), first)) {
+        Some((songs, _)) => songs,
+        None => songs,
+    };
     if songs.is_empty() {
         return;
     }
@@ -1040,7 +1083,10 @@ impl Player {
         let Some(song) = self.current() else {
             return;
         };
-        if crate::quality::lowered_by_metered(&song) && !self.told_metered.replace(true) {
+        if crate::quality::lowered_by_metered(&song)
+            && crate::downloads::file(&song.id).is_none()
+            && !self.told_metered.replace(true)
+        {
             self.tell(&gettext("Lower quality on a metered connection"));
         }
         // Play after a failed stream: the same listen goes on. What was played
@@ -1149,6 +1195,9 @@ impl Player {
         let Some(client) = self.client.borrow().clone() else {
             return;
         };
+        if crate::reconnect::is_offline() {
+            return;
+        }
         let position_ms =
             position_ms.unwrap_or_else(|| (self.position_secs().unwrap_or(0.0) * 1000.0) as u64);
         crate::runtime().spawn(async move {
@@ -1199,7 +1248,11 @@ impl Player {
         if !report_listens() {
             return;
         }
-        let Some(client) = self.client.borrow().clone() else {
+        let client = self.client.borrow().clone();
+        let Some(client) = client.filter(|_| !crate::reconnect::is_offline()) else {
+            if let Some(account) = self.account().filter(|_| submission) {
+                keep_unsent(&account, &id, time.unwrap_or(0));
+            }
             return;
         };
         if !submission {
@@ -1660,24 +1713,19 @@ impl Player {
     /// or Endless Radio adds more).
     fn prepare_next(&self) {
         let next = self.following(self.position.get());
-        let uri = self.queue.borrow().get(next).and_then(|song| {
-            self.client
-                .borrow()
-                .as_ref()
-                .and_then(|client| {
-                    let quality = crate::quality::of_stream(song);
-                    client.stream_url(&song.id, quality).ok()
-                })
-                .map(|url| (song.id.clone(), url.to_string()))
-        });
+        let uri = self
+            .queue
+            .borrow()
+            .get(next)
+            .and_then(|song| Some((song.id.clone(), self.address(song, false)?)));
         if let Ok(mut next_uri) = self.next_uri.lock() {
             *next_uri = uri;
         }
     }
 
-    /// The quality to stream in has changed (Preferences, a metered network):
-    /// from the next track on.
-    pub(crate) fn quality_changed(&self) {
+    /// The quality to stream in has changed (Preferences, a metered network), or
+    /// what is downloaded: from the next track on.
+    pub(crate) fn addresses_changed(&self) {
         self.prepare_next();
     }
 
@@ -1748,7 +1796,7 @@ impl Player {
 
     /// Jumps to another track of the current queue (the queue panel).
     pub(crate) fn play_index(&self, index: usize) {
-        if self.offline() {
+        if self.needs_server_at(index) {
             return;
         }
         self.new_command();
@@ -1815,13 +1863,17 @@ impl Player {
     /// progress, it simply plays; after an error the queue is still there, so
     /// the song joins it and nothing starts. False if nothing happened
     /// (offline: the user is told).
-    pub(crate) fn play_next(&self, client: subsonic::Client, song: subsonic::Song) -> bool {
-        if self.offline() {
+    pub(crate) fn play_next(
+        &self,
+        client: impl Into<Option<subsonic::Client>>,
+        song: subsonic::Song,
+    ) -> bool {
+        if self.needs_server(Some(&song)) {
             return false;
         }
         self.new_command();
         if !self.has_queue() {
-            return self.start_queue(client, vec![song].into(), 0, QueueOf::Songs);
+            return self.start_queue(client.into(), vec![song].into(), 0, QueueOf::Songs);
         }
         let mut songs = self.queue.borrow().to_vec();
         let index = play_next_index(
@@ -1876,10 +1928,14 @@ impl Player {
     /// progress, it simply plays; after an error the queue is still there, so
     /// the song joins it and nothing starts. False if nothing happened (it
     /// would have played, offline: the user is told).
-    pub(crate) fn enqueue(&self, client: subsonic::Client, song: subsonic::Song) -> bool {
+    pub(crate) fn enqueue(
+        &self,
+        client: impl Into<Option<subsonic::Client>>,
+        song: subsonic::Song,
+    ) -> bool {
         self.new_command();
         if !self.has_queue() {
-            return self.start_queue(client, vec![song].into(), 0, QueueOf::Songs);
+            return self.start_queue(client.into(), vec![song].into(), 0, QueueOf::Songs);
         }
         let mut songs = self.queue.borrow().to_vec();
         songs.push(song);
@@ -1896,7 +1952,7 @@ impl Player {
         if *self.state.borrow() == State::Idle || self.is_starting() {
             return None;
         }
-        let server = self.client.borrow().as_ref()?.server_key();
+        let server = self.account()?;
         // Play starts an ended queue from its first track.
         let (position, seconds) = if *self.state.borrow() == State::Ended {
             (0, 0.0)
@@ -1912,16 +1968,30 @@ impl Player {
         Some((server, queue))
     }
 
-    /// The queue kept for the account of `client` comes back, stopped where it
+    /// Whose music plays; None before the first login.
+    fn account(&self) -> Option<String> {
+        let client = self.client.borrow();
+        let account = client.as_ref().map(|client| client.server_key());
+        account.or_else(|| Some(crate::downloads::account()).filter(|a| !a.is_empty()))
+    }
+
+    /// The server answers: the player, started without it, has it now.
+    pub(crate) fn connected(&self, client: subsonic::Client) {
+        self.client.borrow_mut().get_or_insert(client);
+        self.prepare_next();
+    }
+
+    /// The queue kept for the account `server` comes back, stopped where it
     /// was, unless something has played, or is asked for meanwhile. The
-    /// server hears nothing of it until Play.
-    pub(crate) fn restore(&self, client: subsonic::Client) {
+    /// server hears nothing of it until Play. Offline (no `client`) only if its
+    /// track is downloaded.
+    pub(crate) fn restore(&self, server: String, client: Option<subsonic::Client>) {
         if *self.state.borrow() != State::Idle {
             return;
         }
         let command = self.command.get();
-        let server = client.server_key();
         gst::glib::spawn_future_local(async move {
+            crate::downloads::settled().await;
             let read = crate::runtime()
                 .spawn_blocking(move || crate::library::load_queue(&server))
                 .await;
@@ -1932,7 +2002,15 @@ impl Player {
             if *player.state.borrow() != State::Idle || !player.is_current(command) {
                 return;
             }
-            player.client.replace(Some(client));
+            match client {
+                Some(client) => {
+                    player.client.replace(Some(client));
+                }
+                None if crate::downloads::file(&saved.songs[saved.position].id).is_none() => {
+                    return;
+                }
+                None => {}
+            }
             player.queue.replace(saved.songs.into());
             player.queue_album.replace(saved.album_id);
             player.position.set(saved.position);
@@ -2551,7 +2629,7 @@ pub(crate) mod tests {
         start(&["q7", "q8", "q9"], 0.0);
         let before = plays_from(0.2);
         crate::quality::set_metered(true);
-        player.quality_changed();
+        player.addresses_changed();
         player.jump(59.0);
         let gapless = run_until(long, || player.position() == 1) && plays_from(0.2);
         player.next();
@@ -3005,6 +3083,11 @@ pub(crate) mod tests {
         crate::settings()
             .set_boolean("report-listens", false)
             .expect("report-listens cannot be set");
+    }
+
+    /// The songs whose listens wait for the server.
+    pub(crate) fn kept_listens() -> Vec<String> {
+        unsent().into_iter().map(|(_, id, _)| id).collect()
     }
 
     fn songs(ids: &[&str]) -> Vec<subsonic::Song> {

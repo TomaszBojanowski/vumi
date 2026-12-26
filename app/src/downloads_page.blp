@@ -1,0 +1,59 @@
+using Gtk 4.0;
+using Adw 1;
+
+translation-domain "vumi";
+
+// The Downloads section: how much is on this computer, and what
+// (downloads_page.rs).
+template $VumiDownloadsPage: Adw.Bin {
+  child: Stack stack {
+    StackPage {
+      name: "empty";
+
+      child: Adw.StatusPage {
+        icon-name: "folder-download-symbolic";
+        title: _("No Downloads");
+      };
+    }
+
+    StackPage {
+      name: "list";
+
+      child: ScrolledWindow {
+        hscrollbar-policy: never;
+
+        child: Adw.Clamp {
+          maximum-size: 800;
+
+          child: Box {
+            orientation: vertical;
+            spacing: 12;
+            margin-top: 24;
+            margin-bottom: 24;
+            margin-start: 12;
+            margin-end: 12;
+
+            Label summary {
+              xalign: 0;
+              wrap: true;
+              margin-start: 6;
+
+              styles [
+                "dim-label",
+                "numeric",
+              ]
+            }
+
+            ListBox list {
+              selection-mode: none;
+
+              styles [
+                "boxed-list",
+              ]
+            }
+          };
+        };
+      };
+    }
+  };
+}

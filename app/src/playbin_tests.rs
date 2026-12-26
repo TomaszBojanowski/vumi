@@ -49,6 +49,8 @@ fn scenarios_with_a_real_playbin() {
         &mut failures,
     );
     crate::player::tests::lower_quality_can_be_sought_once_the_server_has_it(&mut failures);
+    crate::downloads::tests::downloads_play_without_the_server(&mut failures);
+    crate::downloads::tests::only_whole_songs_are_kept(&mut failures);
     crate::certificate::tests::the_trusted_certificate_is_kept_until_it_is_not_needed(
         &certificates,
         &mut failures,
@@ -140,10 +142,12 @@ pub(crate) struct Server {
 }
 
 /// The state of the smaller files a Server is asked for.
-#[derive(Clone, Copy, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Lower {
     /// Made while they are sent: no length, and always from the start.
     BeingMade,
+    /// BeingMade, and the server stops halfway.
+    Cut,
     Ready,
     /// The server cannot make them, and says so.
     Broken,
@@ -219,12 +223,13 @@ impl Server {
                     }
                     if request.contains("maxBitRate=") {
                         match lower {
-                            Lower::BeingMade => {
+                            Lower::BeingMade | Lower::Cut => {
                                 let _ = stream.write_all(
                                     b"HTTP/1.1 200 OK\r\nContent-Type: audio/x-wav\r\n\
                                       Accept-Ranges: none\r\nConnection: close\r\n\r\n",
                                 );
-                                let _ = stream.write_all(&wav);
+                                let cut = if lower == Lower::Cut { 2 } else { 1 };
+                                let _ = stream.write_all(&wav[..wav.len() / cut]);
                                 return;
                             }
                             Lower::Broken => {

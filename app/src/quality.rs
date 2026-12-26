@@ -5,7 +5,7 @@ use gtk::gio::prelude::*;
 use std::cell::Cell;
 
 /// The bit rate of lower quality, in kbps: about 1 MB per minute.
-const LOWER: u32 = 128;
+pub(crate) const LOWER: u32 = 128;
 
 thread_local! {
     static METERED: Cell<bool> = const { Cell::new(false) };
@@ -34,6 +34,6 @@ pub(crate) fn lowered_by_metered(song: &subsonic::Song) -> bool {
 }
 
 /// A file small enough already is left as it is.
-fn can_be_lower(song: &subsonic::Song) -> bool {
+pub(crate) fn can_be_lower(song: &subsonic::Song) -> bool {
     song.bit_rate.is_none_or(|rate| rate > LOWER)
 }

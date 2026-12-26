@@ -398,10 +398,6 @@ impl StartPage {
         let Some((songs, song_id, seconds)) = data else {
             return;
         };
-        let Some(client) = client else {
-            crate::cannot_play(self);
-            return;
-        };
         let Some(index) = songs.iter().position(|song| song.id == song_id) else {
             return;
         };

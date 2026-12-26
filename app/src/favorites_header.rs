@@ -243,10 +243,11 @@ impl FavoritesHeader {
         let Some(songs) = imp.songs.borrow().clone() else {
             return;
         };
-        let Some(client) = imp.client.borrow().clone() else {
-            crate::cannot_play(self);
-            return;
-        };
-        player::play_list(client, songs, shuffle, player::QueueOf::Songs);
+        player::play_list(
+            imp.client.borrow().clone(),
+            songs,
+            shuffle,
+            player::QueueOf::Songs,
+        );
     }
 }

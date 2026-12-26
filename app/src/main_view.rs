@@ -15,6 +15,7 @@ use crate::album_card::AlbumCard;
 use crate::album_page::AlbumPage;
 use crate::artist_card::ArtistCard;
 use crate::artist_page::{ArtistPage, LocalArtist};
+use crate::download_store::{Entry, Kind};
 use crate::{APP_NAME, covers, error_message, grid_fill, library, runtime, since_start};
 
 /// One artist in the Artists grid.
@@ -75,7 +76,11 @@ pub struct AlbumSong {
 }
 
 impl AlbumSong {
-    fn play(self, client: subsonic::Client) {
+    fn is_downloaded(&self) -> bool {
+        crate::downloads::file(&self.songs[self.index].id).is_some()
+    }
+
+    fn play(self, client: Option<subsonic::Client>) {
         let of = crate::player::QueueOf::Album(self.album.id);
         crate::player::get().play(client, self.songs.into(), self.index, of);
     }
@@ -195,6 +200,8 @@ mod imp {
         #[template_child]
         pub playlists_page: gtk::TemplateChild<adw::ViewStackPage>,
         #[template_child]
+        pub downloads_page: gtk::TemplateChild<adw::ViewStackPage>,
+        #[template_child]
         pub playlists_stack: gtk::TemplateChild<gtk::Stack>,
         #[template_child]
         pub playlists_grid: gtk::TemplateChild<gtk::Grid>,
@@ -313,6 +320,7 @@ mod imp {
             crate::start_page::StartPage::static_type();
             crate::results_view::ResultsView::static_type();
             crate::queue_page::QueuePage::static_type();
+            crate::downloads_page::DownloadsPage::static_type();
             klass.bind_template();
         }
 
@@ -370,6 +378,7 @@ impl MainView {
         view.setup_sorting();
         view.setup_search();
         view.setup_retry();
+        view.setup_downloads();
         // An empty star, as on the star buttons of songs not yet starred.
         view.imp().favorites.set_empty(
             "vumi-star-outline-symbolic",
@@ -524,6 +533,7 @@ impl MainView {
     pub(crate) fn load_cached(&self, server: String) {
         covers::set_server(server.clone());
         self.imp().server.replace(server.clone());
+        crate::downloads::open(server.clone());
         let account = server.clone();
         let view = self.downgrade();
         glib::spawn_future_local(async move {
@@ -564,10 +574,13 @@ impl MainView {
         self.set_connection(Connection::from_response(r));
         // Listens finished while the server could not be reached go now.
         crate::player::send_unsent_listens(client.clone());
+        crate::downloads::connected(client.clone());
+        let player = crate::player::get();
+        player.connected(client.clone());
         // A song chosen meanwhile comes before the queue of the last run.
         match imp.to_play.take() {
-            Some(song) => song.play(client.clone()),
-            None => crate::player::get().restore(client.clone()),
+            Some(song) => song.play(Some(client.clone())),
+            None => player.restore(client.server_key(), Some(client.clone())),
         }
         // Pages opened offline get the client and refresh; those that could
         // not be loaded try again.
@@ -623,8 +636,10 @@ impl MainView {
         imp.offline_lost.set(lost);
         self.set_connection(Connection::Offline(message.to_string()));
         imp.status.set_description(Some(&gettext("Offline")));
-        if imp.to_play.take().is_some() {
-            crate::toast(self, &gettext("Playback needs a connection"));
+        // What is downloaded plays without the server.
+        match imp.to_play.take() {
+            Some(song) => song.play(None),
+            None => crate::player::get().restore(self.server_key(), None),
         }
         self.refresh_banners();
         self.schedule_retry();
@@ -2130,6 +2145,51 @@ impl MainView {
         }
     }
 
+    /// The Downloads section is there while anything is downloaded, and until
+    /// the user leaves it.
+    fn setup_downloads(&self) {
+        let view = self.downgrade();
+        let show = move || {
+            let Some(view) = view.upgrade() else {
+                return false;
+            };
+            let imp = view.imp();
+            let shown = imp.views.visible_child_name().as_deref() == Some("downloads");
+            imp.downloads_page
+                .set_visible(shown || !crate::downloads::entries().is_empty());
+            true
+        };
+        crate::downloads::watch(show.clone());
+        self.imp().views.connect_visible_child_notify(move |_| {
+            show();
+        });
+    }
+
+    /// Opens a download, from its row in the Downloads section.
+    pub(crate) fn open_download(&self, from: &impl IsA<gtk::Widget>, download: &Entry) {
+        match download.key.kind {
+            Kind::Album => {
+                let current = self.imp().current.borrow();
+                let known = current.iter().find(|album| album.id == download.key.id);
+                // Gone from the server: as it was downloaded.
+                let album = known.map_or_else(
+                    || subsonic::Album {
+                        id: download.key.id.clone(),
+                        name: download.name.clone(),
+                        artist: download.artist.clone(),
+                        cover_art: download.cover_art.clone(),
+                        ..Default::default()
+                    },
+                    |album| (**album).clone(),
+                );
+                drop(current);
+                self.open_album_from(from, album);
+            }
+            Kind::Playlist => self.open_playlist_from(from, &download.key.id, &download.name),
+            Kind::Favorites => self.imp().views.set_visible_child_name("favorites"),
+        }
+    }
+
     /// Refreshes the Start page from the albums in memory.
     fn refresh_start(&self) {
         let imp = self.imp();
@@ -2292,7 +2352,7 @@ impl MainView {
 
     /// Opens what was chosen in GNOME Shell's search (search_provider::Item).
     /// A song opens its album and plays it from there, once there is a
-    /// connection.
+    /// connection or if it is downloaded.
     pub(crate) fn open_result(&self, result: &str) {
         let server = self.imp().server.borrow().clone();
         let account = server.clone();
@@ -2302,6 +2362,7 @@ impl MainView {
             let read = runtime()
                 .spawn_blocking(move || find_result(&server, &result))
                 .await;
+            crate::downloads::settled().await;
             let (Some(view), Some(found)) = (view.upgrade(), library::or_log(read).flatten())
             else {
                 return;
@@ -2315,12 +2376,10 @@ impl MainView {
                 Found::Album(album) => view.open_album_from(&view, album),
                 Found::Song(song) => {
                     view.open_album_from(&view, song.album.clone());
-                    match client {
-                        Some(client) => song.play(client),
-                        None if view.is_offline() => crate::cannot_play(&view),
-                        None => {
-                            view.imp().to_play.replace(Some(song));
-                        }
+                    if client.is_some() || view.is_offline() || song.is_downloaded() {
+                        song.play(client);
+                    } else {
+                        view.imp().to_play.replace(Some(song));
                     }
                 }
             }
@@ -2353,6 +2412,7 @@ impl MainView {
         imp.sync_generation.set(imp.sync_generation.get() + 1);
         imp.client.replace(None);
         imp.to_play.replace(None);
+        crate::downloads::log_out();
         self.set_connection(Connection::None);
         imp.server.replace(String::new());
         imp.synced.set(false);

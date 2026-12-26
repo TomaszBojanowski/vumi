@@ -153,24 +153,18 @@ pub(crate) fn install_actions(row: &gtk::Widget, current: &Current) {
     // Said only when it happened: offline the player says why not.
     add(
         "play-next",
-        Box::new(|row, song, client| match client {
-            Some(client) => {
-                if player::get().play_next(client, song) {
-                    crate::toast(row, &gettext("Will play next"));
-                }
+        Box::new(|row, song, client| {
+            if player::get().play_next(client, song) {
+                crate::toast(row, &gettext("Will play next"));
             }
-            None => crate::cannot_play(row),
         }),
     );
     add(
         "add-to-queue",
-        Box::new(|row, song, client| match client {
-            Some(client) => {
-                if player::get().enqueue(client, song) {
-                    crate::toast(row, &gettext("Added to the queue"));
-                }
+        Box::new(|row, song, client| {
+            if player::get().enqueue(client, song) {
+                crate::toast(row, &gettext("Added to the queue"));
             }
-            None => crate::cannot_play(row),
         }),
     );
     add(

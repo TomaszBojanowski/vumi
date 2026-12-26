@@ -316,10 +316,29 @@ template $VumiPreferences: Adw.PreferencesDialog {
       Adw.SwitchRow lower_metered {
         title: _("Streaming on Metered Connections");
       }
+
+      Adw.SwitchRow lower_downloads {
+        title: C_("quality", "Downloads");
+      }
     }
 
     Adw.PreferencesGroup {
       title: _("Local Data");
+
+      Adw.ActionRow downloads_row {
+        title: _("Downloads");
+
+        [suffix]
+        Button remove_downloads {
+          label: _("Remove All");
+          valign: center;
+
+          // A screen reader hears the button alone: the row's title with it.
+          accessibility {
+            description: _("Downloads");
+          }
+        }
+      }
 
       Adw.ActionRow covers_row {
         title: _("Cover Cache");

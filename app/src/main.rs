@@ -11,6 +11,10 @@ mod continue_tile;
 mod cover_image;
 mod covers;
 mod dates;
+mod download_button;
+mod download_store;
+mod downloads;
+mod downloads_page;
 mod eq_bars;
 mod favorites;
 mod favorites_header;
@@ -302,13 +306,20 @@ fn watch_connection(main: &MainView) {
         quality::set_metered(monitor.is_network_metered());
         monitor.connect_network_metered_notify(|monitor| {
             quality::set_metered(monitor.is_network_metered());
-            player::get().quality_changed();
+            player::get().addresses_changed();
+            downloads::go_on();
         });
     }
 }
 
 /// The settings that act at once, wherever they are changed.
 fn follow_settings() {
+    // What is downloaded plays from the disk, also the track handed to
+    // GStreamer ahead.
+    downloads::watch(|| {
+        crate::player::get().addresses_changed();
+        true
+    });
     // Style (Preferences): follow the system, or always light or dark.
     let settings = crate::settings();
     let apply = |settings: &gtk::gio::Settings| {
@@ -327,7 +338,7 @@ fn follow_settings() {
     adw::StyleManager::default().connect_dark_notify(|_| crate::tint::reload());
     // Repeat: the track handed to GStreamer ahead follows at once.
     for key in ["lower-quality-streaming", "lower-quality-metered"] {
-        settings.connect_changed(Some(key), |_, _| crate::player::get().quality_changed());
+        settings.connect_changed(Some(key), |_, _| crate::player::get().addresses_changed());
     }
     settings.connect_changed(Some("repeat"), |_, _| crate::player::get().repeat_changed());
 }
@@ -695,6 +706,10 @@ fn auto_connect(
                     // From http to https, with a certificate the user trusted:
                     // the account moves to the new address.
                     if address != saved_url.trim_end_matches('/') {
+                        downloads::move_account(
+                            subsonic::server_key(&saved_url, &saved_user),
+                            client.server_key(),
+                        );
                         let old = Some(saved_url);
                         login_page::save_account(&main, address, saved_user, password, old);
                         main.load_cached(client.server_key());

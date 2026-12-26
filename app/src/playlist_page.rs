@@ -802,11 +802,15 @@ impl PlaylistPage {
     /// Plays the whole playlist from its first track, or in a random order.
     fn play(&self, shuffle: bool) {
         let imp = self.imp();
-        let (Some(songs), Some(client)) = (imp.songs.borrow().clone(), imp.client.borrow().clone())
-        else {
+        let Some(songs) = imp.songs.borrow().clone() else {
             return;
         };
-        player::play_list(client, songs, shuffle, player::QueueOf::Songs);
+        player::play_list(
+            imp.client.borrow().clone(),
+            songs,
+            shuffle,
+            player::QueueOf::Songs,
+        );
     }
 }
 

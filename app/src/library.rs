@@ -12,13 +12,17 @@ use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
 
-/// Inside Flatpak this is ~/.var/app/<app id>/data/vumi/library.db
-fn db_path() -> PathBuf {
+/// Inside Flatpak this is ~/.var/app/<app id>/data/vumi
+pub(crate) fn data_dir() -> PathBuf {
     #[cfg(test)]
-    if let Some(path) = tests::DATABASE.with(|path| path.borrow().clone()) {
-        return path;
+    if let Some(dir) = tests::DIRECTORY.with(|dir| dir.borrow().clone()) {
+        return dir;
     }
-    glib::user_data_dir().join("vumi").join("library.db")
+    glib::user_data_dir().join("vumi")
+}
+
+fn db_path() -> PathBuf {
+    data_dir().join("library.db")
 }
 
 thread_local! {
@@ -46,7 +50,7 @@ struct StarChange {
 static STAR_CHANGES: Mutex<Vec<StarChange>> = Mutex::new(Vec::new());
 
 /// Runs `f` with this thread's connection to the database.
-fn with_connection<T>(
+pub(crate) fn with_connection<T>(
     f: impl FnOnce(&mut Connection) -> rusqlite::Result<T>,
 ) -> rusqlite::Result<T> {
     let path = db_path();
@@ -237,6 +241,51 @@ fn migrate(conn: &mut Connection) -> rusqlite::Result<()> {
                  album_id TEXT
              );
              PRAGMA user_version = 11;",
+        )?;
+        tx.commit()?;
+    }
+    if version < 12 {
+        // Version 12: what is downloaded (download_store.rs), with the songs as
+        // they were then: a playlist is stored nowhere else, and a song may
+        // leave the server. Tables of their own, as in version 11.
+        let tx = conn.transaction()?;
+        tx.execute_batch(
+            "CREATE TABLE downloads (
+                 server    TEXT NOT NULL,
+                 kind      TEXT NOT NULL,
+                 id        TEXT NOT NULL,
+                 name      TEXT NOT NULL,
+                 artist    TEXT,
+                 cover_art TEXT,
+                 song_ids  TEXT NOT NULL,
+                 complete  INTEGER NOT NULL DEFAULT 0,
+                 gone      INTEGER NOT NULL DEFAULT 0,
+                 PRIMARY KEY (server, kind, id)
+             );
+             CREATE TABLE downloaded_songs (
+                 server        TEXT NOT NULL,
+                 id            TEXT NOT NULL,
+                 folder        TEXT NOT NULL,
+                 size          INTEGER,
+                 lower         INTEGER NOT NULL,
+                 album_id      TEXT,
+                 title         TEXT NOT NULL,
+                 artist        TEXT,
+                 album         TEXT,
+                 track         INTEGER,
+                 disc_number   INTEGER,
+                 duration      INTEGER,
+                 suffix        TEXT,
+                 bit_rate      INTEGER,
+                 bit_depth     INTEGER,
+                 sampling_rate INTEGER,
+                 cover_art     TEXT,
+                 starred       TEXT,
+                 artist_id     TEXT,
+                 composer      TEXT,
+                 PRIMARY KEY (server, id)
+             );
+             PRAGMA user_version = 12;",
         )?;
         tx.commit()?;
     }
@@ -539,7 +588,7 @@ fn save_songs_with(
 /// A song read from a row with these columns, in this order: id, title,
 /// artist, track, disc_number, album, album_id, duration, suffix, bit_rate,
 /// cover_art, bit_depth, sampling_rate, starred, artist_id, composer.
-fn song_from_row(row: &rusqlite::Row) -> rusqlite::Result<subsonic::Song> {
+pub(crate) fn song_from_row(row: &rusqlite::Row) -> rusqlite::Result<subsonic::Song> {
     Ok(subsonic::Song {
         id: row.get(0)?,
         title: row.get(1)?,
@@ -693,7 +742,8 @@ pub(crate) fn save_queue(server: &str, queue: &SavedQueue<String>) -> rusqlite::
     })
 }
 
-/// The queue kept for `server`, without the songs the library no longer has;
+/// The queue kept for `server`, without the songs that are neither in the
+/// library any more nor downloaded;
 /// with the current one gone, the next one takes its place, from its start.
 pub(crate) fn load_queue(server: &str) -> rusqlite::Result<Option<SavedQueue<subsonic::Song>>> {
     with_connection(|conn| {
@@ -715,16 +765,22 @@ pub(crate) fn load_queue(server: &str) -> rusqlite::Result<Option<SavedQueue<sub
             return Ok(None);
         };
         let mut stmt = conn.prepare_cached(SONG)?;
+        let mut downloaded = conn.prepare_cached(DOWNLOADED_SONG)?;
         let mut songs = Vec::new();
         let mut position = 0;
         for (index, id) in ids.split('\n').enumerate() {
             if index == current {
                 position = songs.len();
             }
-            match stmt
+            let mut song = stmt
                 .query_row(params![server, id], song_from_row)
-                .optional()?
-            {
+                .optional()?;
+            if song.is_none() {
+                song = downloaded
+                    .query_row(params![server, id], song_from_row)
+                    .optional()?;
+            }
+            match song {
                 Some(song) => songs.push(song),
                 None if index == current => seconds = 0,
                 None => {}
@@ -747,6 +803,12 @@ const SONG: &str = "SELECT id, title, artist, track, disc_number, album, album_i
                     suffix, bit_rate, cover_art, bit_depth, sampling_rate, starred, artist_id,
                     composer
              FROM songs WHERE server = ?1 AND id = ?2";
+
+/// The same song as downloaded: it may have left the server since.
+const DOWNLOADED_SONG: &str = "SELECT id, title, artist, track, disc_number, album, album_id,
+        duration, suffix, bit_rate, cover_art, bit_depth, sampling_rate, starred, artist_id,
+        composer
+ FROM downloaded_songs WHERE server = ?1 AND id = ?2 AND size IS NOT NULL";
 
 pub(crate) fn load_song(server: &str, id: &str) -> rusqlite::Result<Option<subsonic::Song>> {
     with_connection(|conn| {
@@ -935,12 +997,12 @@ pub(crate) mod tests {
     use super::*;
 
     thread_local! {
-        /// The database of the test running on this thread (db_path).
-        pub(super) static DATABASE: RefCell<Option<PathBuf>> = const { RefCell::new(None) };
+        /// Where the test running on this thread keeps its data (data_dir).
+        pub(super) static DIRECTORY: RefCell<Option<PathBuf>> = const { RefCell::new(None) };
     }
 
     /// A database file of this test alone, in a directory removed afterwards.
-    pub(crate) struct Temporary(PathBuf);
+    pub(crate) struct Temporary(pub(crate) PathBuf);
 
     impl Temporary {
         pub(crate) fn new(name: &str) -> Self {
@@ -948,14 +1010,14 @@ pub(crate) mod tests {
                 std::env::temp_dir().join(format!("vumi-library-{}-{name}", std::process::id()));
             let _ = std::fs::remove_dir_all(&dir);
             std::fs::create_dir_all(&dir).expect("no temporary directory");
-            DATABASE.with(|path| path.replace(Some(dir.join("library.db"))));
+            DIRECTORY.with(|own| own.replace(Some(dir.clone())));
             Self(dir)
         }
     }
 
     impl Drop for Temporary {
         fn drop(&mut self) {
-            DATABASE.with(|path| path.replace(None));
+            DIRECTORY.with(|own| own.replace(None));
             CONNECTION.with(|cell| cell.replace(None));
             let _ = std::fs::remove_dir_all(&self.0);
         }
@@ -1026,7 +1088,7 @@ pub(crate) mod tests {
         assert_eq!(albums[0].created, None);
         with_connection(|conn| {
             let version: i64 = conn.query_row("PRAGMA user_version", [], |row| row.get(0))?;
-            assert_eq!(version, 11);
+            assert_eq!(version, 12);
             let mode: String = conn.query_row("PRAGMA journal_mode", [], |row| row.get(0))?;
             assert_eq!(mode, "wal");
             Ok(())
@@ -1352,7 +1414,10 @@ pub(crate) mod tests {
         let _temporary = Temporary::new("fold");
         mark_synced(SERVER, Some("2026-10-31T21:26:55Z")).unwrap();
         with_connection(|conn| {
-            conn.execute_batch("DROP TABLE play_queue; PRAGMA user_version = 9;")?;
+            conn.execute_batch(
+                "DROP TABLE play_queue; DROP TABLE downloads; DROP TABLE downloaded_songs;
+                 PRAGMA user_version = 9;",
+            )?;
             migrate(conn)
         })
         .unwrap();

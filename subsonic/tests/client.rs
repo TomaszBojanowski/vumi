@@ -1663,3 +1663,68 @@ async fn a_check_does_not_wait_on_a_connection_the_network_took() {
         Err(_) => panic!("a check waited for more than a second"),
     }
 }
+
+mod files {
+    use super::*;
+
+    async fn whole(client: &Client) -> Result<(Option<u64>, Vec<u8>), Error> {
+        let mut download = client.download("song-1", None).await?;
+        let length = download.length();
+        let mut file = Vec::new();
+        while let Some(piece) = download.next().await? {
+            file.extend_from_slice(piece.as_ref());
+        }
+        Ok((length, file))
+    }
+
+    /// Answers one request with `answer`, then closes the connection.
+    fn answering(answer: Vec<u8>) -> Client {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("no local port");
+        let url = format!("http://{}", listener.local_addr().expect("no address"));
+        std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().expect("no connection");
+            let _ = stream.read(&mut [0u8; 4096]);
+            let _ = stream.write_all(&answer);
+        });
+        Client::new(&url, USER, PASSWORD)
+    }
+
+    #[tokio::test]
+    async fn a_song_comes_whole_with_its_length() {
+        let (server, client) = start().await;
+        let song = vec![7u8; 300_000];
+        endpoint("stream")
+            .and(query_param("id", "song-1"))
+            .and(query_param("format", "raw"))
+            .respond_with(ResponseTemplate::new(200).set_body_raw(song.clone(), "audio/flac"))
+            .expect(1)
+            .mount(&server)
+            .await;
+        assert_eq!(whole(&client).await.unwrap(), (Some(300_000), song));
+    }
+
+    #[tokio::test]
+    async fn a_failure_is_no_song() {
+        let (server, client) = start().await;
+        endpoint("stream")
+            .respond_with(failed(70, "Song not found"))
+            .mount(&server)
+            .await;
+        let e = whole(&client).await.expect_err("a song");
+        assert!(matches!(e, Error::Server { code: 70, .. }), "got {e:?}");
+    }
+
+    #[tokio::test]
+    async fn a_song_cut_short_is_an_error() {
+        let head = "HTTP/1.1 200 OK\r\nContent-Type: audio/flac\r\n";
+        let told = format!("{head}Content-Length: 100\r\n\r\nonly this");
+        let in_parts = format!("{head}Transfer-Encoding: chunked\r\n\r\n5\r\nfirst\r\n");
+        for answer in [told, in_parts] {
+            let e = whole(&answering(answer.into_bytes()))
+                .await
+                .expect_err("a song");
+            assert!(e.is_connection(), "got {e:?}");
+        }
+    }
+}

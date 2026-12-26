@@ -1,0 +1,777 @@
+//! Downloads: what the account in use has on this computer, and the music that
+//! still comes, one song at a time. The files and the database are
+//! download_store.rs; this is the main thread's side.
+
+use gettextrs::gettext;
+use gstreamer as gst;
+use gstreamer::prelude::*;
+use gtk::gio::prelude::*;
+use gtk::{gio, glib};
+use std::cell::RefCell;
+use std::collections::{HashMap, HashSet};
+use std::io::{self, Write};
+use std::path::{Path, PathBuf};
+use std::rc::Rc;
+use std::sync::Arc;
+use std::time::Duration;
+
+use crate::download_store::{self as store, Contents, Entry, Key, Wanted};
+use crate::{quality, reconnect, runtime};
+
+/// How often a song that breaks off is asked for before the others go on
+/// without it.
+const TRIES: u32 = 3;
+
+/// How long to wait after a song that broke off: the main view asks the server
+/// meanwhile whether it is still there.
+const RETRY_DELAY: Duration = Duration::from_secs(5);
+
+/// How much shorter than in the library a song may be: the library has whole
+/// seconds.
+const SECONDS_OFF: u64 = 2;
+
+/// Hears of every change here; false: no longer wanted.
+type Watcher = Box<dyn Fn() -> bool>;
+
+#[derive(Default)]
+struct State {
+    /// Whose downloads these are (its server_key), or empty.
+    account: String,
+    /// Known once connected.
+    client: Option<subsonic::Client>,
+    contents: Contents,
+    /// The song that comes now.
+    running: Option<(String, tokio::task::AbortHandle)>,
+    /// How often a song has broken off since the connection came; at TRIES it
+    /// waits for the next one.
+    tries: HashMap<String, u32>,
+    /// What the user wants on a metered connection too.
+    on_metered: HashSet<Key>,
+    /// Nothing more fits on the disk: until something is removed, or the next
+    /// connection.
+    full: bool,
+}
+
+thread_local! {
+    static STATE: RefCell<State> = RefCell::default();
+    static WATCHERS: RefCell<Vec<Watcher>> = const { RefCell::new(Vec::new()) };
+}
+
+/// The changes wait for one another, in the order they were asked for.
+static TURN: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+/// What a page says about its download.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Status {
+    /// `here` of `all` songs have come; `running`: more come now. `complete`:
+    /// they had all come before, these are new.
+    Coming {
+        here: usize,
+        all: usize,
+        running: bool,
+        complete: bool,
+    },
+    /// `lower`: some of it in lower quality.
+    Here { size: u64, lower: bool, gone: bool },
+}
+
+pub(crate) fn watch(watcher: impl Fn() -> bool + 'static) {
+    WATCHERS.with(|w| w.borrow_mut().push(Box::new(watcher)));
+}
+
+fn changed() {
+    // Taken out while they run, so one may add another.
+    let watchers = WATCHERS.with(|w| std::mem::take(&mut *w.borrow_mut()));
+    let kept: Vec<Watcher> = watchers.into_iter().filter(|w| w()).collect();
+    WATCHERS.with(|w| {
+        let mut w = w.borrow_mut();
+        let added = std::mem::take(&mut *w);
+        *w = kept;
+        w.extend(added);
+    });
+}
+
+fn with<T>(f: impl FnOnce(&mut State) -> T) -> T {
+    STATE.with(|state| f(&mut state.borrow_mut()))
+}
+
+/// The account whose downloads are open, or empty.
+pub(crate) fn account() -> String {
+    with(|state| state.account.clone())
+}
+
+/// The file of a song that is on this computer.
+pub(crate) fn file(song_id: &str) -> Option<PathBuf> {
+    with(|state| state.contents.file(song_id))
+}
+
+/// Whether a song can play now: with the server, or from this computer.
+pub(crate) fn can_play(song_id: &str) -> bool {
+    !reconnect::is_offline() || file(song_id).is_some()
+}
+
+/// How a song that can play, or cannot, is drawn in a list.
+pub(crate) fn opacity(can_play: bool) -> f64 {
+    if can_play { 1.0 } else { 0.45 }
+}
+
+/// `songs` as they can play now, and where among them the one at `start` is.
+/// None: that one cannot.
+pub(crate) fn playable(
+    songs: Rc<[subsonic::Song]>,
+    start: usize,
+) -> Option<(Rc<[subsonic::Song]>, usize)> {
+    if songs.iter().all(|song| can_play(&song.id)) {
+        return Some((songs, start));
+    }
+    if !can_play(&songs.get(start)?.id) {
+        return None;
+    }
+    let can: Vec<bool> = songs.iter().map(|song| can_play(&song.id)).collect();
+    let before = can[..start].iter().filter(|can| **can).count();
+    let left = songs.iter().zip(&can).filter(|(_, can)| **can);
+    Some((left.map(|(song, _)| song.clone()).collect(), before))
+}
+
+/// Every download of the account, in the order they were asked for.
+pub(crate) fn entries() -> Vec<Entry> {
+    with(|state| state.contents.entries.clone())
+}
+
+/// The songs of a download that are here, or are to come.
+pub(crate) fn songs(entry: &Entry) -> Vec<subsonic::Song> {
+    with(|state| {
+        let songs = entry.song_ids.iter();
+        songs
+            .filter_map(|id| Some(state.contents.songs.get(id)?.song.clone()))
+            .collect()
+    })
+}
+
+pub(crate) fn status(key: &Key) -> Option<Status> {
+    with(|state| {
+        let entry = state.contents.entries.iter().find(|e| e.key == *key)?;
+        let saved = |id: &String| state.contents.songs.get(id).filter(|s| s.size.is_some());
+        let here: Vec<_> = entry.song_ids.iter().filter_map(saved).collect();
+        if here.len() < entry.song_ids.len() {
+            let running = state.running.as_ref();
+            return Some(Status::Coming {
+                here: here.len(),
+                all: entry.song_ids.len(),
+                running: running.is_some_and(|(id, _)| entry.song_ids.contains(id)),
+                complete: entry.complete,
+            });
+        }
+        Some(Status::Here {
+            size: size_of(state, [entry]),
+            lower: here.iter().any(|saved| saved.lower),
+            gone: entry.gone,
+        })
+    })
+}
+
+/// The size of all downloads; a song in two of them counts once.
+pub(crate) fn size() -> u64 {
+    with(|state| size_of(state, &state.contents.entries))
+}
+
+fn size_of<'a>(state: &State, entries: impl IntoIterator<Item = &'a Entry>) -> u64 {
+    let ids: HashSet<&String> = entries.into_iter().flat_map(|e| &e.song_ids).collect();
+    ids.into_iter()
+        .filter_map(|id| state.contents.songs.get(id)?.size)
+        .sum()
+}
+
+/// About how much `songs` will take, without those already here.
+pub(crate) fn estimate(songs: &[subsonic::Song], lower: bool) -> u64 {
+    let missing = songs.iter().filter(|song| file(&song.id).is_none());
+    missing.map(|song| estimate_one(song, lower)).sum()
+}
+
+fn estimate_one(song: &subsonic::Song, lower: bool) -> u64 {
+    // Without a bit rate it is taken for a lossless file.
+    let rate = if lower && quality::can_be_lower(song) {
+        quality::LOWER
+    } else {
+        song.bit_rate.unwrap_or(1000)
+    };
+    u64::from(song.duration.unwrap_or(0)) * u64::from(rate) * 1000 / 8
+}
+
+/// The room left on the disk; None: it does not say.
+pub(crate) async fn free_space() -> Option<u64> {
+    let space = gio::File::for_path(crate::library::data_dir())
+        .query_filesystem_info_future(gio::FILE_ATTRIBUTE_FILESYSTEM_FREE, glib::Priority::DEFAULT)
+        .await;
+    match space {
+        Ok(info) => Some(info.attribute_uint64(gio::FILE_ATTRIBUTE_FILESYSTEM_FREE)),
+        Err(e) => {
+            eprintln!("Could not ask for the free space: {e}");
+            None
+        }
+    }
+}
+
+/// The downloads of `account` open (at the start, after logging in).
+pub(crate) fn open(account: String) {
+    thread_local! {
+        static FOLLOWS: std::cell::OnceCell<()> = const { std::cell::OnceCell::new() };
+    }
+    FOLLOWS.with(|follows| {
+        follows.get_or_init(|| {
+            reconnect::watch_offline(|_| {
+                go_on();
+                true
+            });
+        });
+    });
+    if self::account() == account {
+        return;
+    }
+    let fresh = State {
+        account: account.clone(),
+        ..Default::default()
+    };
+    if let Some((_, task)) = with(|state| std::mem::replace(state, fresh)).running {
+        task.abort();
+    }
+    changed();
+    glib::spawn_future_local(change(store::check));
+}
+
+/// The account `old` has a new address and is `new` from now on (open): its
+/// downloads go with it.
+pub(crate) fn move_account(old: String, new: String) {
+    glib::spawn_future_local(async move {
+        let _turn = TURN.lock().await;
+        let moved = runtime().spawn_blocking(move || store::move_account(&old, &new));
+        if let Ok(Err(e)) = moved.await {
+            eprintln!("Could not move the downloads: {e}");
+        }
+    });
+}
+
+/// Waits until the downloads are read and every change before this one is done.
+pub(crate) async fn settled() {
+    let _turn = TURN.lock().await;
+}
+
+/// The server answers: what waits goes on.
+pub(crate) fn connected(client: subsonic::Client) {
+    with(|state| {
+        state.client = Some(client);
+        state.tries.clear();
+        state.full = false;
+    });
+    go_on();
+}
+
+/// Adds a download, or gives it the songs it has now. `on_metered`: the user
+/// wants it on a metered connection too.
+pub(crate) fn add(wanted: Wanted, on_metered: bool) {
+    let lower = crate::settings().boolean("lower-quality-downloads");
+    if on_metered {
+        with(|state| state.on_metered.insert(wanted.key.clone()));
+    }
+    glib::spawn_future_local(change(move |account| {
+        store::put(account, &wanted, |song| {
+            lower && quality::can_be_lower(song)
+        })
+    }));
+}
+
+pub(crate) fn remove(key: Key) {
+    with(|state| state.full = false);
+    glib::spawn_future_local(change(move |account| store::remove(account, &key)));
+}
+
+pub(crate) fn remove_all() {
+    with(|state| state.full = false);
+    glib::spawn_future_local(change(store::remove_all));
+}
+
+/// Logging out: the downloads of the account go.
+pub(crate) fn log_out() {
+    let left = with(std::mem::take);
+    if let Some((_, task)) = left.running {
+        task.abort();
+    }
+    changed();
+    if left.account.is_empty() {
+        return;
+    }
+    glib::spawn_future_local(async move {
+        let _turn = TURN.lock().await;
+        let account = left.account;
+        let removed = runtime().spawn_blocking(move || store::remove_all(&account));
+        if let Ok(Err(e)) = removed.await {
+            eprintln!("Could not remove the downloads: {e}");
+        }
+    });
+}
+
+/// Does `work` for the account in use, after the changes asked for before, and
+/// reads what there is then.
+async fn change(work: impl FnOnce(&str) -> io::Result<()> + Send + 'static) {
+    let _turn = TURN.lock().await;
+    let account = self::account();
+    if account.is_empty() {
+        return;
+    }
+    let server = account.clone();
+    let read = runtime().spawn_blocking(move || {
+        let done = work(&server);
+        (done, store::load(&server))
+    });
+    let Ok((done, contents)) = read.await else {
+        return;
+    };
+    if let Err(e) = done {
+        eprintln!("Could not change the downloads: {e}");
+        crate::player::get().tell(&gettext("Could not save the download"));
+    }
+    if self::account() != account {
+        return;
+    }
+    match contents {
+        Ok(contents) => with(|state| state.contents = contents),
+        Err(e) => eprintln!("Could not read the downloads: {e}"),
+    }
+    go_on();
+}
+
+/// A song that would not play from its file: it is taken for missing, and comes
+/// again.
+pub(crate) fn file_failed(song_id: &str) {
+    with(|state| {
+        if let Some(saved) = state.contents.songs.get_mut(song_id) {
+            saved.size = None;
+        }
+    });
+    let id = song_id.to_owned();
+    glib::spawn_future_local(change(move |account| store::forget_file(account, &id)));
+}
+
+/// Whether anything of `entry` may come over the network as it is now.
+fn allowed(state: &State, entry: &Entry) -> bool {
+    !quality::is_metered() || state.on_metered.contains(&entry.key)
+}
+
+/// The next song to come.
+fn next_song(state: &State) -> Option<(subsonic::Song, bool)> {
+    let entries = state.contents.entries.iter();
+    entries
+        .filter(|entry| allowed(state, entry))
+        .flat_map(|entry| &entry.song_ids)
+        .filter_map(|id| state.contents.songs.get(id))
+        .find(|saved| {
+            let tries = state.tries.get(&saved.song.id);
+            saved.size.is_none() && tries.is_none_or(|tries| *tries < TRIES)
+        })
+        .map(|saved| (saved.song.clone(), saved.lower))
+}
+
+/// After every change, here or of the network: a song no longer wanted stops,
+/// and the next one starts.
+pub(crate) fn go_on() {
+    let start = with(|state| {
+        // Only what the user has just asked for comes on a metered connection.
+        let contents = &state.contents;
+        state.on_metered.retain(|key| {
+            let entry = contents.entries.iter().find(|entry| entry.key == *key);
+            entry.is_none_or(|entry| !entry.complete)
+        });
+        if let Some((id, task)) = &state.running {
+            let entries = state.contents.entries.iter();
+            let wanted = entries
+                .filter(|entry| allowed(state, entry))
+                .any(|entry| entry.song_ids.contains(id));
+            if !wanted || reconnect::is_offline() {
+                task.abort();
+            }
+            return None;
+        }
+        if state.full || reconnect::is_offline() {
+            return None;
+        }
+        let (song, lower) = next_song(state)?;
+        let client = state.client.clone()?;
+        let account = state.account.clone();
+        let id = song.id.clone();
+        let task = runtime().spawn(async move { fetch(client, account, song, lower).await });
+        state.running = Some((id.clone(), task.abort_handle()));
+        Some((id, state.account.clone(), task))
+    });
+    changed();
+    let Some((id, account, task)) = start else {
+        return;
+    };
+    glib::spawn_future_local(async move {
+        let result = task.await;
+        if self::account() != account {
+            return;
+        }
+        with(|state| state.running = None);
+        match result {
+            // Stopped by hand: go_on has said why.
+            Err(_) => go_on(),
+            Ok(Ok(())) => change(|_| Ok(())).await,
+            Ok(Err(failure)) => failed(id, failure),
+        }
+    });
+}
+
+fn failed(id: String, failure: Failure) {
+    match failure {
+        Failure::Connection(e) => {
+            eprintln!("A download broke off: {e}");
+            with(|state| *state.tries.entry(id).or_default() += 1);
+            reconnect::request_failed();
+            glib::timeout_add_local_once(RETRY_DELAY, go_on);
+            changed();
+        }
+        Failure::Song(e) => {
+            eprintln!("Could not download {id}: {e}");
+            with(|state| state.tries.insert(id, TRIES));
+            go_on();
+        }
+        Failure::Disk(e) => {
+            eprintln!("Could not save a download: {e}");
+            with(|state| state.full = true);
+            crate::player::get().tell(&if e.kind() == io::ErrorKind::StorageFull {
+                gettext("Not enough space on this computer")
+            } else {
+                gettext("Could not save the download")
+            });
+            changed();
+        }
+    }
+}
+
+enum Failure {
+    /// The server went away, or broke off.
+    Connection(subsonic::Error),
+    /// The server is there, the song is not, or not whole.
+    Song(String),
+    Disk(io::Error),
+}
+
+/// Brings one song to the disk. If the server cannot make a smaller one, the
+/// original file comes.
+async fn fetch(
+    client: subsonic::Client,
+    account: String,
+    song: subsonic::Song,
+    lower: bool,
+) -> Result<(), Failure> {
+    match fetch_in(&client, &account, &song, lower).await {
+        Err(Failure::Song(e)) if lower => {
+            eprintln!("No lower quality of {}: {e}", song.id);
+            fetch_in(&client, &account, &song, false).await
+        }
+        result => result,
+    }
+}
+
+async fn fetch_in(
+    client: &subsonic::Client,
+    account: &str,
+    song: &subsonic::Song,
+    lower: bool,
+) -> Result<(), Failure> {
+    let (server, id) = (account.to_owned(), song.id.clone());
+    let part = blocking(move || store::begin(&server, &id)).await?;
+    let Some(part) = part.map(Arc::new) else {
+        return Ok(());
+    };
+    let result = async {
+        receive(client, song, lower, &part).await?;
+        let (server, id, part) = (account.to_owned(), song.id.clone(), part.clone());
+        blocking(move || store::finish(&server, &id, &part, lower)).await
+    }
+    .await;
+    if result.is_err() {
+        store::discard(&part);
+    }
+    result
+}
+
+async fn receive(
+    client: &subsonic::Client,
+    song: &subsonic::Song,
+    lower: bool,
+    part: &store::Part,
+) -> Result<(), Failure> {
+    let refused = |e: subsonic::Error| match e {
+        e if e.is_connection() => Failure::Connection(e),
+        e => Failure::Song(e.to_string()),
+    };
+    let rate = lower.then_some(quality::LOWER);
+    let mut download = client.download(&song.id, rate).await.map_err(refused)?;
+    while let Some(piece) = download.next().await.map_err(refused)? {
+        (&part.file)
+            .write_all(piece.as_ref())
+            .map_err(Failure::Disk)?;
+    }
+    // Without a length nobody has noticed if the server stopped halfway.
+    if download.length().is_none() {
+        let (path, wanted) = (part.path.clone(), song.duration.unwrap_or(0));
+        let seconds = blocking(move || Ok(seconds_of(&path))).await?;
+        if seconds.is_none_or(|seconds| seconds + SECONDS_OFF < u64::from(wanted)) {
+            return Err(Failure::Song(format!("{seconds:?} s of {wanted} s")));
+        }
+    }
+    Ok(())
+}
+
+async fn blocking<T: Send + 'static>(
+    work: impl FnOnce() -> io::Result<T> + Send + 'static,
+) -> Result<T, Failure> {
+    match runtime().spawn_blocking(work).await {
+        Ok(result) => result.map_err(Failure::Disk),
+        Err(e) => Err(Failure::Disk(io::Error::other(e))),
+    }
+}
+
+/// How long the sound in a file is; None: GStreamer cannot play it.
+fn seconds_of(path: &Path) -> Option<u64> {
+    let sink = || gst::ElementFactory::make("fakesink").build().ok();
+    let playbin = gst::ElementFactory::make("playbin")
+        .property("uri", glib::filename_to_uri(path, None).ok()?.as_str())
+        .property("audio-sink", sink()?)
+        .property("video-sink", sink()?)
+        .build()
+        .ok()?;
+    let ready = playbin.set_state(gst::State::Paused).is_ok()
+        && playbin.state(gst::ClockTime::from_seconds(10)).0.is_ok();
+    let seconds = ready
+        .then(|| playbin.query_duration::<gst::ClockTime>())
+        .flatten()
+        .map(|length| length.seconds());
+    let _ = playbin.set_state(gst::State::Null);
+    seconds
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::*;
+    use crate::download_store::Kind;
+    use crate::playbin_tests::{Lower, Server, run_until, silent_wav};
+    use crate::player::{self, QueueOf};
+
+    const LONG: Duration = Duration::from_secs(20);
+
+    fn song(id: &str) -> subsonic::Song {
+        subsonic::Song {
+            id: id.into(),
+            title: id.into(),
+            duration: Some(24),
+            bit_rate: Some(900),
+            ..Default::default()
+        }
+    }
+
+    fn album(id: &str, songs: &[&str]) -> Wanted {
+        Wanted {
+            key: key(id),
+            name: id.into(),
+            artist: None,
+            cover_art: None,
+            songs: songs.iter().map(|id| song(id)).collect(),
+        }
+    }
+
+    fn key(id: &str) -> Key {
+        Key {
+            kind: Kind::Album,
+            id: id.into(),
+        }
+    }
+
+    /// A server with songs of 24 s and an account of its own.
+    fn account() -> (Server, subsonic::Client) {
+        let server = Server::start(silent_wav(24));
+        let client = subsonic::Client::new(&server.url, "user", "password");
+        let songs = ["d1", "d2", "d3"].map(song);
+        crate::library::save_songs(&client.server_key(), &songs).expect("the songs are not stored");
+        open(client.server_key());
+        connected(client.clone());
+        (server, client)
+    }
+
+    fn is_here(id: &str) -> bool {
+        matches!(status(&key(id)), Some(Status::Here { .. }))
+    }
+
+    /// The names of the files next to the one of `song_id`.
+    fn files_next_to(song_id: &str) -> Vec<String> {
+        let folder = file(song_id).and_then(|file| Some(file.parent()?.to_owned()));
+        let files = folder.and_then(|folder| std::fs::read_dir(folder).ok());
+        files.map_or_else(Vec::new, |files| {
+            let files = files.flatten();
+            files
+                .map(|file| file.file_name().to_string_lossy().into_owned())
+                .collect()
+        })
+    }
+
+    /// With a real playbin (playbin_tests.rs runs it): downloaded songs play
+    /// from the disk without the server, the listens wait for it, and a file
+    /// that will not play is asked of the server again.
+    pub(crate) fn downloads_play_without_the_server(failures: &mut Vec<String>) {
+        let _ = crate::settings().set_boolean("report-listens", true);
+        let (server, client) = account();
+        let player = player::get();
+        player.reset();
+        add(album("a", &["d1", "d2"]), false);
+        if !run_until(LONG, || is_here("a")) {
+            failures.push(format!("not downloaded: {:?}", status(&key("a"))));
+            return;
+        }
+
+        server.set_up(false);
+        reconnect::set_offline(true);
+        let songs: Rc<[subsonic::Song]> = ["d1", "d2", "d3"].map(song).into();
+        player.play(None, songs, 0, QueueOf::Songs);
+        let at = |seconds: f64| {
+            run_until(LONG, || {
+                player.is_playing() && player.position_secs().is_some_and(|at| at >= seconds)
+            })
+        };
+        let plays = at(0.3);
+        let queued = player.queue().len();
+        player.seek(22.0);
+        let sought = at(22.2);
+        let next = run_until(LONG, || player.position() == 1) && at(13.0);
+        let kept = player::tests::kept_listens();
+        if !(plays && queued == 2 && sought && next && kept == ["d2"]) {
+            failures.push(format!(
+                "offline: plays {plays}, {queued} queued, sought {sought}, next {next}, kept {kept:?}"
+            ));
+        }
+
+        // The next start, without the server: the queue is back and plays.
+        player.toggle_pause();
+        let account = client.server_key();
+        run_until(LONG, || {
+            crate::library::load_queue(&account)
+                .is_ok_and(|queue| queue.is_some_and(|queue| queue.position == 1))
+        });
+        player.reset();
+        player.restore(account, None);
+        let back = run_until(LONG, || {
+            player.current().is_some_and(|song| song.id == "d2")
+        });
+        player.toggle_pause();
+        if !back || !at(13.2) {
+            failures.push(format!("the queue after an offline start: back {back}"));
+        }
+
+        server.set_up(true);
+        reconnect::set_offline(false);
+        player.connected(client.clone());
+        connected(client.clone());
+        player::send_unsent_listens(client.clone());
+        if !run_until(LONG, || player::tests::kept_listens().is_empty()) {
+            failures.push("the listens never reached the server".into());
+        }
+
+        // A broken file: the song plays from the server, and comes again.
+        let path = file("d1").expect("d1 is here");
+        std::fs::write(&path, "This is not a sound.").expect("cannot write");
+        let asked = server.requests().len();
+        player.play(client, vec![song("d1")].into(), 0, QueueOf::Songs);
+        let plays = at(0.3);
+        let again = run_until(LONG, || {
+            std::fs::metadata(&path).is_ok_and(|file| file.len() > 1000)
+        });
+        if !plays || !again || server.requests().len() < asked + 2 {
+            failures.push(format!("a broken file: plays {plays}, came again {again}"));
+        }
+        player.reset();
+        let _ = crate::settings().set_boolean("report-listens", false);
+        log_out();
+        run_until(LONG, || !path.exists());
+        if path.exists() {
+            failures.push("logging out left the files".into());
+        }
+    }
+
+    /// With a real playbin (playbin_tests.rs runs it): nothing but whole songs
+    /// is kept when the server goes away, cuts its answer short, cannot make
+    /// lower quality, or the connection becomes metered.
+    pub(crate) fn only_whole_songs_are_kept(failures: &mut Vec<String>) {
+        let (server, client) = account();
+        server.set_paced(true);
+        add(album("b", &["d1", "d2"]), false);
+        let halfway = || {
+            matches!(status(&key("b")), Some(Status::Coming { here: 1, .. }))
+                && files_next_to("d1").len() == 2
+        };
+        let began = run_until(LONG, halfway);
+        server.set_up(false);
+        let gone = run_until(LONG, || files_next_to("d1").len() == 1);
+        reconnect::set_offline(true);
+        let waits = matches!(
+            status(&key("b")),
+            Some(Status::Coming {
+                here: 1,
+                running: false,
+                ..
+            })
+        );
+        server.set_paced(false);
+        server.set_up(true);
+        reconnect::set_offline(false);
+        connected(client.clone());
+        let whole = run_until(LONG, || is_here("b"));
+        if !(began && gone && waits && whole) {
+            failures.push(format!(
+                "the server went away: began {began}, no part left {gone}, waits {waits}, then whole {whole}"
+            ));
+        }
+
+        let _ = crate::settings().set_boolean("lower-quality-downloads", true);
+        for (state, lower) in [
+            (Lower::BeingMade, true),
+            (Lower::Ready, true),
+            (Lower::Cut, false),
+            (Lower::Broken, false),
+        ] {
+            server.set_lower(state);
+            add(album("c", &["d3"]), false);
+            run_until(LONG, || is_here("c"));
+            match status(&key("c")) {
+                Some(Status::Here { lower: got, .. }) if got == lower => {}
+                other => failures.push(format!("lower quality {state:?}: {other:?}")),
+            }
+            remove(key("c"));
+            run_until(LONG, || status(&key("c")).is_none());
+        }
+        let _ = crate::settings().set_boolean("lower-quality-downloads", false);
+
+        quality::set_metered(true);
+        add(album("c", &["d3"]), false);
+        run_until(Duration::from_millis(500), || false);
+        let waits = matches!(status(&key("c")), Some(Status::Coming { here: 0, .. }));
+        quality::set_metered(false);
+        go_on();
+        let comes = run_until(LONG, || is_here("c"));
+        remove(key("c"));
+        run_until(LONG, || status(&key("c")).is_none());
+        quality::set_metered(true);
+        add(album("c", &["d3"]), true);
+        let agreed = run_until(LONG, || is_here("c"));
+        quality::set_metered(false);
+        if !(waits && comes && agreed) {
+            failures.push(format!(
+                "metered: waits {waits}, comes after it {comes}, comes when agreed to {agreed}"
+            ));
+        }
+        remove_all();
+        if !run_until(LONG, || entries().is_empty() && size() == 0) {
+            failures.push("Remove All left something".into());
+        }
+        log_out();
+    }
+}

@@ -76,6 +76,10 @@
       <default>true</default>
       <summary>Ask the server for smaller files to stream on a metered connection</summary>
     </key>
+    <key name="lower-quality-downloads" type="b">
+      <default>false</default>
+      <summary>Ask the server for smaller files to download</summary>
+    </key>
     <key name="repeat" type="s">
       <choices>
         <choice value="none"/>

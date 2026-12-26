@@ -1,0 +1,223 @@
+//! The download button of an album, a playlist and the Favorites with the line
+//! under it, and the questions asked before something is downloaded or removed.
+
+use adw::prelude::*;
+use gettextrs::gettext;
+use gtk::glib;
+
+use crate::download_store::{Key, Wanted};
+use crate::downloads::{self, Status};
+
+/// From this size on the user is asked first.
+const LARGE: u64 = 1_000_000_000;
+
+/// Adds the button at the end of `actions` and the line after them. The button
+/// downloads what `wanted` gives, stops that, or removes it.
+pub(crate) fn add_to(
+    actions: &gtk::Box,
+    key: Key,
+    wanted: impl Fn() -> Option<Wanted> + 'static,
+) -> gtk::Button {
+    let button = gtk::Button::builder()
+        .valign(gtk::Align::Center)
+        .css_classes(["circular", "flat", "album-action"])
+        .build();
+    let line = gtk::Box::builder().spacing(8).margin_top(6).build();
+    let done = gtk::Image::builder()
+        .icon_name("object-select-symbolic")
+        .css_classes(["success"])
+        .accessible_role(gtk::AccessibleRole::Presentation)
+        .build();
+    let label = gtk::Label::builder()
+        .css_classes(["dim-label", "numeric"])
+        .wrap(true)
+        .xalign(0.0)
+        .build();
+    let bar = gtk::ProgressBar::builder()
+        .valign(gtk::Align::Center)
+        .width_request(120)
+        .build();
+    line.append(&done);
+    line.append(&label);
+    line.append(&bar);
+    actions.append(&button);
+    if let Some(around) = actions.parent().and_downcast::<gtk::Box>() {
+        around.insert_child_after(&line, Some(actions));
+    }
+    actions
+        .bind_property("halign", &line, "halign")
+        .sync_create()
+        .build();
+
+    {
+        let key = key.clone();
+        button.connect_clicked(move |button| match downloads::status(&key) {
+            None => {
+                if let Some(wanted) = wanted() {
+                    download(button, wanted);
+                }
+            }
+            Some(status) => remove(button, &key, status),
+        });
+    }
+    let (weak, line_weak) = (button.downgrade(), line.downgrade());
+    let show = move || {
+        let (Some(button), Some(line)) = (weak.upgrade(), line_weak.upgrade()) else {
+            return false;
+        };
+        let status = downloads::status(&key);
+        show_action(&button, status);
+        button.set_sensitive(status.is_some() || !crate::reconnect::is_offline());
+        line.set_visible(status.is_some());
+        done.set_visible(matches!(status, Some(Status::Here { .. })));
+        bar.set_visible(matches!(status, Some(Status::Coming { .. })));
+        if let Some(Status::Coming { here, all, .. }) = status {
+            bar.set_fraction(here as f64 / all as f64);
+        }
+        label.set_label(&status.map(status_text).unwrap_or_default());
+        true
+    };
+    show();
+    downloads::watch(show);
+    button
+}
+
+/// What the button of a download does now.
+pub(crate) fn show_action(button: &gtk::Button, status: Option<Status>) {
+    let (icon, name) = match status {
+        None => ("folder-download-symbolic", gettext("Download")),
+        Some(Status::Coming {
+            complete: false, ..
+        }) => ("process-stop-symbolic", gettext("Cancel Download")),
+        Some(_) => ("user-trash-symbolic", gettext("Remove Download")),
+    };
+    button.set_icon_name(icon);
+    button.set_tooltip_text(Some(&name));
+    button.update_property(&[gtk::accessible::Property::Label(&name)]);
+}
+
+fn status_text(status: Status) -> String {
+    match status {
+        Status::Coming { .. } => coming_text(status),
+        Status::Here { gone: true, .. } => {
+            format!(
+                "{} · {}",
+                gettext("No longer on the server"),
+                size_text(status)
+            )
+        }
+        // Translators: {size} is the size of the downloaded music, e.g. "34.6 MB".
+        Status::Here { .. } => gettext("Downloaded · {size}").replace("{size}", &size_text(status)),
+    }
+}
+
+/// How far a download is; without "…" when it waits (no connection, a metered
+/// one, no space).
+pub(crate) fn coming_text(status: Status) -> String {
+    let Status::Coming {
+        here, all, running, ..
+    } = status
+    else {
+        return String::new();
+    };
+    let text = if running {
+        // Translators: {n} of {all} songs of an album or a playlist are here.
+        gettext("Downloading… {n} of {all}")
+    } else {
+        // Translators: shown while the download waits (no connection, say): {n} of {all} songs are here.
+        gettext("Downloaded {n} of {all}")
+    };
+    text.replace("{n}", &here.to_string())
+        .replace("{all}", &all.to_string())
+}
+
+/// The size of a download, and whether it is in lower quality.
+pub(crate) fn size_text(status: Status) -> String {
+    match status {
+        Status::Here {
+            size, lower: true, ..
+        } => {
+            format!("{} · {}", glib::format_size(size), gettext("lower quality"))
+        }
+        Status::Here { size, .. } => glib::format_size(size).to_string(),
+        Status::Coming { .. } => String::new(),
+    }
+}
+
+/// Downloads `wanted` if there is room for it; asks first when it is large or
+/// the connection is metered.
+fn download(near: &gtk::Button, wanted: Wanted) {
+    let near = near.clone();
+    glib::spawn_future_local(async move {
+        let lower = crate::settings().boolean("lower-quality-downloads");
+        let size = downloads::estimate(&wanted.songs, lower);
+        let free = downloads::free_space().await;
+        if free.is_some_and(|free| free < size) {
+            crate::toast(&near, &gettext("Not enough space on this computer"));
+            return;
+        }
+        let metered = crate::quality::is_metered();
+        if (size > LARGE || metered) && !ask(&near, &wanted.name, size, free, metered).await {
+            return;
+        }
+        downloads::add(wanted, metered);
+    });
+}
+
+async fn ask(near: &gtk::Button, name: &str, size: u64, free: Option<u64>, metered: bool) -> bool {
+    // Translators: {size} is about how much the download takes, e.g. "1.4 GB".
+    let mut parts =
+        vec![gettext("It takes about {size}.").replace("{size}", &glib::format_size(size))];
+    if let Some(free) = free {
+        // Translators: {free} is the free space on the disk, e.g. "371 GB".
+        parts.push(
+            gettext("This computer has {free} free.").replace("{free}", &glib::format_size(free)),
+        );
+    }
+    if metered {
+        parts.push(gettext("The connection is metered."));
+    }
+    let alert = adw::AlertDialog::new(
+        // Translators: {name} is an album, a playlist or "Favorites".
+        Some(&gettext("Download “{name}”?").replace("{name}", name)),
+        Some(&parts.join(" ")),
+    );
+    alert.add_responses(&[
+        ("cancel", &gettext("Cancel")),
+        ("download", &gettext("Download")),
+    ]);
+    alert.set_response_appearance("download", adw::ResponseAppearance::Suggested);
+    alert.set_default_response(Some("download"));
+    alert.set_close_response("cancel");
+    alert.choose_future(Some(near)).await == "download"
+}
+
+/// Stops the download `key`, or removes it once the user has agreed.
+pub(crate) fn remove(near: &gtk::Button, key: &Key, status: Status) {
+    let gone = match status {
+        Status::Coming {
+            complete: false, ..
+        } => {
+            downloads::remove(key.clone());
+            return;
+        }
+        Status::Coming { .. } => false,
+        Status::Here { gone, .. } => gone,
+    };
+    let text = if gone {
+        gettext("The music is no longer on the server, so it cannot be downloaded again.")
+    } else {
+        gettext("The music is removed from this computer and stays on the server.")
+    };
+    let alert = adw::AlertDialog::new(Some(&gettext("Remove Download?")), Some(&text));
+    alert.add_responses(&[
+        ("cancel", &gettext("Cancel")),
+        ("remove", &gettext("Remove")),
+    ]);
+    alert.set_response_appearance("remove", adw::ResponseAppearance::Destructive);
+    alert.set_default_response(Some("cancel"));
+    alert.set_close_response("cancel");
+    let key = key.clone();
+    alert.connect_response(Some("remove"), move |_, _| downloads::remove(key.clone()));
+    alert.present(Some(near));
+}

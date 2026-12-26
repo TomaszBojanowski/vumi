@@ -10,9 +10,12 @@ use std::collections::BTreeSet;
 use std::rc::Rc;
 
 use crate::a11y::{self, Now};
+use crate::download_store::{Key, Kind, Wanted};
 use crate::eq_bars::Mode;
 use crate::favorites::{Favorite, star_button};
-use crate::{about, covers, error_message, format, player, runtime, tint};
+use crate::{
+    about, covers, download_button, downloads, error_message, format, player, runtime, tint,
+};
 
 /// Heavy work that waits for the end of the page's slide-in animation.
 type AfterShown = Box<dyn FnOnce(&AlbumPage)>;
@@ -83,6 +86,8 @@ mod imp {
         /// The album's year and artist, for a refresh after set_client.
         pub year: Cell<Option<i32>>,
         pub album_artist: RefCell<Option<String>>,
+        /// The Radio button; the star comes after it.
+        pub radio: RefCell<Option<gtk::Button>>,
         /// The album's star button, replaced when the server knows better.
         pub album_star: RefCell<Option<gtk::Widget>>,
         /// True once the parts made once per page exist (Play row, listener).
@@ -336,6 +341,16 @@ impl AlbumPage {
                 }
             });
             self.connect_destroy(move |_| player::get().disconnect(listener));
+            let page = self.downgrade();
+            downloads::watch(move || {
+                let Some(page) = page.upgrade() else {
+                    return false;
+                };
+                for track in page.imp().rows.borrow().iter() {
+                    track.show_playable();
+                }
+                true
+            });
         }
         self.connect_artist(album);
 
@@ -348,7 +363,9 @@ impl AlbumPage {
             client.clone(),
             Favorite::Album(album.id.clone()),
         );
-        imp.actions.append(&star);
+        // Before the download button.
+        let radio = imp.radio.borrow().clone();
+        imp.actions.insert_child_after(&star, radio.as_ref());
         imp.album_star.replace(Some(star.upcast::<gtk::Widget>()));
 
         // Headers only when the album really has more than one disc.
@@ -506,6 +523,12 @@ pub(crate) struct TrackRow {
 }
 
 impl TrackRow {
+    /// Dimmed while the track cannot play (offline, not downloaded).
+    fn show_playable(&self) {
+        let playable = downloads::can_play(&self.song_id);
+        self.row.set_opacity(downloads::opacity(playable));
+    }
+
     /// The bars instead of the number and the highlight while the track is
     /// the current one; the bars are made then and go when it stops being it.
     fn set_playing(&mut self, playing: bool, mode: Mode) {
@@ -952,6 +975,7 @@ impl AlbumPage {
                     &builder.queue,
                 );
                 group.add(&track.row);
+                track.show_playable();
                 self.star_follows_pointer(&track);
                 imp.rows.borrow_mut().push(track);
             }
@@ -1098,16 +1122,12 @@ impl AlbumPage {
             return;
         }
         let client = imp.client.borrow().clone();
-        match client {
-            Some(client) => player.play(
-                client,
-                queue.clone(),
-                index,
-                player::QueueOf::Album(self.album_id()),
-            ),
-            // Shown offline from the local copy: playing needs the server.
-            None => crate::cannot_play(self),
-        }
+        player.play(
+            client,
+            queue.clone(),
+            index,
+            player::QueueOf::Album(self.album_id()),
+        );
     }
 
     /// Play, Shuffle and Radio (once per page). They read the queue
@@ -1183,7 +1203,7 @@ impl AlbumPage {
         {
             let album_id = album_id.to_owned();
             let page = self.downgrade();
-            play_button.connect_clicked(move |button| {
+            play_button.connect_clicked(move |_| {
                 let Some(page) = page.upgrade() else {
                     return;
                 };
@@ -1197,19 +1217,16 @@ impl AlbumPage {
                     return;
                 }
                 let client = page.imp().client.borrow().clone();
-                let Some(client) = client else {
-                    crate::cannot_play(button);
-                    return;
-                };
                 if let Some(queue) = page.imp().queue.borrow().clone() {
-                    player.play(client, queue, 0, player::QueueOf::Album(album_id.clone()));
+                    let of = player::QueueOf::Album(album_id.clone());
+                    player::play_list(client, queue, false, of);
                 }
             });
         }
         {
             let page = self.downgrade();
             let album_id = album_id.to_owned();
-            shuffle_button.connect_clicked(move |button| {
+            shuffle_button.connect_clicked(move |_| {
                 let Some(page) = page.upgrade() else {
                     return;
                 };
@@ -1217,10 +1234,6 @@ impl AlbumPage {
                     return;
                 };
                 let client = page.imp().client.borrow().clone();
-                let Some(client) = client else {
-                    crate::cannot_play(button);
-                    return;
-                };
                 // Still the album, in another order: it goes into the history.
                 player::play_list(
                     client,
@@ -1233,6 +1246,21 @@ impl AlbumPage {
         imp.actions.append(&play_button);
         imp.actions.append(&shuffle_button);
         imp.actions.append(&radio_button);
+        imp.radio.replace(Some(radio_button));
+        let page = self.downgrade();
+        download_button::add_to(&imp.actions, download_key(album_id), move || {
+            let page = page.upgrade()?;
+            let imp = page.imp();
+            let album = imp.album.borrow().clone()?;
+            let songs = imp.queue.borrow().as_ref()?.to_vec();
+            Some(Wanted {
+                key: download_key(&album.id),
+                name: album.name,
+                artist: album.artist,
+                cover_art: album.cover_art,
+                songs,
+            })
+        });
     }
 
     /// The artist name opens the artist page, once the artist id is known
@@ -1267,6 +1295,13 @@ impl AlbumPage {
     fn local_album(&self, songs: Vec<subsonic::Song>) -> Option<subsonic::AlbumWithSongs> {
         let album = self.imp().album.borrow().clone()?;
         local_album_of(&album, songs)
+    }
+}
+
+fn download_key(album_id: &str) -> Key {
+    Key {
+        kind: Kind::Album,
+        id: album_id.to_owned(),
     }
 }
 
@@ -1376,7 +1411,13 @@ pub(crate) fn open(
         let read = runtime()
             .spawn_blocking(move || crate::library::load_album_songs(&server, &id))
             .await;
-        let local = crate::library::or_log(read).unwrap_or_default();
+        let mut local = crate::library::or_log(read).unwrap_or_default();
+        if local.is_empty() {
+            // Gone from the server, but downloaded.
+            let key = download_key(&album.id);
+            let download = downloads::entries().into_iter().find(|e| e.key == key);
+            local = download.map_or_else(Vec::new, |download| downloads::songs(&download));
+        }
         // Opened meanwhile (a second click): once is enough.
         if let (Some(view), Some(nav)) = (view.upgrade(), nav.upgrade())
             && !crate::main_view::back_to::<AlbumPage>(&nav, |page| page.album_id() == album.id)

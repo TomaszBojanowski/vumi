@@ -9,6 +9,10 @@ app/src/welcome_page.rs
 app/src/welcome_page.blp
 app/src/album_page.rs
 app/src/album_page.blp
+app/src/download_button.rs
+app/src/downloads.rs
+app/src/downloads_page.rs
+app/src/downloads_page.blp
 app/src/favorites.rs
 app/src/favorites_header.rs
 app/src/favorites_header.blp

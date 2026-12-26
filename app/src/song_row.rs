@@ -83,6 +83,14 @@ mod imp {
                 }
                 true
             });
+            let row = self.obj().downgrade();
+            crate::downloads::watch(move || {
+                let Some(row) = row.upgrade() else {
+                    return false;
+                };
+                row.show_playable();
+                true
+            });
         }
     }
     impl WidgetImpl for SongRow {}
@@ -115,7 +123,16 @@ impl SongRow {
             None => imp.duration.set_label(""),
         }
         imp.duration.set_visible(song.duration.is_some());
+        self.show_playable();
         self.speak();
+    }
+
+    /// Dimmed while the song cannot play (offline, not downloaded).
+    fn show_playable(&self) {
+        let playable = self
+            .song()
+            .is_none_or(|song| crate::downloads::can_play(&song.id));
+        self.set_opacity(crate::downloads::opacity(playable));
     }
 
     /// The list item that shows the row: a screen reader hears its name,
