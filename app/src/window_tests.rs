@@ -160,6 +160,10 @@ const SCENARIOS: &[Scenario] = &[
         a_search_from_gnome_finds_albums_before_the_library_is_shown,
     ),
     (
+        "a page opened just before the connection comes gets it too",
+        a_page_opened_just_before_the_connection_gets_it,
+    ),
+    (
         "an album opened without a connection gets its cover with it",
         an_album_opened_offline_gets_its_cover,
     ),
@@ -1231,6 +1235,40 @@ fn a_search_from_gnome_finds_albums_before_the_library_is_shown() -> Outcome {
     window.destroy();
     check(songs && open, "the search did not open")?;
     check(albums, "no albums came with the library")
+}
+
+fn a_page_opened_just_before_the_connection_gets_it() -> Outcome {
+    let music = Music::start(&[]);
+    synced_view(&music)?.0.destroy();
+    let main = MainView::new();
+    let window = window(&main);
+    main.load_cached(music.client().server_key());
+    let shown = run_until(LONG, || !main.imp().current.borrow().is_empty());
+    check(shown, "no library")?;
+    // Both read the database first; the connection is there before the answer.
+    main.open_album_from(&main, album());
+    main.open_artist_from(&main, "ar", "Artist", None);
+    connect(&main, &music);
+    let connected = || {
+        let pages = main.open_pages();
+        let album = pages
+            .iter()
+            .find_map(|page| page.downcast_ref::<crate::album_page::AlbumPage>());
+        let artist = pages
+            .iter()
+            .find_map(|page| page.downcast_ref::<crate::artist_page::ArtistPage>());
+        (
+            album.map(|page| page.imp().client.borrow().is_some()),
+            artist.map(|page| page.imp().client.borrow().is_some()),
+        )
+    };
+    run_until(LONG, || connected() == (Some(true), Some(true)));
+    let connected = connected();
+    window.destroy();
+    check(
+        connected == (Some(true), Some(true)),
+        format!("connected, the album and the artist: {connected:?}"),
+    )
 }
 
 fn an_album_opened_offline_gets_its_cover() -> Outcome {

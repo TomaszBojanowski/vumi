@@ -429,13 +429,12 @@ impl MainView {
             else {
                 return;
             };
-            let client = view.imp().client.borrow().clone();
             let album = (**object.borrow::<Arc<subsonic::Album>>()).clone();
             if let Some(nav) = grid
                 .ancestor(adw::NavigationView::static_type())
                 .and_downcast::<adw::NavigationView>()
             {
-                crate::album_page::open(&nav, &album, client, view.imp().server.borrow().clone());
+                crate::album_page::open(&view, &nav, &album);
             }
         });
 
@@ -745,7 +744,7 @@ impl MainView {
 
     /// The pages open in every section's navigation (Start, Albums,
     /// Favorites... each has its own).
-    fn open_pages(&self) -> Vec<adw::NavigationPage> {
+    pub(crate) fn open_pages(&self) -> Vec<adw::NavigationPage> {
         let mut found = Vec::new();
         let sections = self.imp().views.pages();
         for i in 0..sections.n_items() {
@@ -1196,7 +1195,9 @@ impl MainView {
             // Opened meanwhile (a second click): once is enough.
             if !back_to::<ArtistPage>(&nav, |page| page.artist_id() == id) {
                 let local = view.local_artist(&id, &with_songs);
-                nav.push(&ArtistPage::new(&id, &name, None, local));
+                // The connection may have come during the read.
+                let client = view.imp().client.borrow().clone();
+                nav.push(&ArtistPage::new(&id, &name, client, local));
             }
         });
     }
@@ -1237,13 +1238,12 @@ impl MainView {
             .find(|a| a.id == album.id)
             .cloned()
             .unwrap_or_else(|| Arc::new(album));
-        let client = imp.client.borrow().clone();
         if imp.split.is_collapsed() {
             imp.split.set_show_sidebar(false);
         }
 
         if !back_to::<AlbumPage>(nav, |page| page.album_id() == album.id) {
-            crate::album_page::open(nav, &album, client, imp.server.borrow().clone());
+            crate::album_page::open(self, nav, &album);
         }
     }
 

@@ -1322,13 +1322,14 @@ fn same_song(local: &subsonic::Song, server: &subsonic::Song) -> bool {
 /// Opens an album page on `nav`. The album's songs are read from the local
 /// database in the background first, so the page slides in already filled and
 /// the window never waits for the disk.
-/// `server` is the account's key ("user@url"), known offline too.
 pub(crate) fn open(
+    view: &crate::main_view::MainView,
     nav: &adw::NavigationView,
     album: &subsonic::Album,
-    client: Option<subsonic::Client>,
-    server: String,
 ) {
+    // The account's key ("user@url"), known offline too.
+    let server = view.imp().server.borrow().clone();
+    let view = view.downgrade();
     let nav = nav.downgrade();
     let album = album.clone();
     glib::spawn_future_local(async move {
@@ -1338,9 +1339,11 @@ pub(crate) fn open(
             .await;
         let local = crate::library::or_log(read).unwrap_or_default();
         // Opened meanwhile (a second click): once is enough.
-        if let Some(nav) = nav.upgrade()
+        if let (Some(view), Some(nav)) = (view.upgrade(), nav.upgrade())
             && !crate::main_view::back_to::<AlbumPage>(&nav, |page| page.album_id() == album.id)
         {
+            // The connection as it is now: it may have come during the read.
+            let client = view.imp().client.borrow().clone();
             nav.push(&AlbumPage::new(&album, client, local));
         }
     });
