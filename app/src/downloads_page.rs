@@ -182,10 +182,7 @@ fn subtitle(entry: &Entry, status: Status) -> String {
             parts.extend(entry.artist.clone());
         }
         Kind::Playlist => parts.push(gettext("Playlist")),
-        Kind::Favorites => {}
-    }
-    if entry.key.kind != Kind::Album {
-        parts.push(tracks_text(entry.song_ids.len() as u32));
+        Kind::Favorites => parts.push(tracks_text(entry.song_ids.len() as u32)),
     }
     parts.push(size_text(status));
     if let Status::Here { gone: true, .. } = status {
@@ -198,8 +195,6 @@ fn new_row(key: &Key) -> Row {
     let cover = gtk::Image::builder()
         .pixel_size(48)
         .icon_name("audio-x-generic-symbolic")
-        .overflow(gtk::Overflow::Hidden)
-        .css_classes(["album-cover"])
         .margin_top(6)
         .margin_bottom(6)
         .valign(gtk::Align::Center)
