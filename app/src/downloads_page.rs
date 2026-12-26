@@ -111,13 +111,21 @@ impl DownloadsPage {
             .map(|(key, _)| key)
             .eq(rows.iter().map(|(key, _)| key));
         if !same {
-            // The rows that stay keep the keyboard focus.
+            // The rows that stay keep the keyboard focus. From the button of one
+            // that goes, it moves to the row that takes its place.
+            let left = old.iter().position(|(key, row)| {
+                row.button.has_focus() && !rows.iter().any(|(kept, _)| kept == key)
+            });
             let give_focus_back = crate::a11y::keep_focus(&*imp.list);
             imp.list.remove_all();
             for (_, row) in &rows {
                 imp.list.append(&row.row);
             }
             give_focus_back();
+            let next = left.and_then(|left| rows.get(left).or(rows.last()));
+            if let Some((_, row)) = next {
+                row.button.grab_focus();
+            }
         }
         for ((entry, status), (_, row)) in entries.iter().zip(&rows) {
             self.fill(row, entry, *status);

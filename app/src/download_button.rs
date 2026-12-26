@@ -90,8 +90,12 @@ pub(crate) fn for_actions<F: Future<Output = Option<Wanted>> + 'static>(
         };
         let status = downloads::status(&key);
         show_action(&button, status);
-        button.set_sensitive(status.is_some() || !crate::reconnect::is_offline());
-        done.set_visible(matches!(status, Some(Status::Here { .. })));
+        let usable = status.is_some() || !crate::reconnect::is_offline();
+        if !usable {
+            crate::a11y::pass_focus_on(&button);
+        }
+        button.set_sensitive(usable);
+        done.set_visible(matches!(status, Some(Status::Here { gone: false, .. })));
         bar.set_visible(matches!(status, Some(Status::Coming { .. })));
         if let Some(Status::Coming { here, all, .. }) = status {
             bar.set_fraction(here as f64 / all as f64);

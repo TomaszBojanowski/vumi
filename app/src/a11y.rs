@@ -34,6 +34,16 @@ pub(crate) fn keep_focus<W: IsA<gtk::Widget>>(widget: &W) -> impl FnOnce() + use
     }
 }
 
+/// For a control that is about to turn insensitive or go away for good: the
+/// keyboard focus, if it is there, goes on as with Tab.
+pub(crate) fn pass_focus_on(widget: &impl IsA<gtk::Widget>) {
+    if widget.has_focus()
+        && let Some(root) = widget.root()
+    {
+        root.child_focus(gtk::DirectionType::TabForward);
+    }
+}
+
 /// Whether a song is the player's current one, and how.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) enum Now {
