@@ -156,6 +156,10 @@ const SCENARIOS: &[Scenario] = &[
         a_result_of_gnomes_search_opens_and_a_song_plays,
     ),
     (
+        "a search from GNOME finds albums before the library is shown",
+        a_search_from_gnome_finds_albums_before_the_library_is_shown,
+    ),
+    (
         "an album opened without a connection gets its cover with it",
         an_album_opened_offline_gets_its_cover,
     ),
@@ -1195,12 +1199,6 @@ fn a_result_of_gnomes_search_opens_and_a_song_plays() -> Outcome {
     let plays = player.current().map(|song| song.id);
     let queued = player.queue().len();
     let shown = album();
-    // The search itself, before and with the library on screen.
-    main.search_for("Album");
-    let found = run_until(LONG, || {
-        let page = main.imp().search_page.get();
-        page.is_some_and(|page| page.is_mapped()) && main.imp().search_entry.text() == "Album"
-    });
     player.reset();
     window.destroy();
     check(opened, "no album page")?;
@@ -1209,8 +1207,30 @@ fn a_result_of_gnomes_search_opens_and_a_song_plays() -> Outcome {
         plays.as_deref() == Some("s2") && queued == 2,
         format!("plays {plays:?} of {queued}"),
     )?;
-    check(shown.is_some(), "the album page went away")?;
-    check(found, "the search did not open")
+    check(shown.is_some(), "the album page went away")
+}
+
+fn a_search_from_gnome_finds_albums_before_the_library_is_shown() -> Outcome {
+    let music = Music::start(&[]);
+    synced_view(&music)?.0.destroy();
+    let main = MainView::new();
+    let window = window(&main);
+    let server = music.client().server_key();
+    main.imp().server.replace(server.clone());
+    main.search_for("Album");
+    let page = main.imp().search_page.get().ok_or("no search page")?;
+    let results = page.imp().results.get();
+    let songs = run_until(LONG, || {
+        results.songs().is_some_and(|songs| !songs.is_empty())
+    });
+    // The search field asks again a moment after its text changed.
+    run_until(Duration::from_millis(500), || false);
+    main.load_cached(server);
+    let albums = run_until(LONG, || results.imp().albums_section.is_visible());
+    let open = page.is_mapped() && main.imp().search_entry.text() == "Album";
+    window.destroy();
+    check(songs && open, "the search did not open")?;
+    check(albums, "no albums came with the library")
 }
 
 fn an_album_opened_offline_gets_its_cover() -> Outcome {

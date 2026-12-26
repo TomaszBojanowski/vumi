@@ -138,10 +138,10 @@ fn handle(app: &App, method: &str, params: &glib::Variant, invocation: gio::DBus
     // activation token, which GNOME Shell does not give here.
     match method {
         "GetInitialResultSet" => reply(app, invocation, strings(0), |server, terms| {
-            (results(server, &terms.join(" ")),).to_variant()
+            Ok((results(server, &terms.join(" "))?,).to_variant())
         }),
         "GetSubsearchResultSet" => reply(app, invocation, strings(1), |server, terms| {
-            (results(server, &terms.join(" ")),).to_variant()
+            Ok((results(server, &terms.join(" "))?,).to_variant())
         }),
         "GetResultMetas" => reply(app, invocation, strings(0), metas),
         "ActivateResult" => {
@@ -165,33 +165,30 @@ fn reply(
     app: &App,
     invocation: gio::DBusMethodInvocation,
     asked: Vec<String>,
-    read: fn(&str, Vec<String>) -> glib::Variant,
+    read: fn(&str, Vec<String>) -> rusqlite::Result<glib::Variant>,
 ) {
     let settings = crate::settings();
     let (url, user) = (settings.string("server-url"), settings.string("username"));
     let server = subsonic::server_key(&url, &user);
     let app = app.hold();
     glib::spawn_future_local(async move {
-        if let Ok(answer) = gio::spawn_blocking(move || read(&server, asked)).await {
-            invocation.return_value(Some(&answer));
+        match gio::spawn_blocking(move || read(&server, asked)).await {
+            Ok(Ok(answer)) => invocation.return_value(Some(&answer)),
+            Ok(Err(e)) => {
+                eprintln!("Could not read the library database: {e}");
+                invocation.return_dbus_error("org.freedesktop.DBus.Error.Failed", &e.to_string());
+            }
+            Err(_) => {}
         }
         drop(app);
     });
 }
 
-/// What was read, or its default after an error, which goes to the log.
-fn or_logged<T: Default>(read: rusqlite::Result<T>) -> T {
-    read.unwrap_or_else(|e| {
-        eprintln!("Could not read the library database: {e}");
-        T::default()
-    })
-}
-
 /// The identifiers of what `query` finds: a few artists and albums, the songs,
 /// then the other albums and artists.
-fn results(server: &str, query: &str) -> Vec<String> {
+fn results(server: &str, query: &str) -> rusqlite::Result<Vec<String>> {
     let mut names = std::collections::HashMap::new();
-    for album in or_logged(library::load_albums(server)) {
+    for album in library::load_albums(server)? {
         if let (Some(id), Some(name)) = (album.artist_id, album.artist) {
             names.entry(id).or_insert(name);
         }
@@ -207,7 +204,7 @@ fn results(server: &str, query: &str) -> Vec<String> {
             .map(|position| format!("artist:{}", artists[position as usize].1))
             .collect();
 
-    let found = or_logged(library::search(server, query, 30));
+    let found = library::search(server, query, 30)?;
     let mut albums: Vec<String> = found
         .album_ids
         .iter()
@@ -222,56 +219,71 @@ fn results(server: &str, query: &str) -> Vec<String> {
     results.extend(songs);
     results.extend(more_albums);
     results.extend(more_artists);
-    results
+    Ok(results)
 }
 
-/// The name, description and picture of each of `identifiers`: aa{sv}.
-fn metas(server: &str, identifiers: Vec<String>) -> glib::Variant {
+/// What GNOME Shell shows of each of `identifiers`: aa{sv}.
+fn metas(server: &str, identifiers: Vec<String>) -> rusqlite::Result<glib::Variant> {
     covers::set_server(server.to_owned());
-    let albums = or_logged(library::load_albums(server));
-    let album = |id: &str| albums.iter().find(|album| album.id == id);
-    let metas = identifiers.iter().filter_map(|identifier| {
-        let (name, description, cover, icon) = match Item::parse(identifier)? {
-            Item::Artist(id) => {
-                let by = |album: &&subsonic::Album| album.artist_id.as_deref() == Some(id);
-                let name = albums.iter().find(by)?.artist.clone()?;
-                (name, gettext("Artist"), None, "avatar-default-symbolic")
-            }
-            Item::Album(id) => {
-                let album = album(id)?;
-                (
-                    album.name.clone(),
-                    joined([Some(gettext("Album")), album.artist.clone()]),
-                    album.cover_art.clone(),
-                    "media-optical-cd-audio-symbolic",
-                )
-            }
-            Item::Song(id) => {
-                let song = or_logged(library::load_song(server, id))?;
-                let of_album = song.album_id.as_deref().and_then(album);
-                (
-                    song.title,
-                    joined([song.artist, song.album]),
-                    of_album
-                        .and_then(|album| album.cover_art.clone())
-                        .or(song.cover_art),
-                    "audio-x-generic-symbolic",
-                )
-            }
+    let albums = library::load_albums(server)?;
+    let mut metas = Vec::new();
+    for identifier in &identifiers {
+        let song = match Item::parse(identifier) {
+            Some(Item::Song(id)) => library::load_song(server, id)?,
+            _ => None,
         };
-        let icon: gio::Icon = match cover.and_then(|cover| covers::cached_path(&cover)) {
-            Some(path) => gio::FileIcon::new(&gio::File::for_path(path)).upcast(),
-            None => gio::ThemedIcon::new(icon).upcast(),
-        };
-        let meta = glib::VariantDict::new(None);
-        meta.insert("id", identifier);
-        meta.insert("name", name);
-        meta.insert("description", description);
-        meta.insert_value("icon", &icon.serialize()?);
-        Some(meta.end())
-    });
+        metas.extend(meta(identifier, &albums, song));
+    }
     let metas = glib::Variant::array_from_iter_with_type(glib::VariantTy::VARDICT, metas);
-    glib::Variant::tuple_from_iter([metas])
+    Ok(glib::Variant::tuple_from_iter([metas]))
+}
+
+/// The name, the description and the picture of one result; `song` is it, if
+/// it is a song. None: the library no longer has it.
+fn meta(
+    identifier: &str,
+    albums: &[subsonic::Album],
+    song: Option<subsonic::Song>,
+) -> Option<glib::Variant> {
+    let album = |id: &str| albums.iter().find(|album| album.id == id);
+    let (name, description, cover, icon) = match Item::parse(identifier)? {
+        Item::Artist(id) => {
+            let by = |album: &&subsonic::Album| album.artist_id.as_deref() == Some(id);
+            let name = albums.iter().find(by)?.artist.clone()?;
+            (name, gettext("Artist"), None, "avatar-default-symbolic")
+        }
+        Item::Album(id) => {
+            let album = album(id)?;
+            (
+                album.name.clone(),
+                joined([Some(gettext("Album")), album.artist.clone()]),
+                album.cover_art.clone(),
+                "media-optical-cd-audio-symbolic",
+            )
+        }
+        Item::Song(_) => {
+            let song = song?;
+            let of_album = song.album_id.as_deref().and_then(album);
+            (
+                song.title,
+                joined([song.artist, song.album]),
+                of_album
+                    .and_then(|album| album.cover_art.clone())
+                    .or(song.cover_art),
+                "audio-x-generic-symbolic",
+            )
+        }
+    };
+    let icon: gio::Icon = match cover.and_then(|cover| covers::cached_path(&cover)) {
+        Some(path) => gio::FileIcon::new(&gio::File::for_path(path)).upcast(),
+        None => gio::ThemedIcon::new(icon).upcast(),
+    };
+    let meta = glib::VariantDict::new(None);
+    meta.insert("id", identifier);
+    meta.insert("name", name);
+    meta.insert("description", description);
+    meta.insert_value("icon", &icon.serialize()?);
+    Some(meta.end())
 }
 
 fn joined(parts: [Option<String>; 2]) -> String {
@@ -315,16 +327,16 @@ mod tests {
             ],
             &[("s", "Blue Song", "4")],
         );
-        let found = results(SERVER, "blue");
+        let found = results(SERVER, "blue").unwrap();
         assert_eq!(found[..2], ["artist:by-Blue A", "artist:by-Blue B"]);
         assert!(found[2..4].iter().all(|id| id.starts_with("album:")));
         assert_eq!(found[4], "song:s");
         assert!(found[5].starts_with("album:"));
         assert_eq!(found[6..], ["artist:by-Blue C"]);
         // Without artists and albums the songs take their place.
-        assert_eq!(results(SERVER, "song"), ["song:s"]);
+        assert_eq!(results(SERVER, "song").unwrap(), ["song:s"]);
         // Another account, or none: nothing.
-        assert!(results("@", "blue").is_empty());
+        assert!(results("@", "blue").unwrap().is_empty());
     }
 
     #[test]
@@ -332,7 +344,7 @@ mod tests {
         let _temporary = Temporary::new("provider-metas");
         save(&[("1", "Red", "Someone")], &[("s", "Blue Song", "1")]);
         let asked = ["artist:by-Someone", "album:1", "song:s", "song:gone", "?"];
-        let answer = metas(SERVER, asked.map(String::from).to_vec());
+        let answer = metas(SERVER, asked.map(String::from).to_vec()).unwrap();
         let found: Vec<glib::VariantDict> = answer.child_value(0).get().unwrap();
         let text = |meta: &glib::VariantDict, key: &str| {
             meta.lookup::<String>(key).unwrap().unwrap_or_default()

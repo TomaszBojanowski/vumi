@@ -64,24 +64,20 @@ enum Found {
     /// The id and the name.
     Artist(String, String),
     Album(subsonic::Album),
-    Song(subsonic::Album, AlbumSong),
+    Song(AlbumSong),
 }
 
-/// A song in its album: the album's id and songs, and which of them it is.
+/// A song in its album: the album, the songs of it and which of them it is.
 pub struct AlbumSong {
-    album: String,
+    album: subsonic::Album,
     songs: Vec<subsonic::Song>,
     index: usize,
 }
 
 impl AlbumSong {
     fn play(self, client: subsonic::Client) {
-        crate::player::get().play(
-            client,
-            self.songs.into(),
-            self.index,
-            crate::player::QueueOf::Album(self.album),
-        );
+        let of = crate::player::QueueOf::Album(self.album.id);
+        crate::player::get().play(client, self.songs.into(), self.index, of);
     }
 }
 
@@ -96,25 +92,19 @@ fn find_result(server: &str, result: &str) -> rusqlite::Result<Option<Found>> {
             .map(|name| Found::Artist(id.to_owned(), name)),
         Some(Item::Album(id)) => albums.find(|album| album.id == id).map(Found::Album),
         Some(Item::Song(id)) => {
-            let album = library::load_song(server, id)?.and_then(|song| song.album_id);
-            match albums.find(|found| Some(&found.id) == album.as_ref()) {
-                Some(album) => {
-                    let songs = library::load_album_songs(server, &album.id)?;
-                    let index = songs.iter().position(|song| song.id == id);
-                    index.map(|index| {
-                        let id = album.id.clone();
-                        Found::Song(
-                            album,
-                            AlbumSong {
-                                album: id,
-                                songs,
-                                index,
-                            },
-                        )
-                    })
-                }
-                None => None,
-            }
+            let album_id = library::load_song(server, id)?.and_then(|song| song.album_id);
+            let Some(album) = albums.find(|album| Some(&album.id) == album_id.as_ref()) else {
+                return Ok(None);
+            };
+            let songs = library::load_album_songs(server, &album.id)?;
+            let index = songs.iter().position(|song| song.id == id);
+            index.map(|index| {
+                Found::Song(AlbumSong {
+                    album,
+                    songs,
+                    index,
+                })
+            })
         }
         None => None,
     })
@@ -2303,8 +2293,8 @@ impl MainView {
             match found {
                 Found::Artist(id, name) => view.open_artist_from(&view, &id, &name, client),
                 Found::Album(album) => view.open_album_from(&view, album),
-                Found::Song(album, song) => {
-                    view.open_album_from(&view, album);
+                Found::Song(song) => {
+                    view.open_album_from(&view, song.album.clone());
                     match client {
                         Some(client) => song.play(client),
                         None if view.is_offline() => crate::cannot_play(&view),
