@@ -150,62 +150,8 @@ fn build_ui(app: &adw::Application) {
     let main = MainView::new();
     let login_page = LoginPage::new(&nav, &settings, &main);
 
-    // Connecting with the saved login: at start, on Retry in the offline
-    // banner, and by itself while the server cannot be reached. A weak
-    // reference, so the view does not keep itself alive through it.
-    {
-        let nav = nav.clone();
-        let login_page = login_page.clone();
-        let main_weak = main.downgrade();
-        let settings = settings.clone();
-        main.set_reconnect(move |quiet| {
-            if let Some(main) = main_weak.upgrade() {
-                auto_connect(
-                    &nav,
-                    &login_page,
-                    &main,
-                    settings.string("server-url").to_string(),
-                    settings.string("username").to_string(),
-                    quiet,
-                );
-            }
-        });
-    }
-    // A failed request (an album page, a stream) makes the view ask the server.
-    {
-        let main_weak = main.downgrade();
-        reconnect::set_failure_handler(move || {
-            if let Some(main) = main_weak.upgrade() {
-                main.check_connection();
-            }
-        });
-        // The player found the server gone: asked again at once.
-        let main_weak = main.downgrade();
-        reconnect::set_lost_handler(move || {
-            if let Some(main) = main_weak.upgrade() {
-                main.server_lost();
-            }
-        });
-    }
-    // Playing while offline makes the view try to connect (at most every 10 s).
-    {
-        let main_weak = main.downgrade();
-        reconnect::set_wake_handler(move || {
-            if let Some(main) = main_weak.upgrade() {
-                main.retry_soon();
-            }
-        });
-    }
-    // The network coming back starts an attempt at once; the network going
-    // away makes the view ask the server.
-    {
-        let main_weak = main.downgrade();
-        gtk::gio::NetworkMonitor::default().connect_network_changed(move |_, available| {
-            if let Some(main) = main_weak.upgrade() {
-                main.network_changed(available);
-            }
-        });
-    }
+    set_reconnect(&nav, &login_page, &main);
+    watch_connection(&main);
 
     // With saved credentials the main view shows up at once and the
     // connection happens in the background. Otherwise: welcome or login.
@@ -250,61 +196,127 @@ fn build_ui(app: &adw::Application) {
     // Media controls in GNOME Shell, on the lock screen and on media keys.
     mpris::start(app);
 
-    // The repeat button in the player, and its shortcut. A mode changed from
-    // the keyboard while the button is out of sight is said in a toast.
-    let change_repeat = gtk::gio::SimpleAction::new("change-repeat", None);
-    let main_weak = main.downgrade();
-    let toasts_weak = toasts.downgrade();
-    let said = glib::WeakRef::<adw::Toast>::new();
-    change_repeat.connect_activate(move |_, _| {
-        let mode = player::next_repeat(&player::repeat_mode());
-        let _ = crate::settings().set_string("repeat", mode);
-        let (Some(main), Some(toasts)) = (main_weak.upgrade(), toasts_weak.upgrade()) else {
-            return;
-        };
-        let text = player::repeat_text(mode);
-        // Toasts wait for one another: the last mode must not wait for the
-        // ones passed on the way to it.
-        if let Some(toast) = said.upgrade() {
-            toast.dismiss();
-        }
-        if main.shows_player() {
-            main.announce(&text, gtk::AccessibleAnnouncementPriority::Medium);
-        } else {
-            let toast = text_toast(&toasts, &text, None);
-            said.set(Some(&toast));
-            toasts.add_toast(toast);
-        }
-    });
-    app.add_action(&change_repeat);
-    app.set_accels_for_action("app.change-repeat", &["<Control><Shift>r"]);
+    follow_settings();
+    show_playback_errors(&toasts);
+    toasts.set_child(Some(&nav));
 
-    // Style (Preferences): follow the system, or always light or dark.
+    let window = adw::ApplicationWindow::builder()
+        .application(app)
+        .title(APP_NAME)
+        .width_request(WINDOW_MIN_WIDTH)
+        .height_request(294)
+        .content(&toasts)
+        .build();
+
+    // Back to the window while offline: an attempt to connect.
     {
-        let settings = crate::settings();
-        let apply = |settings: &gtk::gio::Settings| {
-            let scheme = match settings.uint("color-scheme") {
-                1 => adw::ColorScheme::ForceLight,
-                2 => adw::ColorScheme::ForceDark,
-                _ => adw::ColorScheme::Default,
-            };
-            adw::StyleManager::default().set_color_scheme(scheme);
-        };
-        apply(&settings);
-        settings.connect_changed(Some("color-scheme"), move |settings, _| apply(settings));
-        // Cover Colors (Preferences): on and off at once, on every open page.
-        settings.connect_changed(Some("cover-colors"), |_, _| crate::tint::reload());
-        // The player's colours are worked out for the style shown.
-        adw::StyleManager::default().connect_dark_notify(|_| crate::tint::reload());
-        // Repeat: the track handed to GStreamer ahead follows at once.
-        settings.connect_changed(Some("repeat"), |_, _| crate::player::get().repeat_changed());
+        let main_weak = main.downgrade();
+        window.connect_is_active_notify(move |window| {
+            if let (true, Some(main)) = (window.is_active(), main_weak.upgrade()) {
+                main.retry_soon();
+            }
+        });
     }
 
-    // Playback errors appear in the window, not only in the terminal. The same
-    // message again while it is still there (a slider dragged offline, in
-    // several jumps) does not queue up behind it. With the window hidden
-    // (playing in the background, media keys) a toast would never be seen: a
-    // notification says it instead.
+    keep_window_size(app, &window);
+
+    add_window_actions(app, &window, &main);
+    add_playback_actions(app, &main, &toasts);
+    add_logout(app, &nav, &login_page, &main);
+    keep_playing_when_closed(app, &window);
+
+    window.present();
+}
+
+/// Connecting with the saved login: at start, on Retry in the offline
+/// banner, and by itself while the server cannot be reached. A weak
+/// reference, so the view does not keep itself alive through it.
+fn set_reconnect(nav: &adw::NavigationView, login_page: &LoginPage, main: &MainView) {
+    let settings = crate::settings();
+    let nav = nav.clone();
+    let login_page = login_page.clone();
+    let main_weak = main.downgrade();
+    main.set_reconnect(move |quiet| {
+        if let Some(main) = main_weak.upgrade() {
+            auto_connect(
+                &nav,
+                &login_page,
+                &main,
+                settings.string("server-url").to_string(),
+                settings.string("username").to_string(),
+                quiet,
+            );
+        }
+    });
+}
+
+/// What makes the view ask the server, or try to connect again.
+fn watch_connection(main: &MainView) {
+    // A failed request (an album page, a stream) makes the view ask the server.
+    {
+        let main_weak = main.downgrade();
+        reconnect::set_failure_handler(move || {
+            if let Some(main) = main_weak.upgrade() {
+                main.check_connection();
+            }
+        });
+        // The player found the server gone: asked again at once.
+        let main_weak = main.downgrade();
+        reconnect::set_lost_handler(move || {
+            if let Some(main) = main_weak.upgrade() {
+                main.server_lost();
+            }
+        });
+    }
+    // Playing while offline makes the view try to connect (at most every 10 s).
+    {
+        let main_weak = main.downgrade();
+        reconnect::set_wake_handler(move || {
+            if let Some(main) = main_weak.upgrade() {
+                main.retry_soon();
+            }
+        });
+    }
+    // The network coming back starts an attempt at once; the network going
+    // away makes the view ask the server.
+    {
+        let main_weak = main.downgrade();
+        gtk::gio::NetworkMonitor::default().connect_network_changed(move |_, available| {
+            if let Some(main) = main_weak.upgrade() {
+                main.network_changed(available);
+            }
+        });
+    }
+}
+
+/// The settings that act at once, wherever they are changed.
+fn follow_settings() {
+    // Style (Preferences): follow the system, or always light or dark.
+    let settings = crate::settings();
+    let apply = |settings: &gtk::gio::Settings| {
+        let scheme = match settings.uint("color-scheme") {
+            1 => adw::ColorScheme::ForceLight,
+            2 => adw::ColorScheme::ForceDark,
+            _ => adw::ColorScheme::Default,
+        };
+        adw::StyleManager::default().set_color_scheme(scheme);
+    };
+    apply(&settings);
+    settings.connect_changed(Some("color-scheme"), move |settings, _| apply(settings));
+    // Cover Colors (Preferences): on and off at once, on every open page.
+    settings.connect_changed(Some("cover-colors"), |_, _| crate::tint::reload());
+    // The player's colours are worked out for the style shown.
+    adw::StyleManager::default().connect_dark_notify(|_| crate::tint::reload());
+    // Repeat: the track handed to GStreamer ahead follows at once.
+    settings.connect_changed(Some("repeat"), |_, _| crate::player::get().repeat_changed());
+}
+
+/// Playback errors appear in the window, not only in the terminal. The same
+/// message again while it is still there (a slider dragged offline, in
+/// several jumps) does not queue up behind it. With the window hidden
+/// (playing in the background, media keys) a toast would never be seen: a
+/// notification says it instead.
+fn show_playback_errors(toasts: &adw::ToastOverlay) {
     let toasts_weak = toasts.downgrade();
     let last: std::cell::RefCell<Option<(String, glib::WeakRef<adw::Toast>)>> =
         std::cell::RefCell::default();
@@ -331,28 +343,10 @@ fn build_ui(app: &adw::Application) {
         last.replace(Some((message.to_owned(), toast.downgrade())));
         toasts.add_toast(toast);
     });
-    toasts.set_child(Some(&nav));
+}
 
-    let window = adw::ApplicationWindow::builder()
-        .application(app)
-        .title(APP_NAME)
-        .width_request(WINDOW_MIN_WIDTH)
-        .height_request(294)
-        .content(&toasts)
-        .build();
-
-    // Back to the window while offline: an attempt to connect.
-    {
-        let main_weak = main.downgrade();
-        window.connect_is_active_notify(move |window| {
-            if let (true, Some(main)) = (window.is_active(), main_weak.upgrade()) {
-                main.retry_soon();
-            }
-        });
-    }
-
-    keep_window_size(app, &window);
-
+/// The search field, the main menu and the sync, with their shortcuts.
+fn add_window_actions(app: &adw::Application, window: &adw::ApplicationWindow, main: &MainView) {
     // Ctrl+F: to the search field.
     let search = gtk::gio::SimpleAction::new("search", None);
     let main_weak = main.downgrade();
@@ -378,46 +372,6 @@ fn build_ui(app: &adw::Application) {
     });
     app.add_action(&preferences);
     app.set_accels_for_action("app.preferences", &["<Control>comma"]);
-
-    // Log out (Preferences): stop, forget the password, back to the login page.
-    // The server address and the user stay filled in; the local library stays
-    // too (it is kept per server and user).
-    let logout = gtk::gio::SimpleAction::new("logout", None);
-    {
-        let nav = nav.clone();
-        let settings = crate::settings();
-        let login_page = login_page.clone();
-        let main = main.downgrade();
-        logout.connect_activate(move |_, _| {
-            crate::player::get().reset();
-            if let Some(main) = main.upgrade() {
-                main.log_out();
-            }
-            let url = settings.string("server-url").to_string();
-            let user = settings.string("username").to_string();
-            resume::forget_queue(subsonic::server_key(&url, &user));
-            certificate::forget();
-            let login = login_page.clone();
-            gtk::glib::spawn_future_local(async move {
-                let result = crate::runtime()
-                    .spawn(async move { crate::secrets::delete_password(&url, &user).await })
-                    .await;
-                let error = match result {
-                    Ok(Ok(())) => return,
-                    Ok(Err(e)) => e.to_string(),
-                    Err(e) => e.to_string(),
-                };
-                // The address and the user stay, so the password left in the
-                // keyring would log in again at the next start: the login
-                // page says so, as for a keyring it cannot read.
-                eprintln!("Could not remove the saved password: {error}");
-                login.show_error(&gettext("Could not remove the password from the keyring"));
-            });
-            login_page.clear_password();
-            nav.replace(&[login_page.clone().upcast()]);
-        });
-    }
-    app.add_action(&logout);
 
     // Sync the library now (Preferences).
     let sync = gtk::gio::SimpleAction::new("sync", None);
@@ -451,6 +405,49 @@ fn build_ui(app: &adw::Application) {
     });
     app.add_action(&about);
 
+    // Keyboard Shortcuts (main menu, Ctrl+?).
+    let shortcuts = gtk::gio::SimpleAction::new("shortcuts", None);
+    let window_for_shortcuts = window.downgrade();
+    shortcuts.connect_activate(move |_, _| {
+        if let Some(window) = window_for_shortcuts.upgrade() {
+            show_shortcuts(&window);
+        }
+    });
+    app.add_action(&shortcuts);
+    app.set_accels_for_action("app.shortcuts", &["<Control>question"]);
+}
+
+/// Playback from the keyboard, and Repeat.
+fn add_playback_actions(app: &adw::Application, main: &MainView, toasts: &adw::ToastOverlay) {
+    // The repeat button in the player, and its shortcut. A mode changed from
+    // the keyboard while the button is out of sight is said in a toast.
+    let change_repeat = gtk::gio::SimpleAction::new("change-repeat", None);
+    let main_weak = main.downgrade();
+    let toasts_weak = toasts.downgrade();
+    let said = glib::WeakRef::<adw::Toast>::new();
+    change_repeat.connect_activate(move |_, _| {
+        let mode = player::next_repeat(&player::repeat_mode());
+        let _ = crate::settings().set_string("repeat", mode);
+        let (Some(main), Some(toasts)) = (main_weak.upgrade(), toasts_weak.upgrade()) else {
+            return;
+        };
+        let text = player::repeat_text(mode);
+        // Toasts wait for one another: the last mode must not wait for the
+        // ones passed on the way to it.
+        if let Some(toast) = said.upgrade() {
+            toast.dismiss();
+        }
+        if main.shows_player() {
+            main.announce(&text, gtk::AccessibleAnnouncementPriority::Medium);
+        } else {
+            let toast = text_toast(&toasts, &text, None);
+            said.set(Some(&toast));
+            toasts.add_toast(toast);
+        }
+    });
+    app.add_action(&change_repeat);
+    app.set_accels_for_action("app.change-repeat", &["<Control><Shift>r"]);
+
     // Playback from the keyboard, as in GNOME Music. Not plain Space: the
     // search entry needs it.
     let playback: [(&str, &str, fn()); 3] = [
@@ -470,18 +467,55 @@ fn build_ui(app: &adw::Application) {
         app.add_action(&action);
         app.set_accels_for_action(&format!("app.{name}"), &[accel]);
     }
+}
 
-    // Keyboard Shortcuts (main menu, Ctrl+?).
-    let shortcuts = gtk::gio::SimpleAction::new("shortcuts", None);
-    let window_for_shortcuts = window.downgrade();
-    shortcuts.connect_activate(move |_, _| {
-        if let Some(window) = window_for_shortcuts.upgrade() {
-            show_shortcuts(&window);
+/// Log out (Preferences): stop, forget the password, back to the login page.
+/// The server address and the user stay filled in; the local library stays
+/// too (it is kept per server and user).
+fn add_logout(
+    app: &adw::Application,
+    nav: &adw::NavigationView,
+    login_page: &LoginPage,
+    main: &MainView,
+) {
+    let logout = gtk::gio::SimpleAction::new("logout", None);
+    let nav = nav.clone();
+    let settings = crate::settings();
+    let login_page = login_page.clone();
+    let main = main.downgrade();
+    logout.connect_activate(move |_, _| {
+        crate::player::get().reset();
+        if let Some(main) = main.upgrade() {
+            main.log_out();
         }
+        let url = settings.string("server-url").to_string();
+        let user = settings.string("username").to_string();
+        resume::forget_queue(subsonic::server_key(&url, &user));
+        certificate::forget();
+        let login = login_page.clone();
+        gtk::glib::spawn_future_local(async move {
+            let result = crate::runtime()
+                .spawn(async move { crate::secrets::delete_password(&url, &user).await })
+                .await;
+            let error = match result {
+                Ok(Ok(())) => return,
+                Ok(Err(e)) => e.to_string(),
+                Err(e) => e.to_string(),
+            };
+            // The address and the user stay, so the password left in the
+            // keyring would log in again at the next start: the login
+            // page says so, as for a keyring it cannot read.
+            eprintln!("Could not remove the saved password: {error}");
+            login.show_error(&gettext("Could not remove the password from the keyring"));
+        });
+        login_page.clear_password();
+        nav.replace(&[login_page.clone().upcast()]);
     });
-    app.add_action(&shortcuts);
-    app.set_accels_for_action("app.shortcuts", &["<Control>question"]);
+    app.add_action(&logout);
+}
 
+/// The window closed while music plays, and the end of that music.
+fn keep_playing_when_closed(app: &adw::Application, window: &adw::ApplicationWindow) {
     // Closing the window while music is loaded (Preferences: "Play After the
     // Window Is Closed") only hides it: the music goes on, controlled from
     // GNOME Shell (MPRIS). Opening the app again, or Raise from Shell, shows it.
@@ -526,8 +560,6 @@ fn build_ui(app: &adw::Application) {
             }
         });
     }
-
-    window.present();
 }
 
 /// Restores the window's size and state from the last session, and saves them
