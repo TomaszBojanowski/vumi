@@ -220,6 +220,21 @@ template $VumiAlbumPage: Adw.NavigationPage {
               }
             }
 
+            // "More by …": the row of albums is added in code (show_more_by).
+            Box more_by {
+              orientation: vertical;
+              spacing: 12;
+              visible: false;
+
+              Label more_by_title {
+                xalign: 0;
+                ellipsize: end;
+
+                styles [
+                  "title-4",
+                ]
+              }
+            }
           };
         };
       };

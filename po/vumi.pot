@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: vumi\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-26 15:32+0100\n"
+"POT-Creation-Date: 2026-12-26 18:52+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -411,7 +411,7 @@ msgstr ""
 msgid "Could not read the password from the keyring"
 msgstr ""
 
-#: app/src/main.rs:718 app/src/login_page.rs:191 app/src/album_page.rs:294
+#: app/src/main.rs:718 app/src/login_page.rs:191 app/src/album_page.rs:304
 #: app/src/artist_page.rs:222 app/src/playlist_page.rs:348
 msgid "Something went wrong. Please try again."
 msgstr ""
@@ -591,30 +591,30 @@ msgstr ""
 msgid "Check…"
 msgstr ""
 
-#: app/src/main_view.rs:1751
+#: app/src/main_view.rs:1771
 msgid "Recently Starred"
 msgstr ""
 
-#: app/src/main_view.rs:1752 app/src/song_menu.rs:457
+#: app/src/main_view.rs:1772 app/src/song_menu.rs:457
 msgid "Title"
 msgstr ""
 
-#: app/src/main_view.rs:1753 app/src/main_view.blp:492 app/src/song_menu.rs:458
+#: app/src/main_view.rs:1773 app/src/main_view.blp:492 app/src/song_menu.rs:458
 #: app/src/search_provider.rs:253
 msgid "Artist"
 msgstr ""
 
-#: app/src/main_view.rs:1984 app/src/album_page.rs:1118
+#: app/src/main_view.rs:2004 app/src/album_page.rs:1157
 #: app/src/now_playing.rs:334 app/src/mini_player.rs:130
 #: app/src/playlist_page.blp:118
 msgid "Play"
 msgstr ""
 
-#: app/src/main_view.rs:2069 app/src/song_menu.rs:535
+#: app/src/main_view.rs:2089 app/src/song_menu.rs:535
 msgid "Something went wrong"
 msgstr ""
 
-#: app/src/main_view.rs:2083 app/src/playlist_page.rs:162
+#: app/src/main_view.rs:2103 app/src/playlist_page.rs:162
 msgid "This playlist is empty"
 msgstr ""
 
@@ -780,18 +780,18 @@ msgstr ""
 msgid "Original quality streaming and gapless playback."
 msgstr ""
 
-#: app/src/album_page.rs:190
+#: app/src/album_page.rs:197
 msgid "Connect to the server to see the tracks."
 msgstr ""
 
 #. Translators: {name} is the composer of (most of) the album's tracks.
-#: app/src/album_page.rs:377
+#: app/src/album_page.rs:387
 #, rust-format
 msgid "Composer: {name}"
 msgstr ""
 
 #. Translators: {n} is a number of discs.
-#: app/src/album_page.rs:716
+#: app/src/album_page.rs:726
 #, rust-format
 msgid "{n} disc"
 msgid_plural "{n} discs"
@@ -799,35 +799,42 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. Translators: tracks of one album differ in quality, e.g. "FLAC · up to 24 bit / 96 kHz".
-#: app/src/album_page.rs:760
+#: app/src/album_page.rs:770
 #, rust-format
 msgid "{format} · up to {quality}"
 msgstr ""
 
+#. Translators: above the other albums of the artist on an album page;
+#. {artist} may be left out where the name cannot be inflected.
+#: app/src/album_page.rs:796
+#, no-rust-format
+msgid "More by {artist}"
+msgstr ""
+
 #. Translators: header above the tracks of one disc, e.g. "Disc 2".
-#: app/src/album_page.rs:898
+#: app/src/album_page.rs:937
 #, rust-format
 msgid "Disc {n}"
 msgstr ""
 
-#: app/src/album_page.rs:1084 app/src/start_page.blp:155
+#: app/src/album_page.rs:1123 app/src/start_page.blp:155
 msgid "Play Similar Songs"
 msgstr ""
 
-#: app/src/album_page.rs:1088
+#: app/src/album_page.rs:1127
 msgid "Radio"
 msgstr ""
 
-#: app/src/album_page.rs:1119 app/src/now_playing.rs:329
+#: app/src/album_page.rs:1158 app/src/now_playing.rs:329
 #: app/src/mini_player.rs:126 app/src/continue_tile.rs:134
 msgid "Pause"
 msgstr ""
 
-#: app/src/album_page.rs:1120 app/src/continue_tile.rs:136
+#: app/src/album_page.rs:1159 app/src/continue_tile.rs:136
 msgid "Resume"
 msgstr ""
 
-#: app/src/album_page.rs:1140 app/src/favorites_header.blp:103
+#: app/src/album_page.rs:1179 app/src/favorites_header.blp:103
 #: app/src/playlist_page.blp:124
 msgid "Shuffle"
 msgstr ""

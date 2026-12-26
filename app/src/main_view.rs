@@ -1228,6 +1228,11 @@ impl MainView {
         LocalArtist { albums, picture }
     }
 
+    /// The other albums of the artist of `album` in the library.
+    pub(crate) fn more_by(&self, album: &subsonic::Album) -> Vec<Arc<subsonic::Album>> {
+        more_by(&self.imp().current.borrow(), album)
+    }
+
     /// Uses the full album from the library if it is there, else `album`.
     fn open_album_on(&self, nav: &adw::NavigationView, album: subsonic::Album) {
         let imp = self.imp();
@@ -1313,6 +1318,21 @@ impl MainView {
         group.add_action(&action);
         self.insert_action_group("library", Some(&group));
     }
+}
+
+/// The other albums of the artist of `album`, newest first; none for a
+/// compilation, whose "artist" is no artist.
+fn more_by(albums: &[Arc<subsonic::Album>], album: &subsonic::Album) -> Vec<Arc<subsonic::Album>> {
+    if album.artist_id.is_none() || album.artist.as_deref() == Some("Various Artists") {
+        return Vec::new();
+    }
+    let mut others: Vec<_> = albums
+        .iter()
+        .filter(|other| other.artist_id == album.artist_id && other.id != album.id)
+        .cloned()
+        .collect();
+    others.sort_by(|a, b| b.year.cmp(&a.year).then_with(|| a.name.cmp(&b.name)));
+    others
 }
 
 /// Sorts albums in place: "name", "artist" (then by year), "year-desc",
@@ -2749,6 +2769,33 @@ mod tests {
         assert_eq!(sorted("year-asc"), ["Delta", "gamma", "beta", "Alpha"]);
         // Added last first; without a date, at the end.
         assert_eq!(sorted("added"), ["Alpha", "beta", "Delta", "gamma"]);
+    }
+
+    #[test]
+    fn more_by_the_artist_is_newest_first_without_the_album_and_not_for_compilations() {
+        let by = |artist: &str, name: &str, year| {
+            let mut album = (*album(name, artist, Some(year), None)).clone();
+            album.artist_id = Some(format!("id of {artist}"));
+            Arc::new(album)
+        };
+        let albums = [
+            by("Zed", "First", 1999),
+            by("Zed", "Third", 2005),
+            by("Zed", "Second", 2001),
+            by("Alone", "Only", 2003),
+            by("Various Artists", "Hits", 2003),
+            by("Various Artists", "More Hits", 2004),
+            album("Unknown", "Nobody", None, None),
+            album("Also Unknown", "Nobody", None, None),
+        ];
+        let names = |position: usize| -> Vec<String> {
+            let others = more_by(&albums, &albums[position]);
+            others.iter().map(|other| other.name.clone()).collect()
+        };
+        assert_eq!(names(2), ["Third", "First"]);
+        for none in [3, 4, 6] {
+            assert!(names(none).is_empty(), "{none}");
+        }
     }
 
     #[test]

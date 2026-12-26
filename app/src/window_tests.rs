@@ -167,6 +167,10 @@ const SCENARIOS: &[Scenario] = &[
         "an album opened without a connection gets its cover with it",
         an_album_opened_offline_gets_its_cover,
     ),
+    (
+        "an album page shows the artist's other albums, offline too",
+        an_album_page_shows_the_artists_other_albums,
+    ),
 ];
 
 fn check(holds: bool, what: impl Into<String>) -> Outcome {
@@ -1269,6 +1273,46 @@ fn a_page_opened_just_before_the_connection_gets_it() -> Outcome {
         connected == (Some(true), Some(true)),
         format!("connected, the album and the artist: {connected:?}"),
     )
+}
+
+fn an_album_page_shows_the_artists_other_albums() -> Outcome {
+    let music = Music::start(&[]);
+    let (connected, _) = synced_view(&music)?;
+    connected.destroy();
+    for offline in [true, false] {
+        let main = MainView::new();
+        let window = window(&main);
+        main.load_cached(music.client().server_key());
+        if !offline {
+            connect(&main, &music);
+        }
+        let library = run_until(LONG, || !main.imp().current.borrow().is_empty());
+        check(library, "no library")?;
+        main.open_album_from(&main, album());
+        let page = || {
+            let page = main.imp().library_nav.visible_page();
+            page.and_downcast::<crate::album_page::AlbumPage>()
+        };
+        let others = || {
+            let page = page()?;
+            let row = page.imp().more_by_row.get()?;
+            row.widget().is_mapped().then(|| row.album_ids())
+        };
+        let shown = run_until(LONG, || others().is_some());
+        check(shown, format!("no shelf, offline: {offline}"))?;
+        check(
+            others() == Some(vec!["al2".into()]),
+            format!("the shelf has {:?}", others()),
+        )?;
+        let shelf = page().ok_or("no page")?.imp().more_by.get();
+        let card = all(&shelf, &|widget| widget.is::<gtk::Button>());
+        let card = card.into_iter().next().and_downcast::<gtk::Button>();
+        card.ok_or("no card")?.emit_clicked();
+        let opened = run_until(LONG, || page().is_some_and(|page| page.album_id() == "al2"));
+        window.destroy();
+        check(opened, "a click on the shelf opened nothing")?;
+    }
+    Ok(())
 }
 
 fn an_album_opened_offline_gets_its_cover() -> Outcome {

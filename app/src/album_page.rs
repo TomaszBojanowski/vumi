@@ -5,7 +5,7 @@ use adw::prelude::*;
 use adw::subclass::prelude::*;
 use gettextrs::{gettext, ngettext};
 use gtk::glib;
-use std::cell::{Cell, RefCell};
+use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::BTreeSet;
 use std::rc::Rc;
 
@@ -47,6 +47,12 @@ mod imp {
         pub about_text: gtk::TemplateChild<gtk::Label>,
         #[template_child]
         pub about_more: gtk::TemplateChild<gtk::Button>,
+        #[template_child]
+        pub more_by: gtk::TemplateChild<gtk::Box>,
+        #[template_child]
+        pub more_by_title: gtk::TemplateChild<gtk::Label>,
+        /// The other albums of the artist, once shown (show_more_by).
+        pub(crate) more_by_row: OnceCell<crate::shelf::LazyRow>,
         #[template_child]
         pub tracks_stack: gtk::TemplateChild<gtk::Stack>,
         #[template_child]
@@ -159,6 +165,7 @@ impl AlbumPage {
                 f(page);
             }
         });
+        page.after_shown(Self::show_more_by);
         imp.title.set_label(&album.name);
         imp.artist.set_label(album.artist.as_deref().unwrap_or(""));
         imp.details
@@ -211,6 +218,9 @@ impl AlbumPage {
             .map(|queue| queue.to_vec())
             .unwrap_or_default();
         self.load_about(client.clone(), id.clone());
+        if let Some(row) = imp.more_by_row.get() {
+            row.retry_covers(client.clone());
+        }
         let cover = imp.cover_id.borrow().clone();
         if let Some(cover) = cover.filter(|_| imp.cover.paintable().is_none()) {
             self.load_cover(Some(client.clone()), cover);
@@ -767,6 +777,35 @@ fn quality_text(songs: &[subsonic::Song]) -> Option<(String, bool)> {
 }
 
 impl AlbumPage {
+    /// The other albums of the artist, from the library: there offline too.
+    fn show_more_by(&self) {
+        let imp = self.imp();
+        let (Some(main), Some(album)) = (
+            crate::main_view::MainView::of(self),
+            imp.album.borrow().clone(),
+        ) else {
+            return;
+        };
+        let albums = main.more_by(&album);
+        if albums.is_empty() {
+            return;
+        }
+        // Translators: above the other albums of the artist on an album page;
+        // {artist} may be left out where the name cannot be inflected.
+        // xgettext:no-rust-format
+        let title = gettext("More by {artist}");
+        imp.more_by_title
+            .set_label(&title.replace("{artist}", album.artist.as_deref().unwrap_or("")));
+        let row = imp.more_by_row.get_or_init(crate::shelf::LazyRow::new);
+        row.set_albums(
+            albums,
+            imp.client.borrow().clone(),
+            f64::from(imp.tracks_stack.width()),
+        );
+        imp.more_by.append(row.widget());
+        imp.more_by.set_visible(true);
+    }
+
     /// Fetched next to the track list; the section stays hidden if there is no text.
     fn load_about(&self, client: subsonic::Client, id: String) {
         let page = self.downgrade();
