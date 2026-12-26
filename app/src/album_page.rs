@@ -903,7 +903,8 @@ impl AlbumPage {
     }
 
     /// Play and Shuffle are on while something here can play, Radio while the
-    /// server can be asked. Play is also Pause for this album, always on.
+    /// server can be asked. Play stays on while this album plays: it is
+    /// also its Pause.
     fn show_usable(&self) {
         let imp = self.imp();
         let Some((play, shuffle)) = imp.play_buttons.get() else {

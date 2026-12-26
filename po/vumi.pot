@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: vumi\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-26 21:38+0100\n"
+"POT-Creation-Date: 2026-12-26 22:45+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -111,7 +111,7 @@ msgstr ""
 
 #: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:107
 msgid ""
-"Downloads follow the changes on the server. Music that is no longer there "
+"Downloads are kept up to date with the server. Music that is no longer there "
 "stays on your computer."
 msgstr ""
 
@@ -128,14 +128,13 @@ msgstr ""
 
 #: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:110
 msgid ""
-"Without a connection, the play queue comes back after a restart if its song "
-"is downloaded, and downloaded songs play from Search in GNOME."
+"Without a connection, the play queue comes back after a restart if the "
+"current song is downloaded, and downloaded songs play from Search in GNOME."
 msgstr ""
 
 #: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:111
 msgid ""
-"Logging out also removes downloaded music, after telling you how much there "
-"is."
+"Logging out also removes downloaded music. Vumi tells you its size first."
 msgstr ""
 
 #: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:118
@@ -930,7 +929,7 @@ msgstr ""
 msgid "lower quality"
 msgstr ""
 
-#: app/src/download_button.rs:175 app/src/downloads.rs:615
+#: app/src/download_button.rs:175 app/src/downloads.rs:627
 msgid "Not enough space on this computer"
 msgstr ""
 
@@ -945,7 +944,7 @@ msgid "This computer has {free} free."
 msgstr ""
 
 #: app/src/download_button.rs:196
-msgid "The connection is metered."
+msgid "You are on a metered connection."
 msgstr ""
 
 #. Translators: {name} is an album, a playlist or "Favorites".
@@ -955,7 +954,7 @@ msgid "Download “{name}”?"
 msgstr ""
 
 #: app/src/download_button.rs:204 app/src/download_button.rs:229
-#: app/src/preferences.rs:396 app/src/preferences.rs:570
+#: app/src/preferences.rs:396 app/src/preferences.rs:587
 #: app/src/queue_page.rs:397 app/src/queue_page.rs:423
 #: app/src/playlist_page.rs:716 app/src/playlist_page.rs:780
 msgid "Cancel"
@@ -971,15 +970,15 @@ msgstr ""
 
 #: app/src/download_button.rs:244
 msgid ""
-"The music is removed from this computer. What is no longer on the server "
-"cannot be downloaded again."
+"This removes the music from this computer. Songs that are no longer on the "
+"server cannot be downloaded again."
 msgstr ""
 
 #: app/src/download_button.rs:247
-msgid "The music is removed from this computer and stays on the server."
+msgid "This removes the music from this computer. It stays on the server."
 msgstr ""
 
-#: app/src/downloads.rs:503 app/src/downloads.rs:617
+#: app/src/downloads.rs:515 app/src/downloads.rs:629
 msgid "Could not save the download"
 msgstr ""
 
@@ -1400,7 +1399,7 @@ msgstr ""
 msgid "Local Data"
 msgstr ""
 
-#: app/src/preferences.blp:333 app/src/preferences.rs:571
+#: app/src/preferences.blp:333 app/src/preferences.rs:588
 msgid "Remove All"
 msgstr ""
 
@@ -1507,7 +1506,7 @@ msgstr ""
 msgid "Could not clear the cache"
 msgstr ""
 
-#: app/src/preferences.rs:568
+#: app/src/preferences.rs:585
 msgid "Remove All Downloads?"
 msgstr ""
 
@@ -1752,7 +1751,7 @@ msgid "Composer"
 msgstr ""
 
 #: app/src/song_menu.rs:455
-msgid "Song Number"
+msgid "Track Number"
 msgstr ""
 
 #: app/src/song_menu.rs:456

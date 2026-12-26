@@ -193,7 +193,7 @@ async fn ask(near: &gtk::Button, name: &str, size: u64, free: Option<u64>, meter
         );
     }
     if metered {
-        parts.push(gettext("The connection is metered."));
+        parts.push(gettext("You are on a metered connection."));
     }
     let alert = adw::AlertDialog::new(
         // Translators: {name} is an album, a playlist or "Favorites".
@@ -241,9 +241,9 @@ pub(crate) fn remove(near: &gtk::Button, key: &Key, status: Status) {
 pub(crate) fn removal_text(key: Option<&Key>) -> String {
     if downloads::some_only_here(key) {
         gettext(
-            "The music is removed from this computer. What is no longer on the server cannot be downloaded again.",
+            "This removes the music from this computer. Songs that are no longer on the server cannot be downloaded again.",
         )
     } else {
-        gettext("The music is removed from this computer and stays on the server.")
+        gettext("This removes the music from this computer. It stays on the server.")
     }
 }

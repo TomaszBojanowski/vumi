@@ -44,7 +44,7 @@ Website: [vumi.bojanowski.me](https://vumi.bojanowski.me/)
 - **Local full-text search** (FTS5) for artists, albums and songs, with or without accents.
 - **Albums, artists, playlists and favorites**, with composers on album pages.
 - **Downloads:** save albums, playlists and your Favorites on this computer and play them
-  without a connection. They follow the changes on the server.
+  without a connection. They are kept up to date with the server.
 - **Offline browsing:** without a connection, you can still browse and search the library
   saved on this computer.
 - **Playlist editing:** rename and delete your playlists, and remove or reorder their
