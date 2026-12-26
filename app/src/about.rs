@@ -73,6 +73,11 @@ fn decode_entities(text: &str) -> String {
 /// Shows the section with `text`. "Show More" appears only while the text
 /// needs more than four lines at the current width, also after a resize.
 pub(crate) fn fill(section: &gtk::Box, text_label: &gtk::Label, more: &gtk::Button, text: &str) {
+    // Filled before the page failed and loaded again: a second click handler
+    // would undo what the first one does.
+    if section.get_visible() {
+        return;
+    }
     text_label.set_label(text);
     more.set_visible(false);
     section.set_visible(true);
