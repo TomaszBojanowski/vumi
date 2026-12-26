@@ -43,8 +43,10 @@ Website: [vumi.bojanowski.me](https://vumi.bojanowski.me/)
   without waiting for the server.
 - **Local full-text search** (FTS5) for artists, albums and songs, with or without accents.
 - **Albums, artists, playlists and favorites**, with composers on album pages.
+- **Downloads:** save albums, playlists and your Favorites on this computer and play them
+  without a connection. They follow the changes on the server.
 - **Offline browsing:** without a connection, you can still browse and search the library
-  saved on this computer. Playing music needs the server.
+  saved on this computer.
 - **Playlist editing:** rename and delete your playlists, and remove or reorder their
   songs.
 
@@ -59,6 +61,8 @@ Website: [vumi.bojanowski.me](https://vumi.bojanowski.me/)
 
 - **Gapless playback**, repeat (queue or track), optional ReplayGain normalization.
 - **The queue comes back** after a restart, paused where you left it.
+- **Lower quality**, about 1 MB per minute, for streaming or downloads. On metered connections
+  streaming uses it by default; you can turn that off in Preferences.
 - **AudioMuse-AI through Navidrome:** similar songs, endless radio, album radio.
 - **Scrobbling** and a live "now playing" status (OpenSubsonic, Navidrome 0.62+), both optional.
 
