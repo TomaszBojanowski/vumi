@@ -500,11 +500,14 @@ impl MainView {
         self.set_connection(Connection::from_response(r));
         // Listens finished while the server could not be reached go now.
         crate::player::send_unsent_listens(client.clone());
-        // Album and artist pages opened offline get the client and refresh.
+        // Pages opened offline get the client and refresh; those that could
+        // not be loaded try again.
         for page in self.open_pages() {
             if let Some(page) = page.downcast_ref::<AlbumPage>() {
                 page.set_client(client.clone());
             } else if let Some(page) = page.downcast_ref::<ArtistPage>() {
+                page.set_client(client.clone());
+            } else if let Some(page) = page.downcast_ref::<crate::playlist_page::PlaylistPage>() {
                 page.set_client(client.clone());
             }
         }

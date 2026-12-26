@@ -188,10 +188,11 @@ impl ArtistPage {
     }
 
     /// The connection is back: a page made offline fetches the artist (its
-    /// cards stay until the answer replaces them).
+    /// cards stay until the answer replaces them), and one that could not be
+    /// loaded tries again.
     pub(crate) fn set_client(&self, client: subsonic::Client) {
         let imp = self.imp();
-        if imp.client.borrow().is_some() {
+        if imp.client.borrow().is_some() && !imp.error_status.is_visible() {
             return;
         }
         imp.client.replace(Some(client.clone()));
@@ -253,6 +254,9 @@ impl ArtistPage {
         imp.details
             .set_label(&crate::format::albums_text(albums.len() as u32));
 
+        imp.error_status.set_visible(false);
+        imp.albums_title.set_visible(true);
+        imp.albums.set_visible(true);
         imp.albums.remove_all();
         for album in &albums {
             let card = AlbumCard::new();

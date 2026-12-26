@@ -304,6 +304,13 @@ impl PlaylistPage {
         }
     }
 
+    /// The connection is back: a page that could not be loaded tries again.
+    pub(crate) fn set_client(&self, client: subsonic::Client) {
+        if self.imp().error_status.is_visible() {
+            self.load(client, self.playlist_id());
+        }
+    }
+
     fn load(&self, client: subsonic::Client, id: String) {
         let changes = self.imp().next_number.get();
         let page = self.downgrade();
@@ -323,6 +330,9 @@ impl PlaylistPage {
                 Ok(Ok(playlist)) => page.show(playlist, client_for_page),
                 Ok(Err(e)) => {
                     eprintln!("Could not fetch the playlist: {e}");
+                    if e.is_connection() {
+                        reconnect::request_failed();
+                    }
                     // The songs shown stay when they could not be fetched again.
                     if page.imp().songs.borrow().is_none() {
                         page.show_error(&error_message(&e));
@@ -348,6 +358,10 @@ impl PlaylistPage {
     fn show(&self, playlist: subsonic::PlaylistWithSongs, client: subsonic::Client) {
         let imp = self.imp();
 
+        imp.error_status.set_visible(false);
+        imp.results.set_visible(true);
+        imp.play_button.set_sensitive(true);
+        imp.shuffle_button.set_sensitive(true);
         self.show_details(&playlist.entry);
 
         if let Some(comment) = playlist.comment.as_deref().filter(|c| !c.trim().is_empty()) {

@@ -192,10 +192,11 @@ impl AlbumPage {
 
     /// The connection is back: the page gets the client and refreshes as at a
     /// normal open (the tracks shown, then the server's), so its rows, stars
-    /// and menus play and star again.
+    /// and menus play and star again. One that could not be loaded tries again.
     pub(crate) fn set_client(&self, client: subsonic::Client) {
         let imp = self.imp();
-        if imp.client.borrow().is_some() {
+        let failed = imp.tracks_stack.visible_child_name().as_deref() == Some("error");
+        if imp.client.borrow().is_some() && !failed {
             return;
         }
         imp.client.replace(Some(client.clone()));
