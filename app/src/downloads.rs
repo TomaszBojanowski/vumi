@@ -781,6 +781,59 @@ pub(crate) mod tests {
         })
     }
 
+    /// In a window (window_tests.rs runs it): the account changes while a
+    /// change is made, and while another waits. The first is finished for its
+    /// own account, the second is dropped, and the next account sees neither.
+    pub(crate) fn a_change_leaves_the_next_account_alone() -> Result<(), String> {
+        let (before, next) = ("ann@http://before", "ann@http://next");
+        for (account, id) in [(before, "a"), (before, "b"), (next, "c")] {
+            store::put(account, &album(id, &["x1"]), |_| false).map_err(|e| e.to_string())?;
+        }
+        let keys = || entries().into_iter().map(|e| e.key.id).collect::<Vec<_>>();
+        open(before.into());
+        if !run_until(LONG, || keys() == ["a", "b"]) {
+            return Err(format!("the first account: {:?}", keys()));
+        }
+
+        let (begun, begins) = std::sync::mpsc::channel();
+        let (go, goes) = std::sync::mpsc::channel::<()>();
+        glib::spawn_future_local(change(move |account| {
+            let _ = begun.send(());
+            let _ = goes.recv();
+            store::remove(account, &key("a"))
+        }));
+        run_until(LONG, || begins.try_recv().is_ok());
+        remove(key("b"));
+        open(next.into());
+        let seen = Rc::new(std::cell::RefCell::new(HashSet::new()));
+        let sees = Rc::downgrade(&seen);
+        watch(move || {
+            let seen = sees.upgrade();
+            seen.is_some_and(|seen| {
+                seen.borrow_mut()
+                    .extend(entries().into_iter().map(|e| e.key.id));
+                true
+            })
+        });
+        let _ = go.send(());
+        run_until(LONG, || !keys().is_empty());
+        run_until(Duration::from_millis(300), || false);
+        let shown: Vec<_> = seen.take().into_iter().collect();
+        let left = store::load(before).map_err(|e| e.to_string())?.entries;
+        let left: Vec<_> = left.into_iter().map(|e| e.key.id).collect();
+        for account in [before, next] {
+            store::remove_all(Some(account)).map_err(|e| e.to_string())?;
+        }
+        close();
+        if shown == ["c"] && left == ["b"] {
+            Ok(())
+        } else {
+            Err(format!(
+                "the next account shows {shown:?}, the first has {left:?}"
+            ))
+        }
+    }
+
     /// With a real playbin (playbin_tests.rs runs it): downloaded songs play
     /// from the disk without the server, the listens wait for it, and a file
     /// that will not play is asked of the server again.

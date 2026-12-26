@@ -5,8 +5,9 @@
 
 use adw::prelude::*;
 use adw::subclass::prelude::ObjectSubclassIsExt;
-use gtk::{gio, glib};
-use std::cell::Cell;
+use gtk::glib::translate::IntoGlib;
+use gtk::{gdk, gio, glib};
+use std::cell::{Cell, RefCell};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::rc::Rc;
@@ -31,7 +32,8 @@ fn pages_in_a_window() {
     adw::init().expect("no display");
     crate::load_css();
     crate::player::get().use_fake_sink();
-    let _keyboard = keyboard().expect("no virtual keyboard: these tests run under Mutter");
+    let keyboard = Keyboard::new().expect("no virtual keyboard: these tests run under Mutter");
+    KEYBOARD.set(Some(keyboard));
 
     let mut failures = Vec::new();
     for (name, scenario) in SCENARIOS {
@@ -43,6 +45,7 @@ fn pages_in_a_window() {
         crate::player::get().stop();
         crate::reconnect::set_offline(false);
     }
+    KEYBOARD.set(None);
     assert!(failures.is_empty(), "failed: {failures:#?}");
 }
 
@@ -194,6 +197,26 @@ const SCENARIOS: &[Scenario] = &[
     (
         "in a narrow window a note shows above the now-playing bar",
         a_note_shows_above_the_bar,
+    ),
+    (
+        "stopping a download asks when it has the only copy of a song",
+        stopping_a_download_asks_about_the_only_copy,
+    ),
+    (
+        "a download is made and removed with the keyboard",
+        a_download_is_made_and_removed_with_the_keyboard,
+    ),
+    (
+        "the keyboard stays in Downloads after a removal",
+        the_keyboard_stays_in_downloads_after_a_removal,
+    ),
+    (
+        "Remove All takes the music of another account too",
+        remove_all_takes_the_music_of_another_account_too,
+    ),
+    (
+        "a change of downloads leaves the next account alone",
+        crate::downloads::tests::a_change_leaves_the_next_account_alone,
     ),
 ];
 
@@ -421,15 +444,43 @@ fn songs_json(ids: &[String]) -> String {
         .join(",")
 }
 
+thread_local! {
+    static KEYBOARD: RefCell<Option<Keyboard>> = const { RefCell::new(None) };
+}
+
 /// A keyboard from Mutter's remote desktop, while the connection lives: a
 /// headless compositor has none, and without one no window is ever active.
-fn keyboard() -> Result<gio::DBusConnection, glib::Error> {
+struct Keyboard {
+    bus: gio::DBusConnection,
+    session: String,
+}
+
+impl Keyboard {
     const NAME: &str = "org.gnome.Mutter.RemoteDesktop";
-    let bus = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE)?;
-    let call = |path: &str, interface: &str, method: &str, parameters: Option<&glib::Variant>| {
-        bus.call_sync(
-            Some(NAME),
-            path,
+
+    fn new() -> Result<Self, glib::Error> {
+        let bus = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE)?;
+        let mut keyboard = Self {
+            bus,
+            session: "/org/gnome/Mutter/RemoteDesktop".into(),
+        };
+        let session = keyboard.call(Self::NAME, "CreateSession", None)?;
+        keyboard.session = session.child_value(0).str().unwrap_or_default().into();
+        keyboard.call(&format!("{}.Session", Self::NAME), "Start", None)?;
+        // The device appears with its first key: Shift, which does nothing alone.
+        keyboard.press(gdk::Key::Shift_L)?;
+        Ok(keyboard)
+    }
+
+    fn call(
+        &self,
+        interface: &str,
+        method: &str,
+        parameters: Option<&glib::Variant>,
+    ) -> Result<glib::Variant, glib::Error> {
+        self.bus.call_sync(
+            Some(Self::NAME),
+            &self.session,
             interface,
             method,
             parameters,
@@ -438,23 +489,40 @@ fn keyboard() -> Result<gio::DBusConnection, glib::Error> {
             5000,
             gio::Cancellable::NONE,
         )
-    };
-    let session = call(
-        "/org/gnome/Mutter/RemoteDesktop",
-        NAME,
-        "CreateSession",
-        None,
-    )?;
-    let path = session.child_value(0);
-    let path = path.str().unwrap_or_default();
-    let interface = format!("{NAME}.Session");
-    call(path, &interface, "Start", None)?;
-    // The device appears with its first key: Shift, which does nothing alone.
-    for pressed in [true, false] {
-        let key = (0xffe1_u32, pressed).to_variant();
-        call(path, &interface, "NotifyKeyboardKeysym", Some(&key))?;
     }
-    Ok(bus)
+
+    fn press(&self, key: gdk::Key) -> Result<(), glib::Error> {
+        for pressed in [true, false] {
+            let key = (key.into_glib(), pressed).to_variant();
+            let interface = format!("{}.Session", Self::NAME);
+            self.call(&interface, "NotifyKeyboardKeysym", Some(&key))?;
+        }
+        Ok(())
+    }
+}
+
+/// Presses `key` on the keyboard, and gives the window time to act on it.
+fn press(key: gdk::Key) {
+    KEYBOARD.with_borrow(|keyboard| {
+        let keyboard = keyboard.as_ref().expect("the keyboard");
+        keyboard.press(key).expect("the key was not pressed");
+    });
+    run_until(Duration::from_millis(150), || false);
+}
+
+fn focus(window: &adw::Window) -> Option<gtk::Widget> {
+    gtk::prelude::GtkWindowExt::focus(window)
+}
+
+/// Presses Tab until `widget` has the keyboard.
+fn tab_to(window: &adw::Window, widget: &impl IsA<gtk::Widget>) -> Outcome {
+    for _ in 0..60 {
+        if widget.has_focus() {
+            return Ok(());
+        }
+        press(gdk::Key::Tab);
+    }
+    Err(format!("Tab never came to it: {:?}", focus(window)))
 }
 
 /// A window with `content` and room for notes, active.
@@ -1564,6 +1632,17 @@ fn downloads_follow_the_server() -> Outcome {
         matches!(status, Some(downloads::Status::Here { gone: true, .. }))
     });
     check(gone && here() == ["s1", "t2"], "a playlist gone")?;
+    let marked = || {
+        !all(&page, &|widget| {
+            let image = widget.downcast_ref::<gtk::Image>();
+            image.is_some_and(|image| image.has_css_class("success") && image.get_visible())
+        })
+        .is_empty()
+    };
+    check(
+        !marked(),
+        "a playlist gone from the server has a green mark",
+    )?;
 
     // Opened offline, it shows what is here.
     crate::reconnect::set_offline(true);
@@ -1630,8 +1709,7 @@ fn only_downloads_start_without_a_connection() -> Outcome {
     let other = open_album(&main, "al2")?;
     let album = open_album(&main, "al")?;
     let radio = button(&album, "Play Similar Songs")?;
-    let ready =
-        || favorites.imp().play_button.is_sensitive() && playlist.imp().play_button.is_sensitive();
+    let ready = || favorites.imp().play_button.is_sensitive() && songs_of(&playlist).len() == 2;
     check(run_until(LONG, ready), "nothing to play online")?;
 
     // Play and Shuffle of the album, the other album, the playlist and the
@@ -1915,4 +1993,227 @@ fn a_note_shows_above_the_bar() -> Outcome {
         wide == without && wide == over_queue && wide > 0.0,
         format!("from the bottom: wide {wide}, no bar {without}, queue {over_queue}"),
     )
+}
+
+/// Whether a question is open over `window`.
+fn asks(window: &adw::Window) -> bool {
+    run_until(Duration::from_secs(2), || {
+        let dialog = window.visible_dialog();
+        dialog.is_some_and(|dialog| dialog.is::<adw::AlertDialog>())
+    })
+}
+
+fn stopping_a_download_asks_about_the_only_copy() -> Outcome {
+    use crate::download_store::{Key, Kind};
+    use crate::downloads;
+    let music = Music::start(&["s1", "t1"]);
+    music.set(|state| state.scanned = Some(1));
+    let (window, main) = synced_view(&music)?;
+    download(&open_album(&main, "al")?)?;
+
+    // Of the playlist one song is here, the other does not come.
+    music.set(|state| state.down = |endpoint| endpoint == "stream");
+    let page = open_playlist(&main, &music)?;
+    run_until(LONG, || !songs_of(&page).is_empty());
+    button(&page, "Download")?.emit_clicked();
+    let key = Key::new(Kind::Playlist, "p");
+    let coming = || {
+        let status = downloads::status(&key);
+        matches!(
+            status,
+            Some(downloads::Status::Coming {
+                here: 1,
+                all: 2,
+                complete: false,
+                ..
+            })
+        )
+    };
+    let began = run_until(LONG, coming);
+    check(began, format!("{:?}", downloads::status(&key)))?;
+
+    music.set(|state| {
+        state.gone_songs = &["s1"];
+        state.playlist = vec!["t1".into()];
+        state.scanned = Some(2);
+    });
+    main.sync_now();
+    let only_here = run_until(LONG, || downloads::some_only_here(&key)) && coming();
+    check(only_here, format!("{:?}", downloads::status(&key)))?;
+    button(&page, "Cancel Download")?.emit_clicked();
+    let text = answer_dialog(&window, "cancel")?;
+    run_until(Duration::from_millis(300), || false);
+    let kept = coming();
+    button(&page, "Cancel Download")?.emit_clicked();
+    answer_dialog(&window, "remove")?;
+    let removed = run_until(LONG, || downloads::status(&key).is_none());
+    window.destroy();
+    check(text.contains("no longer on the server"), text)?;
+    check(
+        kept && removed,
+        format!("Cancel kept it: {kept}, Remove took it: {removed}"),
+    )
+}
+
+fn a_download_is_made_and_removed_with_the_keyboard() -> Outcome {
+    let music = Music::start(&["s1"]);
+    let (window, main) = synced_view(&music)?;
+    let account = music.client().server_key();
+    crate::library::set_starred(&account, false, "t1", true).map_err(|e| e.to_string())?;
+    main.refresh_favorites();
+    let favorites = main
+        .imp()
+        .views
+        .child_by_name("favorites")
+        .ok_or("no Favorites")?;
+    let album: gtk::Widget = open_album(&main, "al")?.upcast();
+    for (section, page) in [
+        ("library", album),
+        ("playlists", open_playlist(&main, &music)?.upcast()),
+        ("favorites", favorites),
+    ] {
+        main.imp().views.set_visible_child_name(section);
+        let ready = run_until(LONG, || {
+            button(&page, "Download")
+                .is_ok_and(|button| button.is_mapped() && button.is_sensitive())
+        });
+        check(ready, format!("{section}: no Download"))?;
+        let stays = |what: &str| {
+            check(
+                button(&page, what).is_ok_and(|button| button.has_focus()),
+                format!("{section}, {what}: the focus is on {:?}", focus(&window)),
+            )
+        };
+        let has = |what: &str| run_until(LONG, || button(&page, what).is_ok());
+        tab_to(&window, &button(&page, "Download")?)?;
+        press(gdk::Key::Return);
+        check(
+            has("Remove Download"),
+            format!("{section}: Enter did not download"),
+        )?;
+        stays("Remove Download")?;
+        press(gdk::Key::space);
+        check(asks(&window), format!("{section}: Space asked nothing"))?;
+        press(gdk::Key::Escape);
+        let closed = run_until(LONG, || window.visible_dialog().is_none());
+        check(closed, format!("{section}: Esc left the question"))?;
+        stays("Remove Download")?;
+        press(gdk::Key::space);
+        check(asks(&window), format!("{section}: no second question"))?;
+        press(gdk::Key::Tab);
+        press(gdk::Key::Return);
+        check(has("Download"), format!("{section}: Enter did not remove"))?;
+        run_until(LONG, || window.visible_dialog().is_none());
+        stays("Download")?;
+
+        // Without a connection it cannot come back: the button is off.
+        press(gdk::Key::Return);
+        check(
+            has("Remove Download"),
+            format!("{section}: no second download"),
+        )?;
+        crate::reconnect::set_offline(true);
+        press(gdk::Key::space);
+        check(asks(&window), format!("{section}: no question offline"))?;
+        press(gdk::Key::Tab);
+        press(gdk::Key::Return);
+        let off = run_until(LONG, || {
+            button(&page, "Download").is_ok_and(|button| !button.is_sensitive())
+        });
+        run_until(Duration::from_millis(500), || false);
+        crate::reconnect::set_offline(false);
+        check(
+            off && focus(&window).is_some(),
+            format!("{section}: off {off}, the focus is lost"),
+        )?;
+    }
+    window.destroy();
+    Ok(())
+}
+
+fn the_keyboard_stays_in_downloads_after_a_removal() -> Outcome {
+    let music = Music::start(&["s1"]);
+    let (window, main) = synced_view(&music)?;
+    download(&open_album(&main, "al")?)?;
+    download(&open_album(&main, "al2")?)?;
+    let page = open_playlist(&main, &music)?;
+    run_until(LONG, || !songs_of(&page).is_empty());
+    download(&page)?;
+    main.imp().views.set_visible_child_name("downloads");
+    let section = main.imp().downloads_page.get().child();
+    run_until(LONG, || {
+        button(&section, "Remove Download").is_ok_and(|button| button.is_mapped())
+    });
+    tab_to(&window, &button(&section, "Remove Download")?)?;
+    for left in [2, 1, 0] {
+        press(gdk::Key::space);
+        check(asks(&window), format!("{left} left: no question"))?;
+        press(gdk::Key::Tab);
+        press(gdk::Key::Return);
+        let removed = run_until(LONG, || crate::downloads::entries().len() == left);
+        run_until(Duration::from_millis(500), || false);
+        let focus = focus(&window);
+        let there = focus.as_ref().is_some_and(|focus| {
+            focus.is_mapped()
+                && (left == 0 || (focus.is::<gtk::Button>() && focus.is_ancestor(&section)))
+        });
+        check(
+            removed && there,
+            format!("{left} left: removed {removed}, the focus is on {focus:?}"),
+        )?;
+    }
+    window.destroy();
+    Ok(())
+}
+
+fn remove_all_takes_the_music_of_another_account_too() -> Outcome {
+    use crate::downloads;
+    let before = Music::start(&["s1"]);
+    let (window, main) = synced_view(&before)?;
+    download(&open_album(&main, "al")?)?;
+    let file = downloads::file("s1").ok_or("no file")?;
+    main.log_out();
+    window.destroy();
+
+    // The next account has nothing: the row still tells of the other's.
+    let music = Music::start(&["s1"]);
+    let (window, main) = synced_view(&music)?;
+    check(
+        downloads::entries().is_empty() && file.exists(),
+        "the music did not wait",
+    )?;
+    let dialog = crate::preferences::Preferences::new(&main);
+    dialog.present(Some(&main));
+    let row = dialog.imp().downloads_row.get();
+    let remove = dialog.imp().remove_downloads.get();
+    let told = run_until(LONG, || remove.is_sensitive() && remove.is_mapped());
+    let size = row.subtitle().unwrap_or_default();
+    check(
+        told && size != glib::format_size(0),
+        format!("Downloads: {size}"),
+    )?;
+
+    tab_to(&window, &remove)?;
+    press(gdk::Key::space);
+    check(asks(&window), "Remove All did not ask")?;
+    press(gdk::Key::Escape);
+    let back = run_until(LONG, || remove.has_focus());
+    check(back && file.exists(), "Esc did not lead back to Remove All")?;
+    press(gdk::Key::Return);
+    check(asks(&window), "Remove All did not ask again")?;
+    press(gdk::Key::Tab);
+    press(gdk::Key::Return);
+    let removed = run_until(LONG, || !file.exists() && !remove.is_sensitive());
+    run_until(Duration::from_millis(500), || false);
+    let size = row.subtitle().unwrap_or_default();
+    let focus = focus(&window);
+    let next = dialog.imp().covers_row.get();
+    let kept = focus.as_ref() == Some(next.upcast_ref());
+    dialog.force_close();
+    window.destroy();
+    check(
+        removed && size == glib::format_size(0),
+        format!("removed {removed}, {size} left"),
+    )?;
+    check(kept, format!("the focus is on {focus:?}"))
 }
