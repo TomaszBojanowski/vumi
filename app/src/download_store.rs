@@ -14,6 +14,7 @@ use rusqlite::{OptionalExtension, Transaction, params};
 use std::collections::{HashMap, HashSet};
 use std::fs::{self, File};
 use std::io;
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
@@ -482,10 +483,27 @@ pub(crate) fn begin(server: &str, song_id: &str) -> io::Result<Option<Part>> {
     Ok(Some(Part { file, path }))
 }
 
-/// Nothing comes into `part` any more.
-pub(crate) fn discard(part: &Part) {
-    if let Err(e) = delete(&part.path) {
-        eprintln!("Could not delete a part of a song: {e}");
+impl Part {
+    /// Whether `path` is still this file: a download stopped a moment ago may
+    /// have begun again.
+    fn is_there(&self) -> bool {
+        let there = fs::symlink_metadata(&self.path);
+        let Ok((there, own)) = there.and_then(|there| Ok((there, self.file.metadata()?))) else {
+            return false;
+        };
+        (there.dev(), there.ino()) == (own.dev(), own.ino())
+    }
+}
+
+/// Stopped, broken off or finished: no part is left.
+impl Drop for Part {
+    fn drop(&mut self) {
+        let _alone = alone();
+        if self.is_there()
+            && let Err(e) = delete(&self.path)
+        {
+            eprintln!("Could not delete a part of a song: {e}");
+        }
     }
 }
 
@@ -507,8 +525,8 @@ pub(crate) fn finish(server: &str, song_id: &str, part: &Part, lower: bool) -> i
     part.file.sync_all()?;
     let size = part.file.metadata()?.len();
     let _alone = alone();
-    let Some(folder_name) = awaited(server, song_id)? else {
-        return delete(&part.path);
+    let Some(folder_name) = awaited(server, song_id)?.filter(|_| part.is_there()) else {
+        return Ok(());
     };
     let dir = folder(&folder_name)?;
     fs::rename(&part.path, dir.join(file_name(song_id)))?;
@@ -616,6 +634,7 @@ mod tests {
                         // Named, but the size never reached the database.
                         fs::rename(&part.path, part.path.with_extension("")).unwrap();
                     }
+                    std::mem::forget(part);
                 }
                 check(SERVER).unwrap();
                 assert!(!here("1"), "step {step}: a part is a song");
@@ -628,6 +647,31 @@ mod tests {
                 assert_files_match_the_database();
             }
         }
+    }
+
+    /// Stopped by hand and begun again before the first try has ended.
+    #[test]
+    fn a_stopped_song_leaves_no_part_and_spares_the_next_try() {
+        let _temporary = Temporary::new("stopped");
+        add(Kind::Album, "a", &["1"]);
+        let old = begin(SERVER, "1").unwrap().unwrap();
+        let mut new = begin(SERVER, "1").unwrap().unwrap();
+        finish(SERVER, "1", &old, false).unwrap();
+        drop(old);
+        assert!(!here("1"), "the empty part of the next try is a song");
+        new.file.write_all(b"whole").unwrap();
+        finish(SERVER, "1", &new, false).unwrap();
+        drop(new);
+        assert_files_match_the_database();
+        assert!(here("1"));
+        forget_file(SERVER, "1").unwrap();
+        fs::remove_file(root().join(folder_of("1")).join(file_name("1"))).unwrap();
+        drop(begin(SERVER, "1").unwrap());
+        assert_files_match_the_database();
+    }
+
+    fn folder_of(id: &str) -> String {
+        load(SERVER).unwrap().songs[id].folder.clone()
     }
 
     /// Killed after the download left the database, before its files went.

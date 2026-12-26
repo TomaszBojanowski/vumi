@@ -12,7 +12,6 @@ use std::collections::{HashMap, HashSet};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
-use std::sync::Arc;
 use std::time::Duration;
 
 use crate::download_store::{self as store, Contents, Entry, Key, Kind, Wanted};
@@ -623,19 +622,12 @@ async fn fetch_in(
 ) -> Result<(), Failure> {
     let (server, id) = (account.to_owned(), song.id.clone());
     let part = blocking(move || store::begin(&server, &id)).await?;
-    let Some(part) = part.map(Arc::new) else {
+    let Some(part) = part else {
         return Ok(());
     };
-    let result = async {
-        receive(client, song, lower, &part).await?;
-        let (server, id, part) = (account.to_owned(), song.id.clone(), part.clone());
-        blocking(move || store::finish(&server, &id, &part, lower)).await
-    }
-    .await;
-    if result.is_err() {
-        store::discard(&part);
-    }
-    result
+    receive(client, song, lower, &part).await?;
+    let (server, id) = (account.to_owned(), song.id.clone());
+    blocking(move || store::finish(&server, &id, &part, lower)).await
 }
 
 async fn receive(
@@ -890,8 +882,13 @@ pub(crate) mod tests {
         }
         let _ = crate::settings().set_boolean("lower-quality-downloads", false);
 
-        quality::set_metered(true);
+        server.set_paced(true);
         add(album("c", &["d3"]), false);
+        let began = run_until(LONG, || files_next_to("d1").len() == 3);
+        quality::set_metered(true);
+        go_on();
+        let stopped = run_until(LONG, || files_next_to("d1").len() == 2);
+        server.set_paced(false);
         run_until(Duration::from_millis(500), || false);
         let waits = matches!(status(&key("c")), Some(Status::Coming { here: 0, .. }));
         quality::set_metered(false);
@@ -903,9 +900,9 @@ pub(crate) mod tests {
         add(album("c", &["d3"]), true);
         let agreed = run_until(LONG, || is_here("c"));
         quality::set_metered(false);
-        if !(waits && comes && agreed) {
+        if !(began && stopped && waits && comes && agreed) {
             failures.push(format!(
-                "metered: waits {waits}, comes after it {comes}, comes when agreed to {agreed}"
+                "metered: began {began}, no part left {stopped}, waits {waits}, comes after it {comes}, comes when agreed to {agreed}"
             ));
         }
         remove_all();
