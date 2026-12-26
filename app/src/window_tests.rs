@@ -134,6 +134,10 @@ const SCENARIOS: &[Scenario] = &[
         "an open playlist follows its name and comment",
         an_open_playlist_follows_its_name_and_comment,
     ),
+    (
+        "the arrows of the tuner keep the keyboard focus at the last year",
+        the_tuner_arrows_keep_the_keyboard_focus,
+    ),
 ];
 
 fn check(holds: bool, what: impl Into<String>) -> Outcome {
@@ -244,7 +248,8 @@ fn answer(mut stream: TcpStream, state: &Mutex<State>) {
     let mut state = state.lock().expect("the server's state");
     let album = |id: &str| {
         format!(
-            r#""id":"{id}","name":"Album {id}","artist":"Artist","artistId":"ar","year":2001,"songCount":2"#
+            r#""id":"{id}","name":"Album {id}","artist":"Artist","artistId":"ar","year":{},"songCount":2"#,
+            if id == "al" { 2001 } else { 2003 }
         )
     };
     let about = "Many words about it. ".repeat(100);
@@ -1032,4 +1037,27 @@ fn an_open_playlist_follows_its_name_and_comment() -> Outcome {
     let gone = is("Morning", None);
     window.destroy();
     check(gone, format!("a comment taken away: {:?}", shown()))
+}
+
+fn the_tuner_arrows_keep_the_keyboard_focus() -> Outcome {
+    let music = Music::start(&[]);
+    let (window, main) = synced_view(&music)?;
+    main.imp().views.set_visible_child_name("start");
+    let tuner = main.imp().start_page.imp().tuner.get();
+    let ready = run_until(LONG, || tuner.is_mapped() && tuner.year().is_some());
+    check(ready, "the tuner is not ready")?;
+    let (back, on) = (tuner.imp().prev_button.get(), tuner.imp().next_button.get());
+    for (year, arrow, other) in [(2001, &on, &back), (2003, &back, &on)] {
+        tuner.set_year(year);
+        check(arrow.grab_focus(), format!("no arrow from {year}"))?;
+        arrow.emit_clicked();
+        run_until(Duration::from_millis(500), || false);
+        let focus = gtk::prelude::GtkWindowExt::focus(&window);
+        check(
+            focus.as_ref() == Some(other.upcast_ref()),
+            format!("from {year} the focus went to {focus:?}"),
+        )?;
+    }
+    window.destroy();
+    Ok(())
 }

@@ -248,10 +248,16 @@ impl Tuner {
             )
             .replace("{n}", &n.to_string()),
         );
-        imp.prev_button
-            .set_sensitive(imp.scale.neighbour_of(year, false).is_some());
-        imp.next_button
-            .set_sensitive(imp.scale.neighbour_of(year, true).is_some());
+        let leads = |forward| imp.scale.neighbour_of(year, forward).is_some();
+        let (prev, next) = (&imp.prev_button, &imp.next_button);
+        for (arrow, other, forward) in [(prev, next, false), (next, prev, true)] {
+            // At the last year the keyboard goes to the arrow that leads back.
+            if arrow.has_focus() && !leads(forward) && leads(!forward) {
+                other.set_sensitive(true);
+                other.grab_focus();
+            }
+            arrow.set_sensitive(leads(forward));
+        }
         self.queue_row();
     }
 
