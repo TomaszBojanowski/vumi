@@ -160,8 +160,8 @@ msgid ""
 "Arrow keys move the position slider, and the keyboard focus no longer gets "
 "lost after you press a star, Radio or Play."
 msgstr ""
-"Klawisze strzałek przesuwają suwak pozycji, a po naciśnięciu gwiazdki, Radia "
-"lub Odtwórz klawiatura zostaje w tym samym miejscu."
+"Strzałki przesuwają suwak pozycji, a po naciśnięciu gwiazdki, radia lub "
+"odtwarzania z klawiatury zaznaczenie nie wraca już na początek okna."
 
 #: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:113
 msgid "Favorites stay in place when you remove a star."
