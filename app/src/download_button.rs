@@ -151,8 +151,7 @@ pub(crate) fn size_text(status: Status) -> String {
 /// Downloads `wanted` if there is room for it; asks first when it is large or
 /// the connection is metered.
 async fn download(near: &gtk::Button, wanted: Wanted) {
-    let lower = crate::settings().boolean("lower-quality-downloads");
-    let size = downloads::estimate(&wanted.songs, lower);
+    let size = downloads::estimate(&wanted.songs);
     let free = downloads::free_space().await;
     if free.is_some_and(|free| free < size) {
         crate::toast(near, &gettext("Not enough space on this computer"));
@@ -193,11 +192,13 @@ async fn ask(near: &gtk::Button, name: &str, size: u64, free: Option<u64>, meter
     alert.choose_future(Some(near)).await == "download"
 }
 
-/// Stops the download `key`, or removes it once the user has agreed.
+/// Stops the download `key`, or removes it once the user has agreed. One that
+/// would take the only copy of a song with it is not just stopped.
 pub(crate) fn remove(near: &gtk::Button, key: &Key, status: Status) {
     if let Status::Coming {
         complete: false, ..
     } = status
+        && !downloads::some_only_here(Some(key))
     {
         downloads::remove(key.clone());
         return;

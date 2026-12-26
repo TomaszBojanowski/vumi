@@ -182,10 +182,7 @@ impl PlaylistPage {
         });
 
         let weak = page.downgrade();
-        let key = Key {
-            kind: Kind::Playlist,
-            id: id.to_owned(),
-        };
+        let key = Key::new(Kind::Playlist, id);
         let button = download_button::add_to(&imp.actions, key, move || {
             let wanted = weak.upgrade().and_then(|page| page.as_download());
             std::future::ready(wanted)
@@ -209,7 +206,9 @@ impl PlaylistPage {
             true
         });
 
-        let stored = downloads::playlist(id).filter(|_| reconnect::is_offline());
+        // Without a client the first connection is still on its way.
+        let stored =
+            downloads::playlist(id).filter(|_| client.is_none() || reconnect::is_offline());
         if let Some(playlist) = stored {
             page.show(playlist, None);
         } else if let Some(client) = client {
@@ -221,10 +220,7 @@ impl PlaylistPage {
     fn as_download(&self) -> Option<Wanted> {
         let imp = self.imp();
         Some(Wanted {
-            key: Key {
-                kind: Kind::Playlist,
-                id: self.playlist_id(),
-            },
+            key: Key::new(Kind::Playlist, &self.playlist_id()),
             name: imp.name_now.borrow().clone(),
             artist: None,
             cover_art: imp.cover_art.borrow().clone(),

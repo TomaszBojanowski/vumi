@@ -975,23 +975,7 @@ impl MainView {
         self.imp().server.replace(server.clone());
         let view = self.downgrade();
         glib::spawn_future_local(async move {
-            let request = client.clone();
-            let status = match runtime()
-                .spawn(async move { request.scan_status().await })
-                .await
-            {
-                Ok(Ok(status)) => Some(status),
-                Ok(Err(e)) => {
-                    eprintln!("Could not read the scan status: {e}");
-                    None
-                }
-                Err(_) => None,
-            };
-            let account = server.clone();
-            let stored = runtime()
-                .spawn_blocking(move || library::last_scan(&account))
-                .await;
-            let stored = library::or_log(stored).flatten();
+            let (stored, status) = last_scans(&client).await;
             let Some(view) = Self::in_sync(&view, generation) else {
                 return;
             };
@@ -1478,6 +1462,27 @@ pub(crate) fn back_to<T: IsA<adw::NavigationPage> + IsA<glib::Object>>(
     false
 }
 
+/// When the server's last scan had ended at the last full sync, and what the
+/// server says of its scans now: library::library_unchanged compares them.
+async fn last_scans(client: &subsonic::Client) -> (Option<String>, Option<subsonic::ScanStatus>) {
+    let (server, request) = (client.server_key(), client.clone());
+    let status = match runtime()
+        .spawn(async move { request.scan_status().await })
+        .await
+    {
+        Ok(Ok(status)) => Some(status),
+        Ok(Err(e)) => {
+            eprintln!("Could not read the scan status: {e}");
+            None
+        }
+        Err(_) => None,
+    };
+    let stored = runtime()
+        .spawn_blocking(move || library::last_scan(&server))
+        .await;
+    (library::or_log(stored).flatten(), status)
+}
+
 /// Pops `nav` back to its first page, the main page of its section.
 fn pop_to_root(nav: &adw::NavigationView) {
     if let Some(root) = nav
@@ -1762,7 +1767,13 @@ impl MainView {
                     view.imp().playlists.replace(playlists);
                     view.refresh_playlists();
                     // During a full sync the songs are still to come (sync_songs).
-                    if !view.is_syncing() {
+                    if view.is_syncing() {
+                        return;
+                    }
+                    // Only a library that is up to date tells a song that left a
+                    // playlist from one that left the server.
+                    let (stored, status) = last_scans(&client_now).await;
+                    if library::library_unchanged(stored.as_deref(), status.as_ref()) {
                         crate::downloads::update(client_now);
                     }
                 }
@@ -2425,7 +2436,7 @@ impl MainView {
         imp.sync_generation.set(imp.sync_generation.get() + 1);
         imp.client.replace(None);
         imp.to_play.replace(None);
-        crate::downloads::log_out();
+        crate::downloads::close();
         self.set_connection(Connection::None);
         imp.server.replace(String::new());
         imp.synced.set(false);

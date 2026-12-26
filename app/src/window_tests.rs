@@ -204,6 +204,8 @@ struct State {
     /// The server no longer has these songs.
     gone_songs: &'static [&'static str],
     playlist_gone: bool,
+    /// When the last scan ended; None: the server does not tell.
+    scanned: Option<u32>,
     /// How many covers were asked for.
     covers: u32,
 }
@@ -221,6 +223,7 @@ impl Music {
                 comment: "",
                 gone_songs: &[],
                 playlist_gone: false,
+                scanned: None,
                 covers: 0,
             })),
         };
@@ -339,6 +342,9 @@ fn answer(mut stream: TcpStream, state: &Mutex<State>) {
             state.playlist = all("songId");
             playlist(&state.playlist)
         }
+        "getScanStatus" => state.scanned.map_or_else(String::new, |scanned| {
+            format!(r#","scanStatus":{{"scanning":false,"lastScan":"{scanned}"}}"#)
+        }),
         "getPlaylists" => format!(
             r#","playlists":{{"playlist":[{{"id":"p","name":"Evening","owner":"user","songCount":{}}}]}}"#,
             state.playlist.len()
@@ -1465,11 +1471,9 @@ fn downloads_follow_the_server() -> Outcome {
     use crate::download_store::{Key, Kind};
     use crate::downloads;
     let music = Music::start(&["s1", "t1"]);
+    music.set(|state| state.scanned = Some(1));
     let (window, main) = synced_view(&music)?;
-    let key = Key {
-        kind: Kind::Playlist,
-        id: "p".into(),
-    };
+    let key = Key::new(Kind::Playlist, "p");
     let here = || -> Vec<&str> {
         let all = ["s1", "s2", "t1", "t2"];
         all.into_iter()
@@ -1522,11 +1526,17 @@ fn downloads_follow_the_server() -> Outcome {
     let came = run_until(LONG, || here() == ["s1", "t2"]);
     check(went && waits && came, format!("metered: {:?}", here()))?;
 
-    // Gone from the server altogether, a song stays; so does the playlist.
+    // Gone from the server altogether, a song stays, also before the library
+    // knows of it; so does the playlist.
     music.set(|state| {
         state.gone_songs = &["s1"];
         state.playlist = vec!["t2".into()];
+        state.scanned = Some(2);
     });
+    main.sync_playlists();
+    run_until(Duration::from_millis(500), || false);
+    let stays = here() == ["s1", "t2"];
+    check(stays, format!("gone, not synced yet: {:?}", here()))?;
     main.sync_now();
     run_until(LONG, || !main.is_syncing());
     let stays = run_until(LONG, || downloads::some_only_here(Some(&key))) && here() == ["s1", "t2"];
@@ -1544,6 +1554,17 @@ fn downloads_follow_the_server() -> Outcome {
     let page = PlaylistPage::new("p", "Evening", None);
     check(songs_of(&page) == ["t2", "s1"], "not shown offline")?;
     crate::reconnect::set_offline(false);
+    let page = PlaylistPage::new("p", "Evening", None);
+    let shown = songs_of(&page) == ["t2", "s1"];
+    check(shown, "not shown before the first connection")?;
+
+    // The login page came by itself (a keyring that cannot be read): the
+    // music waits. Log Out takes it.
+    main.log_out();
+    run_until(Duration::from_millis(300), || false);
+    downloads::open(account);
+    let kept = run_until(LONG, || here() == ["s1", "t2"]);
+    check(kept, "the login page took the downloads")?;
     downloads::log_out();
     let emptied = run_until(LONG, || here().is_empty());
     window.destroy();

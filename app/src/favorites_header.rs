@@ -89,10 +89,7 @@ mod imp {
                     header.play(true);
                 }
             });
-            let key = Key {
-                kind: Kind::Favorites,
-                id: String::new(),
-            };
+            let key = Key::new(Kind::Favorites, "");
             let button = download_button::add_to(&self.buttons, key, || async {
                 let account = downloads::account();
                 let read = runtime().spawn_blocking(move || downloads::favorites(&account));

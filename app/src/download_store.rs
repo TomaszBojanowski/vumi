@@ -61,6 +61,15 @@ pub(crate) struct Key {
     pub(crate) id: String,
 }
 
+impl Key {
+    pub(crate) fn new(kind: Kind, id: &str) -> Self {
+        Self {
+            kind,
+            id: id.to_owned(),
+        }
+    }
+}
+
 /// One download, with its songs in order.
 #[derive(Clone)]
 pub(crate) struct Wanted {
@@ -108,6 +117,16 @@ impl Contents {
         let saved = self.songs.get(song_id).filter(|s| s.size.is_some())?;
         Some(root().join(&saved.folder).join(file_name(song_id)))
     }
+
+    /// Whether the file of a song is there, as long as it was when it came.
+    pub(crate) fn is_whole(&self, song_id: &str) -> bool {
+        let saved = self.songs.get(song_id);
+        saved.is_some_and(|saved| {
+            saved
+                .size
+                .is_some_and(|size| is_whole(&saved.folder, song_id, size))
+        })
+    }
 }
 
 /// Inside Flatpak this is ~/.var/app/<app id>/data/vumi/downloads
@@ -137,6 +156,12 @@ fn folder(name: &str) -> io::Result<PathBuf> {
     } else {
         Err(io::Error::other("the folder of downloads is not a folder"))
     }
+}
+
+fn is_whole(folder_name: &str, song_id: &str, size: u64) -> bool {
+    folder(folder_name)
+        .and_then(|dir| fs::symlink_metadata(dir.join(file_name(song_id))))
+        .is_ok_and(|file| file.is_file() && file.len() == size)
 }
 
 /// Deletes `path` if it is a plain file; anything else is not ours.
@@ -249,10 +274,7 @@ pub(crate) fn check(server: &str) -> io::Result<()> {
         .collect()
     })?;
     for (id, folder_name, size) in rows {
-        let whole = folder(&folder_name)
-            .and_then(|dir| fs::symlink_metadata(dir.join(file_name(&id))))
-            .is_ok_and(|file| file.is_file() && file.len() == size);
-        if !whole {
+        if !is_whole(&folder_name, &id, size) {
             forget_file(server, &id)?;
         }
     }
@@ -396,19 +418,20 @@ pub(crate) fn remove_all(server: &str) -> io::Result<()> {
     delete_unused()
 }
 
-/// The server no longer has the album or the playlist (or has it again).
-pub(crate) fn set_gone(server: &str, key: &Key, gone: bool) -> io::Result<()> {
+/// The server no longer has the album or the playlist.
+pub(crate) fn set_gone(server: &str, key: &Key) -> io::Result<()> {
     in_database(|tx| {
         tx.execute(
-            "UPDATE downloads SET gone = ?4 WHERE server = ?1 AND kind = ?2 AND id = ?3",
-            params![server, key.kind.name(), key.id, gone],
+            "UPDATE downloads SET gone = 1 WHERE server = ?1 AND kind = ?2 AND id = ?3",
+            params![server, key.kind.name(), key.id],
         )
     })?;
     Ok(())
 }
 
 /// The account `old` has a new address: its downloads go with it, their files
-/// stay where they are.
+/// stay where they are. What the account has under the new one already stays
+/// as it is there.
 pub(crate) fn move_account(old: &str, new: &str) -> io::Result<()> {
     let _alone = alone();
     in_database(|tx| {
@@ -418,15 +441,18 @@ pub(crate) fn move_account(old: &str, new: &str) -> io::Result<()> {
                 params![old, new],
             )?;
         }
-        Ok(())
-    })
+        tx.execute("DELETE FROM downloads WHERE server = ?1", params![old])
+    })?;
+    delete_unused()
 }
 
 /// Deletes the songs no download has any more, of every account: the file
-/// first, then its row. One whose file cannot be deleted keeps its row, for the
+/// first, then its row. Two accounts may share a file (move_account): it goes
+/// with the last of them. One whose file cannot be deleted keeps its row, for the
 /// next time.
 fn delete_unused() -> io::Result<()> {
-    let unused: Vec<(String, String, String)> = in_database(|tx| {
+    type Song = (String, String, String);
+    let (kept, unused): (Vec<Song>, Vec<Song>) = in_database(|tx| {
         let mut stmt = tx.prepare("SELECT server, song_ids FROM downloads")?;
         let mut used: HashSet<(String, String)> = HashSet::new();
         for row in stmt.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))? {
@@ -435,18 +461,22 @@ fn delete_unused() -> io::Result<()> {
         }
         let mut stmt = tx.prepare("SELECT server, id, folder FROM downloaded_songs")?;
         let songs = stmt.query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))?;
-        songs
-            .filter(|song| {
-                song.as_ref()
-                    .map_or(true, |(server, id, _): &(String, String, String)| {
-                        !used.contains(&(server.clone(), id.clone()))
-                    })
-            })
-            .collect()
+        let songs: Vec<Song> = songs.collect::<rusqlite::Result<_>>()?;
+        Ok(songs
+            .into_iter()
+            .partition(|(server, id, _)| used.contains(&(server.clone(), id.clone()))))
     })?;
+    let kept: HashSet<_> = kept.into_iter().map(|(_, id, dir)| (id, dir)).collect();
     let mut deleted = Vec::new();
     for (server, id, folder_name) in unused {
-        match delete_song(&folder_name, &id) {
+        let file = (id, folder_name);
+        let gone = if kept.contains(&file) {
+            Ok(())
+        } else {
+            delete_song(&file.1, &file.0)
+        };
+        let (id, _) = file;
+        match gone {
             Ok(()) => deleted.push((server, id)),
             Err(e) => eprintln!("Could not delete a downloaded song: {e}"),
         }
@@ -551,18 +581,11 @@ mod tests {
 
     fn wanted(kind: Kind, id: &str, songs: &[&str]) -> Wanted {
         Wanted {
-            key: key(kind, id),
+            key: Key::new(kind, id),
             name: id.into(),
             artist: None,
             cover_art: None,
             songs: songs.iter().map(|id| song(id, id, "x", 1, 1)).collect(),
-        }
-    }
-
-    fn key(kind: Kind, id: &str) -> Key {
-        Key {
-            kind,
-            id: id.into(),
         }
     }
 
@@ -609,10 +632,10 @@ mod tests {
             fetch(id);
         }
         assert!(begin(SERVER, "2").unwrap().is_none(), "2 came twice");
-        remove(SERVER, &key(Kind::Album, "a")).unwrap();
+        remove(SERVER, &Key::new(Kind::Album, "a")).unwrap();
         assert!(!here("1") && here("2") && here("3"));
         assert_files_match_the_database();
-        remove(SERVER, &key(Kind::Playlist, "p")).unwrap();
+        remove(SERVER, &Key::new(Kind::Playlist, "p")).unwrap();
         assert_files_match_the_database();
         assert!(load(SERVER).unwrap().songs.is_empty());
     }
@@ -639,7 +662,7 @@ mod tests {
                 check(SERVER).unwrap();
                 assert!(!here("1"), "step {step}: a part is a song");
                 if removed {
-                    remove(SERVER, &key(Kind::Album, "a")).unwrap();
+                    remove(SERVER, &Key::new(Kind::Album, "a")).unwrap();
                 } else {
                     fetch("1");
                     assert!(here("1"), "step {step}: not fetched again");
@@ -725,7 +748,7 @@ mod tests {
             assert!(here(id), "{id:?} is not here");
         }
         assert_files_match_the_database();
-        remove(SERVER, &key(Kind::Album, "../..")).unwrap();
+        remove(SERVER, &Key::new(Kind::Album, "../..")).unwrap();
         assert_files_match_the_database();
         assert_eq!(fs::read(&outside).unwrap(), b"mine");
         assert!(temporary.0.join("library.db").exists());
@@ -743,7 +766,7 @@ mod tests {
             in_database(|tx| tx.execute("UPDATE downloaded_songs SET folder = ?1", [name]))
                 .unwrap();
             assert!(begin(SERVER, "1").is_err(), "{name:?}: a file was made");
-            remove(SERVER, &key(Kind::Album, "a")).unwrap();
+            remove(SERVER, &Key::new(Kind::Album, "a")).unwrap();
             assert_eq!(fs::read(outside.join(file_name("1"))).unwrap(), b"mine");
             add(Kind::Album, "a", &["1"]);
         }
@@ -767,7 +790,7 @@ mod tests {
         check(SERVER).unwrap();
         assert!(!here("1"), "a link is a song");
         assert!(begin(SERVER, "2").is_err(), "written through a link");
-        remove(SERVER, &key(Kind::Album, "a")).unwrap();
+        remove(SERVER, &Key::new(Kind::Album, "a")).unwrap();
         assert_eq!(fs::read(&outside).unwrap(), b"mine");
         assert!(song.is_symlink() && part.is_symlink());
     }
@@ -782,7 +805,7 @@ mod tests {
         let elsewhere = temporary.0.join("elsewhere");
         fs::rename(dir, &elsewhere).unwrap();
         symlink(&elsewhere, dir).unwrap();
-        remove(SERVER, &key(Kind::Album, "a")).unwrap();
+        remove(SERVER, &Key::new(Kind::Album, "a")).unwrap();
         assert!(elsewhere.join(file_name("1")).exists());
     }
 
@@ -843,7 +866,7 @@ mod tests {
         let _temporary = Temporary::new("cancelled");
         add(Kind::Album, "a", &["1"]);
         let part = begin(SERVER, "1").unwrap().unwrap();
-        remove(SERVER, &key(Kind::Album, "a")).unwrap();
+        remove(SERVER, &Key::new(Kind::Album, "a")).unwrap();
         finish(SERVER, "1", &part, false).unwrap();
         assert_files_match_the_database();
         assert!(begin(SERVER, "1").unwrap().is_none());
@@ -862,5 +885,16 @@ mod tests {
         fetch("2");
         assert_files_match_the_database();
         assert!(load(old).unwrap().entries.is_empty());
+
+        // The old address used again, then moved again: one copy is left, and
+        // it is not taken from under the download that has it.
+        put(old, &wanted(Kind::Album, "a", &["1", "3"]), |_| false).unwrap();
+        let part = begin(old, "1").unwrap().unwrap();
+        finish(old, "1", &part, false).unwrap();
+        move_account(old, SERVER).unwrap();
+        let left = load(old).unwrap();
+        assert!(left.entries.is_empty() && left.songs.is_empty());
+        assert!(here("1") && here("2"));
+        assert_files_match_the_database();
     }
 }

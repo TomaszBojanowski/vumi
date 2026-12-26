@@ -47,8 +47,8 @@ struct State {
     /// How often a song has broken off since the connection came; at TRIES it
     /// waits for the next one.
     tries: HashMap<String, u32>,
-    /// What the user wants on a metered connection too.
-    on_metered: HashSet<Key>,
+    /// The songs the user wants on a metered connection too.
+    on_metered: HashSet<String>,
     /// Nothing more fits on the disk: until something is removed, or the next
     /// connection.
     full: bool,
@@ -178,10 +178,7 @@ pub(crate) fn favorites(server: &str) -> rusqlite::Result<Wanted> {
         songs.extend(album.into_iter().filter(|s| known.insert(s.id.clone())));
     }
     Ok(Wanted {
-        key: Key {
-            kind: Kind::Favorites,
-            id: String::new(),
-        },
+        key: Key::new(Kind::Favorites, ""),
         name: gettext("Favorites"),
         artist: None,
         cover_art: songs.iter().find_map(|song| song.cover_art.clone()),
@@ -237,14 +234,14 @@ fn size_of<'a>(state: &State, entries: impl IntoIterator<Item = &'a Entry>) -> u
 }
 
 /// About how much `songs` will take, without those already here.
-pub(crate) fn estimate(songs: &[subsonic::Song], lower: bool) -> u64 {
+pub(crate) fn estimate(songs: &[subsonic::Song]) -> u64 {
     let missing = songs.iter().filter(|song| file(&song.id).is_none());
-    missing.map(|song| estimate_one(song, lower)).sum()
+    missing.map(estimate_one).sum()
 }
 
-fn estimate_one(song: &subsonic::Song, lower: bool) -> u64 {
+fn estimate_one(song: &subsonic::Song) -> u64 {
     // Without a bit rate it is taken for a lossless file.
-    let rate = if lower && quality::can_be_lower(song) {
+    let rate = if quality::lower_download(song) {
         quality::LOWER
     } else {
         song.bit_rate.unwrap_or(1000)
@@ -325,14 +322,12 @@ pub(crate) fn connected(client: subsonic::Client) {
 /// Adds a download, or gives it the songs it has now. `on_metered`: the user
 /// wants it on a metered connection too.
 pub(crate) fn add(wanted: Wanted, on_metered: bool) {
-    let lower = crate::settings().boolean("lower-quality-downloads");
     if on_metered {
-        with(|state| state.on_metered.insert(wanted.key.clone()));
+        let ids = wanted.songs.iter().map(|song| song.id.clone());
+        with(|state| state.on_metered.extend(ids));
     }
     glib::spawn_future_local(change(move |account| {
-        store::put(account, &wanted, |song| {
-            lower && quality::can_be_lower(song)
-        })
+        store::put(account, &wanted, quality::lower_download)
     }));
 }
 
@@ -344,7 +339,6 @@ pub(crate) fn update(client: subsonic::Client) {
     if entries.is_empty() || account != self::account() {
         return;
     }
-    let lower = crate::settings().boolean("lower-quality-downloads");
     glib::spawn_future_local(async move {
         let mut news = Vec::new();
         for entry in entries {
@@ -362,10 +356,8 @@ pub(crate) fn update(client: subsonic::Client) {
             news.retain(|(key, _)| still.iter().any(|entry| entry.key == *key));
             for (key, now) in &news {
                 match now {
-                    Some(wanted) => {
-                        store::put(account, wanted, |song| lower && quality::can_be_lower(song))?
-                    }
-                    None => store::set_gone(account, key, true)?,
+                    Some(wanted) => store::put(account, wanted, quality::lower_download)?,
+                    None => store::set_gone(account, key)?,
                 }
             }
             Ok(())
@@ -422,28 +414,41 @@ fn album(server: &str, key: Key) -> rusqlite::Result<Option<Wanted>> {
 }
 
 pub(crate) fn remove(key: Key) {
-    with(|state| state.full = false);
+    with(|state| {
+        state.full = false;
+        let entry = state.contents.entries.iter().find(|e| e.key == key);
+        for id in entry.iter().flat_map(|entry| &entry.song_ids) {
+            state.on_metered.remove(id);
+        }
+    });
     glib::spawn_future_local(change(move |account| store::remove(account, &key)));
 }
 
 pub(crate) fn remove_all() {
-    with(|state| state.full = false);
+    with(|state| {
+        state.full = false;
+        state.on_metered.clear();
+    });
     glib::spawn_future_local(change(store::remove_all));
 }
 
-/// Logging out: the downloads of the account go.
-pub(crate) fn log_out() {
-    let left = with(std::mem::take);
-    if let Some((_, task)) = left.running {
+/// No account is in use: its downloads wait on the disk for its next login.
+pub(crate) fn close() {
+    if let Some((_, task)) = with(std::mem::take).running {
         task.abort();
     }
     changed();
-    if left.account.is_empty() {
+}
+
+/// Logging out by hand: the downloads of the account go.
+pub(crate) fn log_out() {
+    let account = account();
+    close();
+    if account.is_empty() {
         return;
     }
     glib::spawn_future_local(async move {
         let _turn = TURN.lock().await;
-        let account = left.account;
         let removed = runtime().spawn_blocking(move || store::remove_all(&account));
         if let Ok(Err(e)) = removed.await {
             eprintln!("Could not remove the downloads: {e}");
@@ -453,37 +458,44 @@ pub(crate) fn log_out() {
 
 /// Does `work` for the account in use, after the changes asked for before, and
 /// reads what there is then.
-async fn change(work: impl FnOnce(&str) -> io::Result<()> + Send + 'static) {
-    let _turn = TURN.lock().await;
-    let account = self::account();
-    if account.is_empty() {
-        return;
+fn change(work: impl FnOnce(&str) -> io::Result<()> + Send + 'static) -> impl Future<Output = ()> {
+    let account = account();
+    async move {
+        let _turn = TURN.lock().await;
+        // Another account since.
+        if account.is_empty() || self::account() != account {
+            return;
+        }
+        let server = account.clone();
+        let read = runtime().spawn_blocking(move || {
+            let done = work(&server);
+            (done, store::load(&server))
+        });
+        let Ok((done, contents)) = read.await else {
+            return;
+        };
+        if let Err(e) = done {
+            eprintln!("Could not change the downloads: {e}");
+            crate::player::get().tell(&gettext("Could not save the download"));
+        }
+        if self::account() != account {
+            return;
+        }
+        match contents {
+            Ok(contents) => with(|state| state.contents = contents),
+            Err(e) => eprintln!("Could not read the downloads: {e}"),
+        }
+        go_on();
     }
-    let server = account.clone();
-    let read = runtime().spawn_blocking(move || {
-        let done = work(&server);
-        (done, store::load(&server))
-    });
-    let Ok((done, contents)) = read.await else {
-        return;
-    };
-    if let Err(e) = done {
-        eprintln!("Could not change the downloads: {e}");
-        crate::player::get().tell(&gettext("Could not save the download"));
-    }
-    if self::account() != account {
-        return;
-    }
-    match contents {
-        Ok(contents) => with(|state| state.contents = contents),
-        Err(e) => eprintln!("Could not read the downloads: {e}"),
-    }
-    go_on();
 }
 
-/// A song that would not play from its file: it is taken for missing, and comes
-/// again.
-pub(crate) fn file_failed(song_id: &str) {
+/// A song would not play from its file. If the file is not as it came, it is
+/// taken for missing, and comes again. Otherwise the fault is elsewhere (the
+/// sound output, say), the file stays, and this is false.
+pub(crate) fn file_is_broken(song_id: &str) -> bool {
+    if with(|state| state.contents.is_whole(song_id)) {
+        return false;
+    }
     with(|state| {
         if let Some(saved) = state.contents.songs.get_mut(song_id) {
             saved.size = None;
@@ -491,19 +503,20 @@ pub(crate) fn file_failed(song_id: &str) {
     });
     let id = song_id.to_owned();
     glib::spawn_future_local(change(move |account| store::forget_file(account, &id)));
+    true
 }
 
-/// Whether anything of `entry` may come over the network as it is now.
-fn allowed(state: &State, entry: &Entry) -> bool {
-    !quality::is_metered() || state.on_metered.contains(&entry.key)
+/// Whether a song may come over the network as it is now.
+fn allowed(state: &State, song_id: &str) -> bool {
+    !quality::is_metered() || state.on_metered.contains(song_id)
 }
 
 /// The next song to come.
 fn next_song(state: &State) -> Option<(subsonic::Song, bool)> {
     let entries = state.contents.entries.iter();
     entries
-        .filter(|entry| allowed(state, entry))
         .flat_map(|entry| &entry.song_ids)
+        .filter(|id| allowed(state, id))
         .filter_map(|id| state.contents.songs.get(id))
         .find(|saved| {
             let tries = state.tries.get(&saved.song.id);
@@ -518,15 +531,10 @@ pub(crate) fn go_on() {
     let start = with(|state| {
         // Only what the user has just asked for comes on a metered connection.
         let contents = &state.contents;
-        state.on_metered.retain(|key| {
-            let entry = contents.entries.iter().find(|entry| entry.key == *key);
-            entry.is_none_or(|entry| !entry.complete)
-        });
+        state.on_metered.retain(|id| contents.file(id).is_none());
         if let Some((id, task)) = &state.running {
-            let entries = state.contents.entries.iter();
-            let wanted = entries
-                .filter(|entry| allowed(state, entry))
-                .any(|entry| entry.song_ids.contains(id));
+            let mut entries = state.contents.entries.iter();
+            let wanted = entries.any(|entry| entry.song_ids.contains(id)) && allowed(state, id);
             if !wanted || reconnect::is_offline() {
                 task.abort();
             }
@@ -715,10 +723,7 @@ pub(crate) mod tests {
     }
 
     fn key(id: &str) -> Key {
-        Key {
-            kind: Kind::Album,
-            id: id.into(),
-        }
+        Key::new(Kind::Album, id)
     }
 
     /// A server with songs of 24 s and an account of its own.
@@ -780,6 +785,14 @@ pub(crate) mod tests {
             failures.push(format!(
                 "offline: plays {plays}, {queued} queued, sought {sought}, next {next}, kept {kept:?}"
             ));
+        }
+
+        // The sound output fails: that is no fault of the file.
+        player.sound_output_fails();
+        let failed = run_until(LONG, || player.failure().is_some());
+        player.toggle_pause();
+        if !failed || file("d2").is_none() || !at(13.0) {
+            failures.push(format!("no sound output: failed {failed}"));
         }
 
         // The next start, without the server: the queue is back and plays.
@@ -905,6 +918,21 @@ pub(crate) mod tests {
                 "metered: began {began}, no part left {stopped}, waits {waits}, comes after it {comes}, comes when agreed to {agreed}"
             ));
         }
+        // Agreed to, but cancelled: the next time it is not agreed to.
+        remove(key("c"));
+        run_until(LONG, || status(&key("c")).is_none());
+        quality::set_metered(true);
+        server.set_paced(true);
+        add(album("c", &["d3"]), true);
+        run_until(LONG, || files_next_to("d1").len() == 3);
+        remove(key("c"));
+        run_until(LONG, || files_next_to("d1").len() == 2);
+        server.set_paced(false);
+        add(album("c", &["d3"]), false);
+        if run_until(Duration::from_millis(800), || is_here("c")) {
+            failures.push("metered: comes after it was cancelled".into());
+        }
+        quality::set_metered(false);
         remove_all();
         if !run_until(LONG, || entries().is_empty() && size() == 0) {
             failures.push("Remove All left something".into());

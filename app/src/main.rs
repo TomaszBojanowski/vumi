@@ -306,7 +306,7 @@ fn watch_connection(main: &MainView) {
         quality::set_metered(monitor.is_network_metered());
         monitor.connect_network_metered_notify(|monitor| {
             quality::set_metered(monitor.is_network_metered());
-            player::get().addresses_changed();
+            player::get().prepare_next();
             downloads::go_on();
         });
     }
@@ -317,7 +317,7 @@ fn follow_settings() {
     // What is downloaded plays from the disk, also the track handed to
     // GStreamer ahead.
     downloads::watch(|| {
-        crate::player::get().addresses_changed();
+        crate::player::get().prepare_next();
         true
     });
     // Style (Preferences): follow the system, or always light or dark.
@@ -336,10 +336,10 @@ fn follow_settings() {
     settings.connect_changed(Some("cover-colors"), |_, _| crate::tint::reload());
     // The player's colours are worked out for the style shown.
     adw::StyleManager::default().connect_dark_notify(|_| crate::tint::reload());
-    // Repeat: the track handed to GStreamer ahead follows at once.
     for key in ["lower-quality-streaming", "lower-quality-metered"] {
-        settings.connect_changed(Some(key), |_, _| crate::player::get().addresses_changed());
+        settings.connect_changed(Some(key), |_, _| crate::player::get().prepare_next());
     }
+    // Repeat: the track handed to GStreamer ahead follows at once.
     settings.connect_changed(Some("repeat"), |_, _| crate::player::get().repeat_changed());
 }
 
@@ -535,6 +535,7 @@ fn add_logout(
     let main = main.downgrade();
     logout.connect_activate(move |_, _| {
         crate::player::get().reset();
+        downloads::log_out();
         if let Some(main) = main.upgrade() {
             main.log_out();
         }

@@ -434,6 +434,7 @@ impl Player {
     /// that of a track handed to GStreamer ahead (gapless), which never began.
     /// `before_jump`: where the track was before a jump that failed.
     fn stream_failed(&self, same_track: bool, before_jump: Option<f64>) {
+        let play = self.is_playing();
         let at = if same_track {
             before_jump.or_else(|| self.position_secs())
         } else {
@@ -453,11 +454,14 @@ impl Player {
             && crate::downloads::file(&song.id).is_some()
             && self.address(&song, false) == opened
         {
-            // The file is gone or broken: the server has the song.
-            crate::downloads::file_failed(&song.id);
-            self.continue_listen.set(true);
-            self.load(self.position.get(), self.is_playing());
-            self.seek_when_ready(resume);
+            if crate::downloads::file_is_broken(&song.id) {
+                // The server has the song.
+                self.continue_listen.set(true);
+                self.load(self.position.get(), play);
+                self.seek_when_ready(resume);
+            } else {
+                self.track_failed(play);
+            }
             return;
         }
         if crate::reconnect::is_offline() {
@@ -465,7 +469,7 @@ impl Player {
             return;
         }
         let Some(client) = self.client.borrow().clone() else {
-            self.track_failed();
+            self.track_failed(play);
             return;
         };
         // The main view asks too, at the same time: a server that hangs
@@ -488,7 +492,7 @@ impl Player {
             }
             match answer {
                 Ok(Err(e)) if e.is_connection() => player.server_gone(),
-                _ => player.track_failed(),
+                _ => player.track_failed(play),
             }
         });
     }
@@ -521,11 +525,12 @@ impl Player {
     }
 
     /// The server is there, the track is not playable (a broken or missing
-    /// file, a format GStreamer cannot read).
-    fn track_failed(&self) {
+    /// file, a format GStreamer cannot read). `play`: it was to sound, not to
+    /// wait paused.
+    fn track_failed(&self, play: bool) {
         if self.is_lower("uri") {
             self.continue_listen.set(true);
-            self.open_original(true, self.pending_seek.get());
+            self.open_original(play, self.pending_seek.get());
             return;
         }
         // The queue the user started stays, to go on with the next track.
@@ -1710,8 +1715,9 @@ impl Player {
 
     /// Gapless: the address of the track after the current one, ready for
     /// about-to-finish. None at the end of the queue (then the queue simply ends,
-    /// or Endless Radio adds more).
-    fn prepare_next(&self) {
+    /// or Endless Radio adds more). Again when addresses change: another quality,
+    /// a metered network, a song downloaded or removed.
+    pub(crate) fn prepare_next(&self) {
         let next = self.following(self.position.get());
         let uri = self
             .queue
@@ -1721,12 +1727,6 @@ impl Player {
         if let Ok(mut next_uri) = self.next_uri.lock() {
             *next_uri = uri;
         }
-    }
-
-    /// The quality to stream in has changed (Preferences, a metered network), or
-    /// what is downloaded: from the next track on.
-    pub(crate) fn addresses_changed(&self) {
-        self.prepare_next();
     }
 
     /// Gapless: the track GStreamer switched to has begun; the queue follows it.
@@ -2515,6 +2515,16 @@ pub(crate) mod tests {
         player.stop();
     }
 
+    impl Player {
+        /// The error of a sound output that went away.
+        pub(crate) fn sound_output_fails(&self) {
+            let error = gst::message::Error::builder(gst::ResourceError::Write, "gone")
+                .src(&self.playbin)
+                .build();
+            let _ = self.playbin.post_message(error);
+        }
+    }
+
     /// With a real playbin (playbin_tests.rs runs it): in lower quality the
     /// server makes the file while it sends it, without a length and without
     /// a way to ask for a part. A jump then waits, silent, until the server
@@ -2623,13 +2633,29 @@ pub(crate) mod tests {
             failures.push(format!("lower quality told {:?}", told.borrow()));
         }
 
+        // The same for a track that waits paused: it goes on waiting.
+        server.set_lower(Lower::Ready);
+        start(&["q10", "q11"], 0.0);
+        let played = plays_from(0.2);
+        player.toggle_pause();
+        server.set_lower(Lower::Broken);
+        player.remove(0);
+        let original = run_until(long, || asked("q11").last() == Some(&false));
+        run_until(Duration::from_millis(500), || false);
+        if !played || !original || !player.is_paused() {
+            failures.push(format!(
+                "no lower quality while paused: played {played}, original {original}, paused {}",
+                player.is_paused()
+            ));
+        }
+
         // Metered: lower from the next track on, and said once.
         server.set_lower(Lower::Ready);
         let _ = settings.set_boolean("lower-quality-streaming", false);
         start(&["q7", "q8", "q9"], 0.0);
         let before = plays_from(0.2);
         crate::quality::set_metered(true);
-        player.addresses_changed();
+        player.prepare_next();
         player.jump(59.0);
         let gapless = run_until(long, || player.position() == 1) && plays_from(0.2);
         player.next();

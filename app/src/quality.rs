@@ -33,7 +33,12 @@ pub(crate) fn lowered_by_metered(song: &subsonic::Song) -> bool {
     of_stream(song).is_some() && !crate::settings().boolean("lower-quality-streaming")
 }
 
+/// Whether `song` is downloaded in lower quality.
+pub(crate) fn lower_download(song: &subsonic::Song) -> bool {
+    crate::settings().boolean("lower-quality-downloads") && can_be_lower(song)
+}
+
 /// A file small enough already is left as it is.
-pub(crate) fn can_be_lower(song: &subsonic::Song) -> bool {
+fn can_be_lower(song: &subsonic::Song) -> bool {
     song.bit_rate.is_none_or(|rate| rate > LOWER)
 }

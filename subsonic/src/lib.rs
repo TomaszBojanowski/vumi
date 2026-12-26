@@ -608,7 +608,7 @@ impl Client {
             &[("id", id.to_string()), ("size", size.to_string())],
         )?;
         let response = self.http.get(url).send().await?.error_for_status()?;
-        Ok(not_json(response).await?.bytes().await?.to_vec())
+        Ok(file_only(response).await?.bytes().await?.to_vec())
     }
 
     /// Asks for the whole file of a song, in the quality stream_url() takes.
@@ -618,19 +618,23 @@ impl Client {
             .files
             .get_or_init(|| file_client(&self.base_url, &self.trust));
         let response = http.get(url).send().await?.error_for_status()?;
-        Ok(Download(not_json(response).await?))
+        Ok(Download(file_only(response).await?))
     }
 }
 
 /// `response`, unless it is a failure: that comes like any other, HTTP 200 with
-/// the error in a JSON body, not as an image or a song.
-async fn not_json(response: reqwest::Response) -> Result<reqwest::Response> {
-    let json = response
+/// the error in a JSON body, not as an image or a song. Text is a page of
+/// something in between (a proxy's login, say).
+async fn file_only(response: reqwest::Response) -> Result<reqwest::Response> {
+    let content_type = response
         .headers()
         .get(reqwest::header::CONTENT_TYPE)
         .and_then(|value| value.to_str().ok())
-        .is_some_and(|value| value.contains("json"));
-    if !json {
+        .unwrap_or_default();
+    if content_type.starts_with("text/") {
+        return Err(Error::BadResponse("a page instead of a file".into()));
+    }
+    if !content_type.contains("json") {
         return Ok(response);
     }
     let envelope: Envelope = response.json().await?;

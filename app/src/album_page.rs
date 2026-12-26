@@ -1248,7 +1248,7 @@ impl AlbumPage {
         imp.actions.append(&radio_button);
         imp.radio.replace(Some(radio_button));
         let page = self.downgrade();
-        download_button::add_to(&imp.actions, download_key(album_id), move || {
+        download_button::add_to(&imp.actions, Key::new(Kind::Album, album_id), move || {
             let wanted = page.upgrade().and_then(|page| page.as_download());
             std::future::ready(wanted)
         });
@@ -1286,13 +1286,6 @@ impl AlbumPage {
     fn local_album(&self, songs: Vec<subsonic::Song>) -> Option<subsonic::AlbumWithSongs> {
         let album = self.imp().album.borrow().clone()?;
         local_album_of(&album, songs)
-    }
-}
-
-fn download_key(album_id: &str) -> Key {
-    Key {
-        kind: Kind::Album,
-        id: album_id.to_owned(),
     }
 }
 
@@ -1405,7 +1398,7 @@ pub(crate) fn open(
         let mut local = crate::library::or_log(read).unwrap_or_default();
         if local.is_empty() {
             // Gone from the server, but downloaded.
-            let key = download_key(&album.id);
+            let key = Key::new(Kind::Album, &album.id);
             let download = downloads::entries().into_iter().find(|e| e.key == key);
             local = download.map_or_else(Vec::new, |download| downloads::songs(&download));
         }
@@ -1426,7 +1419,7 @@ impl AlbumPage {
         let album = imp.album.borrow().clone()?;
         let songs = imp.queue.borrow().as_ref()?.to_vec();
         Some(Wanted {
-            key: download_key(&album.id),
+            key: Key::new(Kind::Album, &album.id),
             name: album.name,
             artist: album.artist,
             cover_art: album.cover_art,

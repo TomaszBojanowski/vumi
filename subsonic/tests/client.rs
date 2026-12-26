@@ -1716,6 +1716,15 @@ mod files {
     }
 
     #[tokio::test]
+    async fn a_page_of_a_proxy_is_no_song() {
+        let (server, client) = start().await;
+        let page = ResponseTemplate::new(200).set_body_raw("<h1>Log in</h1>", "text/html");
+        endpoint("stream").respond_with(page).mount(&server).await;
+        let e = whole(&client).await.expect_err("a song");
+        assert!(matches!(e, Error::BadResponse(_)), "got {e:?}");
+    }
+
+    #[tokio::test]
     async fn a_song_cut_short_is_an_error() {
         let head = "HTTP/1.1 200 OK\r\nContent-Type: audio/flac\r\n";
         let told = format!("{head}Content-Length: 100\r\n\r\nonly this");
