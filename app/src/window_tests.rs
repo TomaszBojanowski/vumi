@@ -195,6 +195,10 @@ const SCENARIOS: &[Scenario] = &[
         what_needs_the_server_in_the_menus_waits_for_the_connection,
     ),
     (
+        "offline the queue items of a song's menu are off when they could only refuse",
+        the_queue_items_of_a_menu_follow_the_connection,
+    ),
+    (
         "a downloaded playlist opens and plays after a start without the server",
         a_downloaded_playlist_plays_after_an_offline_start,
     ),
@@ -1985,6 +1989,70 @@ fn what_needs_the_server_in_the_menus_waits_for_the_connection() -> Outcome {
             popover.set_visible(false);
         }
     }
+    player.reset();
+    window.destroy();
+    Ok(())
+}
+
+fn the_queue_items_of_a_menu_follow_the_connection() -> Outcome {
+    let music = Music::start(&["s1"]);
+    let (window, main) = synced_view(&music)?;
+    let page = open_album(&main, "al")?;
+    let player = crate::player::get();
+    player.reset();
+    let act = |song: &str, action: &str| -> Outcome {
+        let menu = song_menu(&page, song)?;
+        let done = menu.activate_action(action, None);
+        menu.popdown();
+        run_until(LONG, || !menu.is_mapped());
+        done.map_err(|e| e.to_string())
+    };
+    act("Song s1", "song.download")?;
+    let came = || crate::downloads::file("s1").is_some_and(|file| file.exists());
+    check(run_until(LONG, came), "s1 did not come")?;
+
+    // Play Next and Add to Queue in the menu of `song`: as it opens offline,
+    // and once the connection is back under it.
+    let offline_then_back = |song: &str| -> Result<[bool; 4], String> {
+        crate::reconnect::set_offline(true);
+        let menu = song_menu(&page, song);
+        let on = |menu: &gtk::PopoverMenu, text: &str| {
+            all(menu, &|w| w.is::<gtk::Label>() && w.is_mapped())
+                .into_iter()
+                .filter_map(|label| label.downcast::<gtk::Label>().ok())
+                .any(|label| label.text() == text && label.is_sensitive())
+        };
+        let both = |menu: &gtk::PopoverMenu| [on(menu, "Play Next"), on(menu, "Add to Queue")];
+        let offline = menu.as_ref().map(both);
+        crate::reconnect::set_offline(false);
+        let ([next, last], menu) = (offline.map_err(Clone::clone)?, menu?);
+        let [next_back, last_back] = both(&menu);
+        menu.popdown();
+        run_until(LONG, || !menu.is_mapped());
+        Ok([next, last, next_back, last_back])
+    };
+    // With nothing in the queue both would play the song at once.
+    let empty = offline_then_back("Song s2")?;
+    check(
+        empty == [false, false, true, true],
+        format!("s2, no queue: {empty:?}"),
+    )?;
+    let here = offline_then_back("Song s1")?;
+    check(here == [true; 4], format!("s1, no queue: {here:?}"))?;
+
+    // A queue takes any song at its end: it is passed over until it can play.
+    act("Song s1", "song.play-next")?;
+    let queued = offline_then_back("Song s2")?;
+    check(
+        queued == [false, true, true, true],
+        format!("s2, a queue: {queued:?}"),
+    )?;
+    crate::reconnect::set_offline(true);
+    let added = act("Song s2", "song.add-to-queue").and_then(|()| act("Song s1", "song.play-next"));
+    crate::reconnect::set_offline(false);
+    added?;
+    let ids: Vec<String> = player.queue().iter().map(|song| song.id.clone()).collect();
+    check(ids == ["s1", "s1", "s2"], format!("the queue: {ids:?}"))?;
     player.reset();
     window.destroy();
     Ok(())

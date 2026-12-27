@@ -1752,7 +1752,7 @@ impl Player {
 
     /// Whether a song added to the queue joins it: one is in progress, or
     /// waits after an error or since the last run. Otherwise the song plays.
-    fn has_queue(&self) -> bool {
+    pub(crate) fn has_queue(&self) -> bool {
         !matches!(*self.state.borrow(), State::Idle | State::Ended)
     }
 

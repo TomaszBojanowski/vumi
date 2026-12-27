@@ -5,7 +5,7 @@
 use adw::prelude::*;
 use gettextrs::gettext;
 use gtk::{gio, glib};
-use std::cell::{Cell, RefCell};
+use std::cell::{OnceCell, RefCell};
 use std::rc::Rc;
 
 use crate::downloads::{self, Single};
@@ -43,12 +43,22 @@ pub(crate) fn menu_button_with(
 ) -> gtk::Button {
     let owner = owner.upcast_ref::<gtk::Widget>().downgrade();
     let current: Current = Rc::new(current);
-    let made = Cell::new(false);
+    let actions = OnceCell::new();
     more_button(move || {
         let owner = owner.upgrade()?;
-        if !made.replace(true) {
-            install_actions(&owner, &current);
-        }
+        let actions = actions.get_or_init(|| {
+            let actions = install_actions(&owner, &current);
+            let (actions_weak, current) = (actions.downgrade(), current.clone());
+            crate::reconnect::watch_offline(move |_| {
+                let Some(actions) = actions_weak.upgrade() else {
+                    return false;
+                };
+                update_queue_items(&actions, &current);
+                true
+            });
+            actions
+        });
+        update_queue_items(actions, &current);
         // Whether the song is a favourite now: the item says what it will do.
         let starred = current().is_some_and(|(song, _)| {
             favorites::is_starred(&Favorite::Song(song.id.clone()), song.starred.is_some())
@@ -60,6 +70,24 @@ pub(crate) fn menu_button_with(
         }
         Some(menu)
     })
+}
+
+/// Play Next and Add to Queue are off while they could only refuse: the song
+/// cannot play now. A queue takes it at its end all the same, and passes over
+/// it until it can.
+fn update_queue_items(actions: &gio::SimpleActionGroup, current: &Current) {
+    let Some((song, _)) = current() else {
+        return;
+    };
+    let playable = downloads::can_play(&song.id);
+    let set = |name: &str, on: bool| {
+        let action = actions.lookup_action(name);
+        if let Some(action) = action.and_downcast::<gio::SimpleAction>() {
+            action.set_enabled(on);
+        }
+    };
+    set("play-next", playable);
+    set("add-to-queue", playable || player::get().has_queue());
 }
 
 /// A ⋮ button that opens a menu: a button and its image, where a
@@ -137,7 +165,7 @@ type SongAction = Box<dyn Fn(&gtk::Widget, subsonic::Song, Option<subsonic::Clie
 /// play-next, add-to-queue, add-to-playlist, favorite, download,
 /// remove-download, play-similar, go-to-album, go-to-artist and info. The queue
 /// builds a menu of its own from them.
-pub(crate) fn install_actions(row: &gtk::Widget, current: &Current) {
+pub(crate) fn install_actions(row: &gtk::Widget, current: &Current) -> gio::SimpleActionGroup {
     let actions = gio::SimpleActionGroup::new();
     let add = |name: &str, run: SongAction| {
         let action = gio::SimpleAction::new(name, None);
@@ -236,6 +264,7 @@ pub(crate) fn install_actions(row: &gtk::Widget, current: &Current) {
     );
     add("info", Box::new(|row, song, _| show_info(row, &song)));
     row.insert_action_group("song", Some(&actions));
+    actions
 }
 
 /// The menu of a song in a list, for the actions above; `starred`: the song
