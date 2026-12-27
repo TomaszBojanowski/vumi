@@ -94,6 +94,9 @@ pub(crate) struct Player {
     /// stream fails before the jump lands (the server gone), the track stays
     /// there.
     jumped_from: Cell<Option<f64>>,
+    /// Where a jump on its way goes: until it lands, GStreamer says 0 or
+    /// nothing.
+    jumping_to: Cell<Option<f64>>,
     /// The next track loads as the original file, whatever the quality set:
     /// the server failed to make a smaller one (open_original).
     original: Cell<bool>,
@@ -297,6 +300,7 @@ impl Player {
                 undo: RefCell::new(None),
                 step: Cell::new(None),
                 jumped_from: Cell::new(None),
+                jumping_to: Cell::new(None),
                 original: Cell::new(false),
                 seek_wait: Cell::new(None),
                 told_metered: Cell::new(false),
@@ -695,6 +699,7 @@ impl Player {
     fn load(&self, index: usize, play: bool) {
         // A new track: a seek meant for the previous one must not land here.
         self.pending_seek.set(None);
+        self.jumping_to.set(None);
         // Nor may a gapless switch of the previous one move this track on.
         self.forget_switch();
         self.end_radio_wait();
@@ -973,6 +978,7 @@ impl Player {
             .playbin
             .seek_simple(gst::SeekFlags::FLUSH | gst::SeekFlags::KEY_UNIT, target);
         if sought.is_ok() {
+            self.jumping_to.set(Some(seconds.max(0.0)));
             self.report(self.play_state(), Some((seconds.max(0.0) * 1000.0) as u64));
             self.notify_seeked(seconds.max(0.0));
         }
@@ -985,9 +991,12 @@ impl Player {
     }
 
     /// Where the current track is, to resume it later: a seek that waits for
-    /// the track to be ready counts as done.
+    /// the track to be ready counts as done, and so does a jump on its way.
     pub(crate) fn resume_position(&self) -> Option<f64> {
-        self.pending_seek.get().or_else(|| self.position_secs())
+        self.pending_seek
+            .get()
+            .or(self.jumping_to.get().filter(|_| self.is_active()))
+            .or_else(|| self.position_secs())
     }
 
     fn on_message(&self, message: &gst::Message) {
@@ -1012,6 +1021,7 @@ impl Player {
             gst::MessageView::AsyncDone(..) => {
                 // A jump by hand has landed too.
                 self.jumped_from.set(None);
+                self.jumping_to.set(None);
                 if self.undo.take().is_some() {
                     self.notify();
                 }
@@ -2604,8 +2614,9 @@ pub(crate) mod tests {
     /// With a real playbin (playbin_tests.rs runs it): in lower quality the
     /// server makes the file while it sends it, without a length and without
     /// a way to ask for a part. A jump then waits, silent, until the server
-    /// has the whole file; if it never does, or cannot make one at all, the
-    /// original file plays. On a metered network the user is told once.
+    /// has the whole file, and all the way the track is where the jump goes.
+    /// If the server never has it, or cannot make one at all, the original file
+    /// plays. On a metered network the user is told once.
     pub(crate) fn lower_quality_can_be_sought_once_the_server_has_it(failures: &mut Vec<String>) {
         use crate::playbin_tests::{Lower, Server, run_until, silent_wav};
         use gtk::gio::prelude::*;
@@ -2664,12 +2675,19 @@ pub(crate) mod tests {
         player.seek(30.0);
         run_until(Duration::from_millis(1500), || false);
         let waits = player.resume_position() == Some(30.0) && player.is_playing();
+        server.set_paced(true);
         server.set_lower(Lower::Ready);
-        let landed = plays_from(30.0);
+        let landed = Cell::new(0.0);
+        let on_the_way = run_until(long, || {
+            landed.set(player.resume_position().unwrap_or(0.0));
+            landed.get() < 29.0 || player.position_secs().is_some_and(|at| at >= 30.2)
+        });
+        server.set_paced(false);
         let all_lower = asked("q3").iter().all(|lower| *lower);
-        if !waits || !landed || !all_lower {
+        if !waits || !on_the_way || landed.get() < 29.0 || !all_lower {
             failures.push(format!(
-                "a jump in lower quality: waits {waits}, landed {landed}, asked {:?}",
+                "a jump in lower quality: waits {waits}, then at {}, asked {:?}",
+                landed.get(),
                 asked("q3")
             ));
         }

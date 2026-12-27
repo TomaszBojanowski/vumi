@@ -114,6 +114,7 @@
           <li>You can now download single songs from their menu. They are in Downloads, under Songs.</li>
           <li>Without a connection, the play queue skips songs that are not downloaded.</li>
           <li>The play queue and album pages now show the same length for the same songs.</li>
+          <li>The position no longer drops to 0:00 for a moment when you seek.</li>
           <li>The Tab key now reaches the songs when a search finds nothing but songs.</li>
         </ul>
       </description>
