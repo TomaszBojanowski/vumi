@@ -6,6 +6,8 @@ sdk: org.gnome.Sdk
 sdk-extensions:
   - org.freedesktop.Sdk.Extension.rust-stable
 command: vumi
+# In the app, not in the Locale extension: a .flatpak bundle holds only the app.
+separate-locales: false
 finish-args:
   - --share=network
   - --share=ipc
