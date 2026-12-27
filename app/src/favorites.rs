@@ -135,7 +135,8 @@ fn flip_buttons(key: &str, starred: bool) {
     SYNCING.with(|syncing| syncing.set(false));
 }
 
-/// `client` is None while offline: the star is shown but cannot be changed.
+/// Without a connection the star is shown but cannot be changed. `client` is
+/// None when it was not there yet: once it is, the star uses the player's.
 pub(crate) fn star_button(
     starred: bool,
     client: Option<subsonic::Client>,
@@ -146,7 +147,7 @@ pub(crate) fn star_button(
     let button = gtk::ToggleButton::builder()
         .active(starred)
         .valign(gtk::Align::Center)
-        .sensitive(client.is_some())
+        .sensitive(client.is_some() && !crate::reconnect::is_offline())
         .css_classes(["flat", "circular", "star-button"])
         .build();
     // A screen reader hears "Favorite" with the button's state, pressed or
@@ -176,17 +177,33 @@ pub(crate) fn star_button(
 
     // Set while flipping back after an error, so that flip is not sent to the server.
     let reverting = Rc::new(Cell::new(false));
+    let waiting = Rc::new(Cell::new(false));
+    {
+        let button = button.downgrade();
+        let waiting = waiting.clone();
+        crate::reconnect::watch_offline(move |offline| {
+            let Some(button) = button.upgrade() else {
+                return false;
+            };
+            if offline {
+                crate::a11y::pass_focus_on(&button);
+            }
+            button.set_sensitive(!offline && !waiting.get());
+            true
+        });
+    }
     button.connect_toggled(move |button| {
         update_icon(button);
         if reverting.get() || SYNCING.with(Cell::get) {
             return;
         }
-        let Some(client) = client.clone() else {
+        let Some(client) = client.clone().or_else(|| crate::player::get().client()) else {
             return;
         };
         let starred = button.is_active();
         // One request at a time: no second click can overtake this one.
         let give_focus_back = crate::a11y::keep_focus(button);
+        waiting.set(true);
         button.set_sensitive(false);
 
         let item = item.clone();
@@ -195,13 +212,15 @@ pub(crate) fn star_button(
         let main = crate::main_view::MainView::of(button).map(|m| m.downgrade());
         let button = button.downgrade();
         let reverting = reverting.clone();
+        let waiting = waiting.clone();
         glib::spawn_future_local(async move {
             // Also when the button is gone (the page left meanwhile).
             let confirmed = change(client, item, starred, main).await;
             let Some(button) = button.upgrade() else {
                 return;
             };
-            button.set_sensitive(true);
+            waiting.set(false);
+            button.set_sensitive(!crate::reconnect::is_offline());
             give_focus_back();
 
             if !confirmed {

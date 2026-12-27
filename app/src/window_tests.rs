@@ -187,6 +187,10 @@ const SCENARIOS: &[Scenario] = &[
         only_downloads_start_without_a_connection,
     ),
     (
+        "stars, radio and downloading wait for the connection",
+        what_needs_the_server_waits_for_the_connection,
+    ),
+    (
         "a downloaded playlist opens and plays after a start without the server",
         a_downloaded_playlist_plays_after_an_offline_start,
     ),
@@ -1797,6 +1801,83 @@ fn only_downloads_start_without_a_connection() -> Outcome {
     player.reset();
     window.destroy();
     Ok(())
+}
+
+/// The stars on screen (the album's, its songs', the player's), the radio
+/// buttons and Download of the album `page` can be used, or none of them.
+fn server_buttons_are(main: &MainView, page: &crate::album_page::AlbumPage, on: bool) -> Outcome {
+    let mut buttons = all(main, &|widget| widget.has_css_class("star-button"));
+    // The album, its two songs and the player.
+    check(buttons.len() == 4, format!("{} stars", buttons.len()))?;
+    buttons.push(button(page, "Play Similar Songs")?.upcast());
+    buttons.push(button(page, "Download")?.upcast());
+    buttons.push(main.imp().start_page.imp().similar_radio.get().upcast());
+    let are: Vec<bool> = buttons.iter().map(|b| b.get_sensitive()).collect();
+    check(
+        are.iter().all(|is| *is == on),
+        format!("should be {on} (4 stars, radio, Download, radio on Start): {are:?}"),
+    )
+}
+
+fn what_needs_the_server_waits_for_the_connection() -> Outcome {
+    let music = Music::start(&[]);
+    let (window, main) = synced_view(&music)?;
+    let player = crate::player::get();
+    let other = open_album(&main, "al2")?;
+    download(&other)?;
+    main.imp().library_nav.pop();
+    let stars = |main: &MainView| all(main, &|w| w.has_css_class("star-button")).len();
+    main.set_now_playing(&crate::now_playing::NowPlaying::new());
+
+    // The connection goes while the album is open and another one plays.
+    other
+        .imp()
+        .play_buttons
+        .get()
+        .ok_or("no Play")?
+        .0
+        .emit_clicked();
+    let page = open_album(&main, "al")?;
+    run_until(LONG, || player.is_playing() && stars(&main) == 4);
+    server_buttons_are(&main, &page, true)?;
+    crate::reconnect::set_offline(true);
+    server_buttons_are(&main, &page, false).map_err(|e| format!("lost: {e}"))?;
+    crate::reconnect::set_offline(false);
+    server_buttons_are(&main, &page, true).map_err(|e| format!("back: {e}"))?;
+    let account = music.client().server_key();
+    let (_, queue) = player.queue_to_save().ok_or("no queue")?;
+    crate::library::save_queue(&account, &queue).map_err(|e| e.to_string())?;
+    player.reset();
+    window.destroy();
+
+    // The next start, the server gone.
+    let main = MainView::new();
+    let window = self::window(&main);
+    let card = crate::now_playing::NowPlaying::new();
+    main.set_now_playing(&card);
+    main.load_cached(account.clone());
+    main.show_offline_message("gone");
+    let page = open_album(&main, "al")?;
+    run_until(LONG, || player.current().is_some() && stars(&main) == 4);
+    server_buttons_are(&main, &page, false).map_err(|e| format!("started offline: {e}"))?;
+    connect(&main, &music);
+    let on = || server_buttons_are(&main, &page, true);
+    run_until(LONG, || on().is_ok());
+    on().map_err(|e| format!("connected: {e}"))?;
+
+    // The player's star reaches the server, though it was made without it.
+    let current = player.current().ok_or("nothing in the player")?.id;
+    let star = card.imp().star_slot.child();
+    let star = star.and_downcast::<gtk::ToggleButton>();
+    let star = star.ok_or("no star in the player")?;
+    star.emit_clicked();
+    let kept = run_until(LONG, || {
+        let song = crate::library::load_song(&account, &current);
+        song.is_ok_and(|song| song.is_some_and(|song| song.starred.is_some()))
+    });
+    player.reset();
+    window.destroy();
+    check(kept, "the player's star did nothing")
 }
 
 fn a_downloaded_playlist_plays_after_an_offline_start() -> Outcome {

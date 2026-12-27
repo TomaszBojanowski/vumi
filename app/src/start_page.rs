@@ -527,6 +527,19 @@ impl StartPage {
                 }
             });
         }
+        {
+            let radio = self.imp().similar_radio.downgrade();
+            crate::reconnect::watch_offline(move |offline| {
+                let Some(radio) = radio.upgrade() else {
+                    return false;
+                };
+                if offline {
+                    crate::a11y::pass_focus_on(&radio);
+                }
+                radio.set_sensitive(!offline);
+                true
+            });
+        }
         // The shelf goes while the server gives no similar songs, and comes
         // back when a sync finds it gives them again (similar.rs).
         {
