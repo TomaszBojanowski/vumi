@@ -1,7 +1,7 @@
 //! Tests with a real playbin: it plays a silent WAV from a local HTTP server
 //! into a fakesink, with the settings kept in memory, so nothing outside the
-//! test changes. Each test runs its scenarios in turn; a scenario lives next to
-//! the code it tests.
+//! test changes. One test runs every scenario in turn;
+//! each scenario lives next to the code it tests.
 
 use gtk::gio::prelude::*;
 use gtk::glib;
@@ -20,44 +20,6 @@ pub(crate) static ONE_AT_A_TIME: std::sync::Mutex<()> = std::sync::Mutex::new(()
 
 #[test]
 fn scenarios_with_a_real_playbin() {
-    with_a_fake_sink(|certificates, failures| {
-        crate::resume::tests::only_albums_played_as_albums_go_into_the_history_and_keep_their_place(
-            failures,
-        );
-        crate::resume::tests::a_queue_comes_back_stopped_where_it_was(failures);
-        crate::player::tests::a_failed_stream_says_why_and_play_goes_on_from_there(failures);
-        crate::player::tests::offline_leaves_the_queue_and_the_track_as_they_were(failures);
-        crate::player::tests::a_jump_offline_leaves_the_track_where_it_was(failures);
-        crate::player::tests::a_finished_listen_waits_for_the_server(failures);
-        crate::player::tests::a_finished_listen_waits_while_a_proxy_has_no_server(failures);
-        crate::player::tests::a_listen_goes_on_after_a_failed_stream(failures);
-        crate::player::tests::repeat_keeps_endless_radio_out(failures);
-        crate::player::tests::what_is_done_while_endless_radio_waits_counts(failures);
-        crate::player::tests::a_stream_never_goes_from_https_to_http(certificates, failures);
-        crate::player::tests::a_changed_certificate_lets_only_what_has_come_play(
-            certificates,
-            failures,
-        );
-        crate::player::tests::lower_quality_can_be_sought_once_the_server_has_it(failures);
-        crate::certificate::tests::the_trusted_certificate_is_kept_until_it_is_not_needed(
-            certificates,
-            failures,
-        );
-    });
-}
-
-#[test]
-fn downloads_with_a_real_playbin() {
-    with_a_fake_sink(|_, failures| {
-        // As in the app: the queue is kept as it plays.
-        crate::resume::watch();
-        crate::downloads::tests::downloads_play_without_the_server(failures);
-        crate::downloads::tests::the_queue_passes_over_what_is_not_here(failures);
-        crate::downloads::tests::only_whole_songs_are_kept(failures);
-    });
-}
-
-fn with_a_fake_sink(scenarios: impl FnOnce(&tls::Certificates, &mut Vec<String>)) {
     let _alone = ONE_AT_A_TIME.lock();
     let _schemas = settings_in_memory();
     // SAFETY: as in settings_in_memory(), which has just run.
@@ -69,7 +31,31 @@ fn with_a_fake_sink(scenarios: impl FnOnce(&tls::Certificates, &mut Vec<String>)
         .expect("report-listens cannot be set");
     crate::player::get().use_fake_sink();
     let mut failures = Vec::new();
-    scenarios(&certificates, &mut failures);
+    crate::resume::tests::only_albums_played_as_albums_go_into_the_history_and_keep_their_place(
+        &mut failures,
+    );
+    crate::resume::tests::a_queue_comes_back_stopped_where_it_was(&mut failures);
+    crate::player::tests::a_failed_stream_says_why_and_play_goes_on_from_there(&mut failures);
+    crate::player::tests::offline_leaves_the_queue_and_the_track_as_they_were(&mut failures);
+    crate::player::tests::a_jump_offline_leaves_the_track_where_it_was(&mut failures);
+    crate::player::tests::a_finished_listen_waits_for_the_server(&mut failures);
+    crate::player::tests::a_finished_listen_waits_while_a_proxy_has_no_server(&mut failures);
+    crate::player::tests::a_listen_goes_on_after_a_failed_stream(&mut failures);
+    crate::player::tests::repeat_keeps_endless_radio_out(&mut failures);
+    crate::player::tests::what_is_done_while_endless_radio_waits_counts(&mut failures);
+    crate::player::tests::a_stream_never_goes_from_https_to_http(&certificates, &mut failures);
+    crate::player::tests::a_changed_certificate_lets_only_what_has_come_play(
+        &certificates,
+        &mut failures,
+    );
+    crate::player::tests::lower_quality_can_be_sought_once_the_server_has_it(&mut failures);
+    crate::downloads::tests::downloads_play_without_the_server(&mut failures);
+    crate::downloads::tests::the_queue_passes_over_what_is_not_here(&mut failures);
+    crate::downloads::tests::only_whole_songs_are_kept(&mut failures);
+    crate::certificate::tests::the_trusted_certificate_is_kept_until_it_is_not_needed(
+        &certificates,
+        &mut failures,
+    );
     if !failures.is_empty() {
         keep_failures(&failures);
     }
