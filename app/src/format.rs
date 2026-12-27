@@ -8,13 +8,17 @@ pub fn clock(seconds: u64) -> String {
     format!("{}:{:02}", seconds / 60, seconds % 60)
 }
 
-/// A total length, rounded to the nearest minute: "47 minutes" for most
-/// albums, "6 h 9 min" for long ones. Any length is at least a minute.
-pub fn long_duration(seconds: u32) -> String {
-    let minutes = match (seconds + 30) / 60 {
+/// A length in whole minutes, the nearest; any length is at least a minute.
+fn whole_minutes(seconds: u32) -> u32 {
+    match (seconds + 30) / 60 {
         0 if seconds > 0 => 1,
         minutes => minutes,
-    };
+    }
+}
+
+/// A total length: "47 minutes" for most albums, "6 h 9 min" for long ones.
+pub fn long_duration(seconds: u32) -> String {
+    let minutes = whole_minutes(seconds);
     if minutes < 60 {
         // Translators: {n} is a number of minutes.
         ngettext("{n} minute", "{n} minutes", minutes).replace("{n}", &minutes.to_string())
@@ -23,10 +27,9 @@ pub fn long_duration(seconds: u32) -> String {
     }
 }
 
-/// A duration in few characters, a started minute counted as a whole one:
-/// "12 min", "1 h 5 min".
+/// A duration in few characters: "12 min", "1 h 5 min".
 pub fn short_duration(seconds: u32) -> String {
-    let minutes = seconds.div_ceil(60);
+    let minutes = whole_minutes(seconds);
     if minutes < 60 {
         // Translators: a short duration in minutes, e.g. "12 min".
         gettext("{n} min").replace("{n}", &minutes.to_string())
@@ -160,13 +163,17 @@ mod tests {
     }
 
     #[test]
-    fn short_duration_counts_a_started_minute() {
+    fn short_and_long_durations_round_alike() {
+        // 22:28, an album seen as "22 minutes" on its page and "23 min" in the queue.
+        assert_eq!(long_duration(1348), "22 minutes");
+        assert_eq!(short_duration(1348), "22 min");
         assert_eq!(short_duration(0), "0 min");
         assert_eq!(short_duration(1), "1 min");
-        assert_eq!(short_duration(12 * 60), "12 min");
-        assert_eq!(short_duration(12 * 60 + 1), "13 min");
-        assert_eq!(short_duration(59 * 60 + 1), "1 h 0 min");
-        assert_eq!(short_duration(65 * 60), "1 h 5 min");
+        for seconds in 0..=2 * 3600 {
+            let long = long_duration(seconds);
+            let long = long.replace("minutes", "min").replace("minute", "min");
+            assert_eq!(short_duration(seconds), long, "{seconds} s");
+        }
     }
 
     #[test]
