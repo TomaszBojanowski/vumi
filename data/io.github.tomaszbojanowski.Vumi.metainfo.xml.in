@@ -70,7 +70,7 @@
       <image type="source" width="2128" height="1528" scale="2">https://raw.githubusercontent.com/TomaszBojanowski/vumi/v0.5.0/data/screenshots/downloads-light.png</image>
     </screenshot>
     <screenshot>
-      <caption>Offline, you can still browse the library saved on this computer</caption>
+      <caption>Downloaded music still plays offline, and you can browse the whole library</caption>
       <image type="source" width="2128" height="1528" scale="2">https://raw.githubusercontent.com/TomaszBojanowski/vumi/v0.5.0/data/screenshots/offline-light.png</image>
     </screenshot>
     <screenshot environment="gnome:dark">
@@ -102,13 +102,13 @@
       <image type="source" width="2128" height="1528" scale="2">https://raw.githubusercontent.com/TomaszBojanowski/vumi/v0.5.0/data/screenshots/downloads-dark.png</image>
     </screenshot>
     <screenshot environment="gnome:dark">
-      <caption>Offline, you can still browse the library saved on this computer</caption>
+      <caption>Downloaded music still plays offline, and you can browse the whole library</caption>
       <image type="source" width="2128" height="1528" scale="2">https://raw.githubusercontent.com/TomaszBojanowski/vumi/v0.5.0/data/screenshots/offline-dark.png</image>
     </screenshot>
   </screenshots>
 
   <releases>
-    <release version="0.5.0" date="2026-12-26">
+    <release version="0.5.0" date="2026-12-27">
       <description>
         <ul>
           <li>You can now download albums, playlists and your Favorites, and play them without a connection. The download button is next to Play.</li>

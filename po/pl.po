@@ -123,9 +123,9 @@ msgstr "Pobrana muzyka, gotowa do odtwarzania bez połączenia"
 
 #: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:73
 #: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:105
-msgid "Offline, you can still browse the library saved on this computer"
+msgid "Downloaded music still plays offline, and you can browse the whole library"
 msgstr ""
-"Bez połączenia nadal można przeglądać bibliotekę zapisaną na tym komputerze"
+"Bez połączenia pobrana muzyka nadal gra, a całą bibliotekę można przeglądać"
 
 #: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:114
 msgid ""
