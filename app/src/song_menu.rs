@@ -170,7 +170,7 @@ pub(crate) fn install_actions(row: &gtk::Widget, current: &Current) {
             }
         }),
     );
-    add(
+    let add_to_playlist = add(
         "add-to-playlist",
         Box::new(|row, song, client| match client {
             Some(client) => choose_playlist(row, song, client),
@@ -193,23 +193,24 @@ pub(crate) fn install_actions(row: &gtk::Widget, current: &Current) {
             ),
         }),
     );
-    favorites::follow_connection(&favorite);
     let download = add(
         "download",
         Box::new(|row, song, _| crate::download_button::download_song(row, song)),
     );
-    favorites::follow_connection(&download);
     add(
         "remove-download",
         Box::new(|row, song, _| crate::download_button::remove_song(row, song.id)),
     );
-    add(
+    let play_similar = add(
         "play-similar",
         Box::new(|row, song, client| match client {
             Some(client) => play_radio(row, client, song, || {}),
             None => crate::cannot_play(row),
         }),
     );
+    for action in [add_to_playlist, favorite, download, play_similar] {
+        favorites::follow_connection(&action);
+    }
     add(
         "go-to-album",
         Box::new(|row, song, _| {

@@ -492,13 +492,13 @@ impl ResultsView {
 
     /// The ⋮ menu's first section on a playlist whose songs can be changed:
     /// Move Up (not on the first song), Move Down (not on the last) and
-    /// Remove from Playlist. Dimmed while changes cannot be made.
+    /// Remove from Playlist. Dimmed while there is no connection.
     fn playlist_section(&self, row: &SongRow) -> Option<gio::Menu> {
         let imp = self.imp();
         imp.editing.borrow().as_ref()?;
         let index = Self::index_of(row)?;
         let count = imp.songs.borrow().as_ref().map_or(0, |songs| songs.len());
-        let actions = row.list_actions().unwrap_or_else(|| {
+        if row.list_actions().is_none() {
             let actions = gio::SimpleActionGroup::new();
             for name in ["move-up", "move-down", "remove"] {
                 let action = gio::SimpleAction::new(name, None);
@@ -519,19 +519,11 @@ impl ResultsView {
                         _ => {}
                     }
                 });
+                crate::favorites::follow_connection(&action);
                 actions.add_action(&action);
             }
             row.insert_action_group("playlist", Some(&actions));
             row.set_list_actions(&actions);
-            actions
-        });
-        for name in ["move-up", "move-down", "remove"] {
-            if let Some(action) = actions
-                .lookup_action(name)
-                .and_downcast::<gio::SimpleAction>()
-            {
-                action.set_enabled(imp.edits_on.get());
-            }
         }
         let section = gio::Menu::new();
         if index > 0 {

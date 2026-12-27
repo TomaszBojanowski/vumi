@@ -191,8 +191,8 @@ const SCENARIOS: &[Scenario] = &[
         what_needs_the_server_waits_for_the_connection,
     ),
     (
-        "Add to Favorites in the menus of songs waits for the connection",
-        the_menus_favorite_waits_for_the_connection,
+        "what needs the server in the menus of songs waits for the connection",
+        what_needs_the_server_in_the_menus_waits_for_the_connection,
     ),
     (
         "a downloaded playlist opens and plays after a start without the server",
@@ -267,6 +267,8 @@ struct State {
     scanned: Option<u32>,
     /// How many covers were asked for.
     covers: u32,
+    /// The server gives songs similar to any.
+    similar: bool,
 }
 
 impl Music {
@@ -284,6 +286,7 @@ impl Music {
                 playlist_gone: false,
                 scanned: None,
                 covers: 0,
+                similar: false,
             })),
         };
         let state = music.state.clone();
@@ -432,6 +435,12 @@ fn answer(mut stream: TcpStream, state: &Mutex<State>) {
                     .collect::<Vec<_>>()
             )
         ),
+        "getSimilarSongs" if state.similar => {
+            format!(
+                r#","similarSongs":{{"song":[{}]}}"#,
+                songs_json(&["t1".into()])
+            )
+        }
         "getArtistInfo2" => format!(r#","artistInfo2":{{"biography":"{about}"}}"#),
         "getAlbumInfo2" => format!(r#","albumInfo":{{"notes":"{about}"}}"#),
         _ => String::new(),
@@ -1896,9 +1905,15 @@ fn what_needs_the_server_waits_for_the_connection() -> Outcome {
     check(kept, "the player's star did nothing")
 }
 
-fn the_menus_favorite_waits_for_the_connection() -> Outcome {
-    let music = Music::start(&["s1"]);
+fn what_needs_the_server_in_the_menus_waits_for_the_connection() -> Outcome {
+    let music = Music::start(&["s1", "s2"]);
+    music.set(|state| state.similar = true);
     let (window, main) = synced_view(&music)?;
+    crate::similar::check(music.client(), vec!["s1".into()]);
+    check(
+        run_until(LONG, crate::similar::available),
+        "no similar songs",
+    )?;
     let songs = crate::library::load_album_songs(&music.client().server_key(), "al");
     let songs = songs.map_err(|e| e.to_string())?;
     let player = crate::player::get();
@@ -1923,29 +1938,49 @@ fn the_menus_favorite_waits_for_the_connection() -> Outcome {
             .find(in_row)
             .and_downcast::<gtk::Button>()
     };
-    let lists = [("the queue", queue), ("a playlist", playlist.upcast())];
-    for (name, list) in lists {
+    let of_any = [
+        "Add to Favorites",
+        "Add to Playlist…",
+        "Download",
+        "Play Similar",
+    ];
+    let of_playlist = ["Move Down", "Remove from Playlist"];
+    let lists = [
+        ("the queue", queue, of_any.to_vec()),
+        (
+            "a playlist",
+            playlist.upcast(),
+            [&of_any[..], &of_playlist].concat(),
+        ),
+    ];
+    for (name, list, needing) in lists {
         run_until(LONG, || of_song(&list).is_some());
         let more = of_song(&list).ok_or_else(|| format!("{name}: no menu"))?;
         more.emit_clicked();
         let open = || all(&list, &|w| w.is::<gtk::PopoverMenu>() && w.is_visible());
         run_until(LONG, || !open().is_empty());
-        let item = || {
-            let popover = open().into_iter().next()?;
-            let items = all(&popover, &|w| {
-                w.downcast_ref::<gtk::Label>()
-                    .is_some_and(|label| label.text() == "Add to Favorites")
-            });
-            Some(items.first()?.is_sensitive())
+        let on = |on: bool| -> Outcome {
+            for text in &needing {
+                let items: Vec<bool> = open()
+                    .iter()
+                    .flat_map(|popover| all(popover, &|w| w.is::<gtk::Label>()))
+                    .filter_map(|label| label.downcast::<gtk::Label>().ok())
+                    .filter(|label| label.text() == *text)
+                    .map(|label| label.is_sensitive())
+                    .collect();
+                check(
+                    items == [on],
+                    format!("{name}, {text}: {items:?}, not {on}"),
+                )?;
+            }
+            Ok(())
         };
-        check(item() == Some(true), format!("{name}: {:?}", item()))?;
+        on(true)?;
         crate::reconnect::set_offline(true);
-        check(
-            item() == Some(false),
-            format!("{name}, offline: {:?}", item()),
-        )?;
+        let offline = on(false);
         crate::reconnect::set_offline(false);
-        check(item() == Some(true), format!("{name}, back: {:?}", item()))?;
+        offline?;
+        on(true)?;
         for popover in open() {
             popover.set_visible(false);
         }
