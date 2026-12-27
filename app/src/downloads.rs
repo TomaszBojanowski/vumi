@@ -24,9 +24,6 @@ const NOT_FOUND: i32 = 70;
 /// without it.
 const TRIES: u32 = 3;
 
-/// Bytes a second of a download while the song that plays is still coming.
-const WHILE_LOADING: f64 = 16_000.0;
-
 /// How long to wait after a song that broke off: the main view asks the server
 /// meanwhile whether it is still there.
 const RETRY_DELAY: Duration = Duration::from_secs(5);
@@ -764,12 +761,6 @@ async fn receive(
         (&part.file)
             .write_all(piece.as_ref())
             .map_err(Failure::Disk)?;
-        // On a slow connection the music that plays comes first. A pause
-        // without a byte could make the server hang up.
-        if crate::player::is_loading() {
-            let bytes = piece.as_ref().len() as f64;
-            tokio::time::sleep(Duration::from_secs_f64(bytes / WHILE_LOADING)).await;
-        }
     }
     // Without a length nobody has noticed if the server stopped halfway.
     if download.length().is_none() {
@@ -1110,37 +1101,6 @@ pub(crate) mod tests {
 
         player.reset();
         server.set_up(true);
-        log_out();
-        run_until(LONG, || entries().is_empty());
-    }
-
-    /// With a real playbin (playbin_tests.rs runs it): a download gives way to
-    /// the song that plays until that has come whole.
-    pub(crate) fn music_comes_before_downloads(failures: &mut Vec<String>) {
-        let (server, client) = account();
-        let player = player::get();
-        add(album("b", &["d2"]), false);
-        run_until(LONG, || is_here("b"));
-        let d2 = file("d2").expect("d2 is here");
-        server.set_paced(true);
-        player.play(client, vec![song("d3")].into(), 0, QueueOf::Songs);
-        run_until(LONG, || player.is_playing());
-        add(album("a", &["d1"]), false);
-        run_until(Duration::from_secs(5), || false);
-        // The server sends 32 000 bytes a second.
-        let folder = std::fs::read_dir(d2.parent().expect("a folder")).expect("no folder");
-        let others = folder.flatten().filter(|file| file.path() != d2);
-        let size = |file: std::fs::DirEntry| file.metadata().map_or(0, |file| file.len());
-        let come: u64 = others.map(size).sum();
-        player.stop();
-        server.set_paced(false);
-        let whole = run_until(LONG, || is_here("a"));
-        if !(1..120_000).contains(&come) || !whole {
-            failures.push(format!(
-                "music before downloads: {come} bytes came in 5 s, then whole {whole}"
-            ));
-        }
-        player.reset();
         log_out();
         run_until(LONG, || entries().is_empty());
     }

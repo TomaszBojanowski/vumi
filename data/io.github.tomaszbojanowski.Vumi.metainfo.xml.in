@@ -113,8 +113,6 @@
         <ul>
           <li>You can now download single songs from their menu. They are in Downloads, under Songs.</li>
           <li>Without a connection, the play queue skips songs that are not downloaded.</li>
-          <li>The song that is playing now loads whole right away, so it can play to the end even if the connection drops.</li>
-          <li>Downloads make way for the song that is playing while it loads.</li>
           <li>The play queue and album pages now show the same length for the same songs.</li>
           <li>The Tab key now reaches the songs when a search finds nothing but songs.</li>
         </ul>

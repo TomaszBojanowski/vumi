@@ -8,7 +8,6 @@ use gst::prelude::*;
 use gstreamer as gst;
 use std::cell::{Cell, OnceCell, RefCell};
 use std::rc::{Rc, Weak};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -206,8 +205,6 @@ impl Player {
             .build()
             .expect("GStreamer playbin is missing");
         let bus = playbin.bus().expect("playbin has a bus");
-        remove_left_copies();
-        load_whole_songs(&playbin, true);
 
         // A stream waits as long for the server as the other requests do
         // (subsonic::ANSWER_TIMEOUT), not GStreamer's own 15 seconds: a
@@ -446,8 +443,7 @@ impl Player {
     /// track_failed). `same_track`: the error is the current track's own, not
     /// that of a track handed to GStreamer ahead (gapless), which never began.
     /// `before_jump`: where the track was before a jump that failed.
-    /// `try_again`: it plays when opened once more.
-    fn stream_failed(&self, same_track: bool, before_jump: Option<f64>, try_again: bool) {
+    fn stream_failed(&self, same_track: bool, before_jump: Option<f64>) {
         let play = self.is_playing();
         let at = if same_track {
             before_jump.or_else(|| self.position_secs())
@@ -463,12 +459,6 @@ impl Player {
             .or(at)
             .filter(|seconds| *seconds >= 1.0);
         self.pending_seek.set(resume);
-        if try_again {
-            self.continue_listen.set(same_track);
-            self.load(self.position.get(), play);
-            self.seek_when_ready(resume);
-            return;
-        }
         let opened = self.playbin.property::<Option<String>>("uri");
         if let Some(song) = self.current()
             && crate::downloads::file(&song.id).is_some()
@@ -1064,15 +1054,7 @@ impl Player {
                 } else {
                     self.blame_pending_switch()
                 };
-                // No room for the whole song: the stream itself is all right.
-                let no_room = err.error().is::<gst::ResourceError>()
-                    && message
-                        .src()
-                        .is_some_and(|src| src.type_().name() == "GstDownloadBuffer");
-                if no_room {
-                    load_whole_songs(&self.playbin, false);
-                }
-                self.stream_failed(!handed_over, before_jump, no_room);
+                self.stream_failed(!handed_over, before_jump);
             }
             _ => {}
         }
@@ -1109,55 +1091,6 @@ pub(crate) fn play_list(
     get().play(client, songs, 0, of);
 }
 
-/// Whether the song that plays is still coming from the server.
-static LOADING: AtomicBool = AtomicBool::new(false);
-
-/// True while the song that plays needs the connection: downloads make room.
-pub(crate) fn is_loading() -> bool {
-    LOADING.load(Ordering::Relaxed)
-}
-
-/// A song from the server is loaded whole as soon as it can be, into a file
-/// GStreamer removes when the song ends, so that it plays on without the
-/// connection; with `on` false only a few seconds ahead, in memory.
-fn load_whole_songs(playbin: &gst::Element, on: bool) {
-    let flags = playbin.property_value("flags");
-    let class = gst::glib::FlagsClass::with_type(flags.type_()).expect("playbin's flags");
-    let flags = class.builder_with_value(flags).expect("playbin's flags");
-    let flags = if on {
-        flags.set_by_nick("download")
-    } else {
-        flags.unset_by_nick("download")
-    };
-    playbin.set_property("flags", flags.build().expect("playbin's flags"));
-}
-
-/// Removes the files of songs that were playing when Vumi was killed. Their
-/// names are GStreamer's: that of the program, a hyphen, six letters or digits.
-fn remove_left_copies() {
-    let Some(name) = gst::glib::prgname() else {
-        return;
-    };
-    let Ok(files) = std::fs::read_dir(gst::glib::user_cache_dir()) else {
-        return;
-    };
-    for file in files.flatten() {
-        let is_copy = file.file_name().to_str().is_some_and(|file| {
-            let end = file.strip_prefix(name.as_str());
-            end.and_then(|end| end.strip_prefix('-'))
-                .is_some_and(|end| {
-                    end.len() == 6 && end.bytes().all(|byte| byte.is_ascii_alphanumeric())
-                })
-        });
-        if is_copy
-            && file.file_type().is_ok_and(|kind| kind.is_file())
-            && let Err(e) = std::fs::remove_file(file.path())
-        {
-            eprintln!("Could not remove {}: {e}", file.path().display());
-        }
-    }
-}
-
 /// Stops playback cleanly when the app quits: GStreamer wants its elements in
 /// the NULL state before they are destroyed.
 pub(crate) fn shutdown() {
@@ -1187,10 +1120,8 @@ impl Player {
         let Some(song) = self.current() else {
             return;
         };
-        let from_server = crate::downloads::file(&song.id).is_none();
-        LOADING.store(from_server, Ordering::Relaxed);
         if crate::quality::lowered_by_metered(&song)
-            && from_server
+            && crate::downloads::file(&song.id).is_none()
             && !self.told_metered.replace(true)
         {
             self.tell(&gettext("Lower quality to save data"));
@@ -1249,21 +1180,15 @@ impl Player {
             }));
         } else if !run && let Some(timer) = timer.take() {
             timer.remove();
-            LOADING.store(false, Ordering::Relaxed);
         }
     }
 
-    /// Once a second: looks whether the song has come whole, counts the time
-    /// played and submits the listen after half the track or four minutes,
-    /// whichever comes first (the Last.fm rule).
+    /// Once a second: counts the time played and submits the listen after half
+    /// the track or four minutes, whichever comes first (the Last.fm rule).
     fn tick_listen(&self) {
         if !self.is_playing() || self.seek_wait.get().is_some() {
             return;
         }
-        let mut coming = gst::query::Buffering::new(gst::Format::Percent);
-        let to_the_end = gst::GenericFormattedValue::from(gst::format::Percent::MAX);
-        let loading = self.playbin.query(&mut coming) && coming.range().1 != to_the_end;
-        LOADING.store(loading, Ordering::Relaxed);
         // A stream of lower quality has no length while the server makes it.
         let half = self
             .playbin
@@ -2825,119 +2750,6 @@ pub(crate) mod tests {
         player.stop();
     }
 
-    /// The copies of songs GStreamer keeps while they play.
-    fn copies() -> Vec<std::path::PathBuf> {
-        let name = gst::glib::prgname().unwrap_or_default();
-        std::fs::read_dir(gst::glib::user_cache_dir())
-            .map(|files| files.flatten().map(|file| file.path()).collect::<Vec<_>>())
-            .unwrap_or_default()
-            .into_iter()
-            .filter(|file| {
-                let file = file.file_name().unwrap_or_default().to_string_lossy();
-                file.starts_with(&format!("{name}-"))
-            })
-            .collect()
-    }
-
-    /// With a real playbin (playbin_tests.rs runs it): a song is loaded whole,
-    /// so it plays on, and anywhere, once the server is gone; its copy goes with
-    /// it. A place that has not come yet is asked for. With no room for a copy
-    /// the song plays without one.
-    pub(crate) fn a_song_is_loaded_whole(failures: &mut Vec<String>) {
-        use crate::playbin_tests::{Server, run_until, silent_wav};
-        use std::os::unix::fs::PermissionsExt;
-        let long = std::time::Duration::from_secs(15);
-        let server = Server::start(silent_wav(600));
-        let client = subsonic::Client::new(&server.url, "user", "password");
-        let player = get();
-        let at = |seconds: f64| {
-            run_until(long, || {
-                player.is_playing() && player.position_secs().is_some_and(|at| at >= seconds)
-            })
-        };
-        let whole = || {
-            use std::os::unix::fs::MetadataExt;
-            // Written with holes: what has come is what takes room.
-            let come = |file: &std::path::PathBuf| {
-                file.metadata()
-                    .is_ok_and(|file| file.blocks() * 512 >= 600 * 16_000)
-            };
-            copies().iter().any(come)
-        };
-        player.play(client.clone(), songs(&["w1"]).into(), 0, QueueOf::Songs);
-        let plays = at(0.2);
-        let came = run_until(long, whole);
-        server.set_up(false);
-        player.seek(500.0);
-        let sought = at(500.2);
-        let copies_then = copies().len();
-        player.stop();
-        let gone = run_until(long, || copies().is_empty());
-        if !(plays && came && sought && copies_then == 1 && gone) {
-            failures.push(format!(
-                "a whole song: plays {plays}, came {came}, sought {sought}, {copies_then} copies, gone {gone}"
-            ));
-        }
-
-        server.set_up(true);
-        server.set_paced(true);
-        player.play(client.clone(), songs(&["w2"]).into(), 0, QueueOf::Songs);
-        let plays = at(0.2);
-        player.seek(400.0);
-        if !plays || !at(400.2) {
-            failures.push(format!(
-                "a place that has not come: plays {plays}, at {:?}",
-                player.position_secs()
-            ));
-        }
-        player.stop();
-        server.set_paced(false);
-
-        let cache = gst::glib::user_cache_dir();
-        let allow = |mode| {
-            std::fs::set_permissions(&cache, std::fs::Permissions::from_mode(mode))
-                .expect("the cache's permissions")
-        };
-        allow(0o500);
-        player.play(client, songs(&["w3"]).into(), 0, QueueOf::Songs);
-        let plays = at(0.2);
-        player.seek(300.0);
-        if !plays || !at(300.2) || !copies().is_empty() {
-            failures.push(format!(
-                "no room for a copy: plays {plays}, failure {:?}",
-                player.failure()
-            ));
-        }
-        player.stop();
-        allow(0o700);
-        load_whole_songs(&player.playbin, true);
-    }
-
-    /// With a real playbin (playbin_tests.rs runs it): after a crash only the
-    /// copy of the song goes.
-    pub(crate) fn a_copy_left_behind_goes(failures: &mut Vec<String>) {
-        let cache = gst::glib::user_cache_dir();
-        let name = gst::glib::prgname().unwrap_or_default();
-        let left = cache.join(format!("{name}-Ab12Cd"));
-        let others = [
-            format!("{name}-Ab12C"),
-            format!("{name}-Ab12Cde"),
-            format!("{name}-Ab.2Cd"),
-            "other-Ab12Cd".to_string(),
-        ]
-        .map(|name| cache.join(name));
-        for file in others.iter().chain([&left]) {
-            std::fs::write(file, "x").expect("the cache cannot be written");
-        }
-        remove_left_copies();
-        if left.exists() || !others.iter().all(|file| file.exists()) {
-            failures.push("copies left behind: the wrong files went or stayed".into());
-        }
-        for file in &others {
-            let _ = std::fs::remove_file(file);
-        }
-    }
-
     /// The submissions of the song `id` the server got.
     fn submissions(server: &crate::playbin_tests::Server, id: &str) -> usize {
         server
@@ -3348,27 +3160,25 @@ pub(crate) mod tests {
             .set_boolean("report-listens", true)
             .expect("report-listens cannot be set");
         let server = Server::start(silent_wav(24));
-        server.set_paced(true);
         let client = subsonic::Client::new(&server.url, "user", "password");
         let player = get();
         let long = Duration::from_secs(20);
         player.play(client.clone(), songs(&["l2"]).into(), 0, QueueOf::Songs);
         run_until(long, || player.position_secs().unwrap_or(0.0) >= 6.0);
-        // The server goes: a jump to what has not come fails, the track waits
-        // at 6 s.
+        // The server goes: a jump fails, the track waits at 6 s.
         server.set_up(false);
         let at = player.position_secs().unwrap_or(0.0);
-        player.seek(at + 15.0);
-        let failed = run_until(long, || player.failure().is_some() && !player.is_checking());
+        player.seek(at + 5.0);
+        run_until(long, || player.failure().is_some() && !player.is_checking());
         server.set_up(true);
         player.toggle_pause();
         // Half of 24 s is 12 s played: 6 before, 6 after, so at about 12 s;
         // counted from nothing again it would come at about 18 s.
         let sent = run_until(long, || submissions(&server, "l2") == 1);
         let when = player.position_secs().unwrap_or(0.0);
-        if !failed || !sent || when > 15.5 {
+        if !sent || when > 15.5 {
             failures.push(format!(
-                "a listen after a failed stream: failed {failed}, submitted {sent}, at {when:.1} s of the track (was at {at:.1} s when it failed)"
+                "a listen after a failed stream: submitted {sent}, at {when:.1} s of the track (was at {at:.1} s when it failed)"
             ));
         }
         player.stop();

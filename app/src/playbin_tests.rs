@@ -39,8 +39,6 @@ fn scenarios_with_a_real_playbin() {
             failures,
         );
         crate::player::tests::lower_quality_can_be_sought_once_the_server_has_it(failures);
-        crate::player::tests::a_song_is_loaded_whole(failures);
-        crate::player::tests::a_copy_left_behind_goes(failures);
         crate::certificate::tests::the_trusted_certificate_is_kept_until_it_is_not_needed(
             certificates,
             failures,
@@ -55,7 +53,6 @@ fn downloads_with_a_real_playbin() {
         crate::resume::watch();
         crate::downloads::tests::downloads_play_without_the_server(failures);
         crate::downloads::tests::the_queue_passes_over_what_is_not_here(failures);
-        crate::downloads::tests::music_comes_before_downloads(failures);
         crate::downloads::tests::only_whole_songs_are_kept(failures);
     });
 }
