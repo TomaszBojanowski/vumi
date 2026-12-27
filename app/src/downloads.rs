@@ -814,7 +814,7 @@ fn seconds_of(path: &Path) -> Option<u64> {
 pub(crate) mod tests {
     use super::*;
     use crate::playbin_tests::{Lower, Server, run_until, silent_wav};
-    use crate::player::{self, QueueOf};
+    use crate::player::{self, Player, QueueOf};
 
     const LONG: Duration = Duration::from_secs(20);
 
@@ -1096,6 +1096,17 @@ pub(crate) mod tests {
             "the next one never came",
             plays(4) && told.borrow().is_empty(),
         );
+        for (step, what) in [
+            (
+                Player::previous as fn(&Player),
+                "Previous before Vumi knows",
+            ),
+            (Player::next, "Next before Vumi knows"),
+        ] {
+            let there = player.position();
+            step(&player);
+            check(what, plays(5 - there) && told.borrow().is_empty());
+        }
 
         player.reset();
         server.set_up(true);

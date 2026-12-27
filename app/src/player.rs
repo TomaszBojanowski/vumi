@@ -88,6 +88,9 @@ pub(crate) struct Player {
     /// The queue as it was before the user started another track, kept until
     /// that track plays: if the server turns out to be gone, it comes back.
     undo: RefCell<Option<Undo>>,
+    /// The user's last command was this step in the queue: if the server turns
+    /// out to be gone, the nearest downloaded track is played instead.
+    step: Cell<Option<Step>>,
     /// A jump by hand on its way: where the track was before it. If the
     /// stream fails before the jump lands (the server gone), the track stays
     /// there.
@@ -295,6 +298,7 @@ impl Player {
                 waits_for_server: Cell::new(false),
                 continue_listen: Cell::new(false),
                 undo: RefCell::new(None),
+                step: Cell::new(None),
                 jumped_from: Cell::new(None),
                 original: Cell::new(false),
                 seek_wait: Cell::new(None),
@@ -480,8 +484,15 @@ impl Player {
             }
             return;
         }
+        // A track that did not come by itself or by such a step is one the
+        // user chose, or it broke off: it waits.
+        let step = if same_track {
+            self.step.get().filter(|_| self.is_starting())
+        } else {
+            (repeat_mode() != "track").then_some(Step::Next)
+        };
         if crate::reconnect::is_offline() {
-            if same_track || !self.pass_over(play) {
+            if !self.pass_over(step, play) {
                 self.server_gone();
             }
             return;
@@ -510,7 +521,7 @@ impl Player {
             }
             match answer {
                 Ok(Err(e)) if e.is_connection() => {
-                    if !same_track && player.pass_over(play) {
+                    if player.pass_over(step, play) {
                         crate::reconnect::server_lost();
                     } else {
                         player.server_gone();
@@ -607,6 +618,7 @@ impl Player {
     fn new_command(&self) {
         self.command.set(self.command.get() + 1);
         self.continue_listen.set(false);
+        self.step.set(None);
     }
 
     /// Replaces the queue with `songs`, started as `of`, and starts playing
@@ -851,6 +863,7 @@ impl Player {
         }
         self.new_command();
         if next < self.queue.borrow().len() {
+            self.step.set(Some(Step::Next));
             self.keep_undo();
             self.play_at(next);
         }
@@ -865,13 +878,11 @@ impl Player {
             self.seek(0.0);
             return;
         }
-        let queue = self.queue();
-        let previous = (0..position)
-            .rev()
-            .find(|index| crate::downloads::can_play(&queue[*index].id))
-            .unwrap_or(position - 1);
+        let previous = self.last_before(position, crate::downloads::can_play);
+        let previous = previous.unwrap_or(position - 1);
         if !self.needs_server_at(previous) {
             self.new_command();
+            self.step.set(Some(Step::Previous));
             self.keep_undo();
             self.play_at(previous);
         }
@@ -1563,6 +1574,13 @@ fn is_current(active: bool, position: usize, current: Option<&str>, clicked: &Cl
         }
 }
 
+/// A step in the queue.
+#[derive(Clone, Copy)]
+enum Step {
+    Next,
+    Previous,
+}
+
 /// The first track from `index` on that `can_play`, in a queue of `len`
 /// tracks; with `repeats`, past the end the search goes on from the first. If
 /// none can, the track at `index` itself; `len` means the end.
@@ -1662,6 +1680,12 @@ impl Player {
         playable_from(index, queue.len(), repeat_mode() == "queue", |index| {
             can_play(&queue[index].id)
         })
+    }
+
+    /// The nearest track before `index` that `can_play`.
+    fn last_before(&self, index: usize, can_play: impl Fn(&str) -> bool) -> Option<usize> {
+        let queue = self.queue.borrow();
+        (0..index).rev().find(|index| can_play(&queue[*index].id))
     }
 
     /// Repeat or the connection changed: the track handed to GStreamer ahead
@@ -1886,20 +1910,23 @@ impl Player {
         true
     }
 
-    /// The server went away before the current track, which came by itself,
-    /// began: the nearest downloaded one takes its place. False if there is none.
-    fn pass_over(&self, play: bool) -> bool {
-        if repeat_mode() == "track" {
-            return false;
-        }
+    /// The server went away before the current track, which `step` led to,
+    /// began: the nearest downloaded one that way takes its place. False if
+    /// there is none, or no step.
+    fn pass_over(&self, step: Option<Step>, play: bool) -> bool {
         let is_here = |id: &str| crate::downloads::file(id).is_some();
-        let next = self.first_from(self.position.get(), is_here);
-        let song = self.queue.borrow().get(next).cloned();
-        if !song.is_some_and(|song| is_here(&song.id)) {
-            return false;
+        let at = self.position.get();
+        let index = match step {
+            Some(Step::Next) => Some(self.first_from(at, is_here)),
+            Some(Step::Previous) => self.last_before(at, is_here),
+            None => None,
+        };
+        let queue = self.queue();
+        let index = index.filter(|index| queue.get(*index).is_some_and(|song| is_here(&song.id)));
+        if let Some(index) = index {
+            self.load(index, play);
         }
-        self.load(next, play);
-        true
+        index.is_some()
     }
 
     /// A switch queued for the previous track must not move the queue on.
