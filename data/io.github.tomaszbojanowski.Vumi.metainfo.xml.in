@@ -108,6 +108,13 @@
   </screenshots>
 
   <releases>
+    <release version="0.7.0" date="2026-12-27">
+      <description>
+        <ul>
+          <li>When you stream in lower quality, seeking no longer waits until the server has prepared the whole song. This needs a server with the transcodeOffset extension, such as Navidrome.</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.6.2" date="2026-12-27">
       <description>
         <ul>
