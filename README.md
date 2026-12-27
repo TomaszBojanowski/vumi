@@ -118,7 +118,7 @@ The GNOME runtime it needs comes from Flathub. Update with
 `flatpak update` or in GNOME Software.
 
 You need a Navidrome server, or another server that speaks the Subsonic or
-OpenSubsonic API (tested with Navidrome 0.66).
+OpenSubsonic API (tested with Navidrome 0.66). See [OpenSubsonic support](docs/opensubsonic.md).
 
 **Self-signed certificates:** if your server uses a certificate you created yourself,
 Vumi shows its fingerprint the first time you connect. Compare it with the one on the server:
