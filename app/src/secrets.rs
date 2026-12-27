@@ -31,7 +31,7 @@ pub async fn save_password(server: &str, user: &str, password: &str) -> Result<(
     let keyring = match oo7::Keyring::new().await {
         // Only the file of a sandboxed app gives this error, never the
         // system's keyring.
-        Err(oo7::Error::File(file::Error::IncorrectSecret)) => {
+        Err(oo7::Error::File(e)) if matches!(*e, file::Error::IncorrectSecret) => {
             let key = oo7::ashpd::desktop::secret::retrieve()
                 .await
                 .map_err(file::Error::from)
@@ -54,8 +54,7 @@ pub async fn save_password(server: &str, user: &str, password: &str) -> Result<(
 /// of the file is lost when the system's keyring was made anew; nothing in
 /// the file can be read then, and it would refuse every new password.
 ///
-/// A refused question for the key (the system's keyring stays locked) gives
-/// the same error, with an empty key: the file is good then and stays.
+/// An empty key says nothing about the file: it may be good, so it stays.
 async fn save_over_unreadable(
     path: &Path,
     key: Secret,
@@ -66,10 +65,10 @@ async fn save_over_unreadable(
     if key.is_empty() {
         return Err(file::Error::IncorrectSecret);
     }
-    let keyring = match UnlockedKeyring::load(path, key.clone()).await {
+    let keyring = match UnlockedKeyring::load(path, Some(key.clone())).await {
         Err(file::Error::IncorrectSecret) => {
             tokio::fs::remove_file(path).await?;
-            UnlockedKeyring::load(path, key).await?
+            UnlockedKeyring::load(path, Some(key)).await?
         }
         keyring => keyring?,
     };
@@ -111,7 +110,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("vumi-secrets-{}-{name}", std::process::id()));
         let path = dir.join("default.keyring");
         runtime().block_on(async {
-            let keyring = UnlockedKeyring::load(&path, Secret::text(OLD_KEY))
+            let keyring = UnlockedKeyring::load(&path, Some(Secret::text(OLD_KEY)))
                 .await
                 .unwrap();
             keyring
@@ -136,7 +135,7 @@ mod tests {
     /// The passwords in the file, read with `key`.
     fn passwords(path: &Path, key: &str) -> Vec<String> {
         runtime().block_on(async {
-            let keyring = UnlockedKeyring::load(path, Secret::text(key))
+            let keyring = UnlockedKeyring::load(path, Some(Secret::text(key)))
                 .await
                 .unwrap();
             let items = keyring
@@ -145,7 +144,7 @@ mod tests {
                 .unwrap();
             items
                 .iter()
-                .map(|i| String::from_utf8(i.as_unlocked().secret().to_vec()).unwrap())
+                .map(|i| String::from_utf8(i.secret().to_vec()).unwrap())
                 .collect()
         })
     }
@@ -159,8 +158,8 @@ mod tests {
     }
 
     #[test]
-    fn a_refused_key_leaves_the_file_alone() {
-        let path = saved("refused");
+    fn an_empty_key_leaves_the_file_alone() {
+        let path = saved("empty");
         let before = std::fs::read(&path).unwrap();
         assert!(matches!(save(&path, ""), Err(file::Error::IncorrectSecret)));
         assert_eq!(std::fs::read(&path).unwrap(), before);
