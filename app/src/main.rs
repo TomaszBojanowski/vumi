@@ -341,7 +341,7 @@ fn follow_settings() {
         settings.connect_changed(Some(key), |_, _| crate::player::get().prepare_next());
     }
     // Repeat: the track handed to GStreamer ahead follows at once.
-    settings.connect_changed(Some("repeat"), |_, _| crate::player::get().repeat_changed());
+    settings.connect_changed(Some("repeat"), |_, _| crate::player::get().order_changed());
 }
 
 /// Playback errors appear in the window, not only in the terminal. The same

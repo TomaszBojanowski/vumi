@@ -924,6 +924,98 @@ pub(crate) mod tests {
         }
     }
 
+    /// With a real playbin (playbin_tests.rs runs it): offline the queue passes
+    /// over the songs that are not downloaded, both ways and round, stops when
+    /// none is left, and goes on in order once the server is back.
+    pub(crate) fn the_queue_passes_over_what_is_not_here(failures: &mut Vec<String>) {
+        let (server, client) = account();
+        let player = player::get();
+        let told: Rc<RefCell<Vec<String>>> = Rc::default();
+        {
+            let told = told.clone();
+            player.set_error_handler(move |message| told.borrow_mut().push(message.into()));
+        }
+        add(album("a", &["d1", "d2"]), false);
+        if !run_until(LONG, || is_here("a")) {
+            failures.push("passing over: not downloaded".into());
+            return;
+        }
+        let repeat = |mode: &str| crate::settings().set_string("repeat", mode);
+        let plays = |index: usize| {
+            run_until(LONG, || {
+                player.position() == index
+                    && player.is_playing()
+                    && player.position_secs().is_some_and(|at| at >= 0.2)
+            })
+        };
+        let mut check = |what: &str, right: bool| {
+            if !right {
+                failures.push(format!(
+                    "passing over, {what}: at {}, playing {}, failure {:?}, told {:?}",
+                    player.position(),
+                    player.is_playing(),
+                    player.failure(),
+                    told.borrow()
+                ));
+            }
+            told.borrow_mut().clear();
+        };
+        let songs: Rc<[subsonic::Song]> = ["n1", "d1", "n2", "n3", "d2", "n4"].map(song).into();
+        player.play(client.clone(), songs, 1, QueueOf::Songs);
+        check("the start", plays(1));
+
+        server.set_up(false);
+        reconnect::set_offline(true);
+        player.seek(22.5);
+        check("the end of a song", plays(4) && told.borrow().is_empty());
+        player.previous();
+        check("Previous", plays(1) && told.borrow().is_empty());
+        check("Next for GNOME Shell", player.has_next());
+        player.next();
+        check("Next", plays(4) && told.borrow().is_empty());
+        check("no next for GNOME Shell", !player.has_next());
+        player.next();
+        check("Next with none left", plays(4) && told.borrow().len() == 1);
+        let _ = repeat("queue");
+        player.next();
+        check("Next round the queue", plays(1) && told.borrow().is_empty());
+        let _ = repeat("none");
+        player.next();
+        let last = plays(4);
+        player.seek(22.5);
+        let waits = run_until(LONG, || player.failure().is_some());
+        let stopped = last && waits && player.position() == 5 && told.borrow().len() == 1;
+        check("the end with none left", stopped);
+
+        server.set_up(true);
+        reconnect::set_offline(false);
+        player.toggle_pause();
+        check("Play once the server is back", plays(5));
+
+        // The connection comes back while a song plays.
+        player.play_index(1);
+        plays(1);
+        reconnect::set_offline(true);
+        reconnect::set_offline(false);
+        player.seek(22.5);
+        check("in order again", plays(2));
+
+        // The server goes before Vumi knows, with the next song asked for.
+        player.play_index(1);
+        plays(1);
+        server.set_up(false);
+        player.seek(22.5);
+        check(
+            "the next one never came",
+            plays(4) && told.borrow().is_empty(),
+        );
+
+        player.reset();
+        server.set_up(true);
+        log_out();
+        run_until(LONG, || entries().is_empty());
+    }
+
     /// With a real playbin (playbin_tests.rs runs it): nothing but whole songs
     /// is kept when the server goes away, cuts its answer short, cannot make
     /// lower quality, or the connection becomes metered.
