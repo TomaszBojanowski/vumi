@@ -148,6 +148,7 @@ pub(crate) fn install_actions(row: &gtk::Widget, current: &Current) {
             run(&row, song, client);
         });
         actions.add_action(&action);
+        action
     };
 
     // Said only when it happened: offline the player says why not.
@@ -176,7 +177,7 @@ pub(crate) fn install_actions(row: &gtk::Widget, current: &Current) {
     );
     // Adds the song to the favourites, or takes it out if it is one: the
     // star of a row shows only under the pointer, and a touch screen has none.
-    add(
+    let favorite = add(
         "favorite",
         Box::new(|row, song, client| match client {
             Some(client) => {
@@ -190,6 +191,7 @@ pub(crate) fn install_actions(row: &gtk::Widget, current: &Current) {
             ),
         }),
     );
+    favorites::follow_connection(&favorite);
     add(
         "play-similar",
         Box::new(|row, song, client| match client {

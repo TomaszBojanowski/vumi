@@ -626,6 +626,7 @@ fn install_actions(row: &SongRow, item: &glib::WeakRef<gtk::ListItem>) {
         let starred = favorites::is_starred(&item, song.starred.is_some());
         favorites::set(&row, client, item, !starred);
     });
+    favorites::follow_connection(&favorite);
     actions.add_action(&favorite);
     row.insert_action_group("queue", Some(&actions));
 }

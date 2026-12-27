@@ -242,6 +242,20 @@ pub(crate) fn is_starred(item: &Favorite, fallback: bool) -> bool {
         .unwrap_or(fallback)
 }
 
+/// A menu's action that changes a star: on while there is a connection, as the
+/// star buttons are.
+pub(crate) fn follow_connection(action: &gtk::gio::SimpleAction) {
+    action.set_enabled(!crate::reconnect::is_offline());
+    let action = action.downgrade();
+    crate::reconnect::watch_offline(move |offline| {
+        let Some(action) = action.upgrade() else {
+            return false;
+        };
+        action.set_enabled(!offline);
+        true
+    });
+}
+
 /// Stars or unstars `item` without a star button (a menu item): the server
 /// first, then the local database, the Favorites page and every star button
 /// on screen for the same item. `widget` is where a failure is reported.

@@ -191,6 +191,10 @@ const SCENARIOS: &[Scenario] = &[
         what_needs_the_server_waits_for_the_connection,
     ),
     (
+        "Add to Favorites in the menus of songs waits for the connection",
+        the_menus_favorite_waits_for_the_connection,
+    ),
+    (
         "a downloaded playlist opens and plays after a start without the server",
         a_downloaded_playlist_plays_after_an_offline_start,
     ),
@@ -1878,6 +1882,65 @@ fn what_needs_the_server_waits_for_the_connection() -> Outcome {
     player.reset();
     window.destroy();
     check(kept, "the player's star did nothing")
+}
+
+fn the_menus_favorite_waits_for_the_connection() -> Outcome {
+    let music = Music::start(&["s1"]);
+    let (window, main) = synced_view(&music)?;
+    let songs = crate::library::load_album_songs(&music.client().server_key(), "al");
+    let songs = songs.map_err(|e| e.to_string())?;
+    let player = crate::player::get();
+    player.play(
+        music.client(),
+        songs.into(),
+        0,
+        crate::player::QueueOf::Songs,
+    );
+    let split = main.imp().queue_split.get();
+    split.set_show_sidebar(true);
+    let queue = split.sidebar().ok_or("no queue")?;
+    let playlist = open_playlist(&main, &music)?;
+    let menus = |root: &gtk::Widget| all(root, &|w| w.tooltip_text().as_deref() == Some("More"));
+    let of_song = |root: &gtk::Widget| {
+        let in_row = |w: &gtk::Widget| {
+            w.ancestor(crate::song_row::SongRow::static_type())
+                .is_some()
+        };
+        menus(root)
+            .into_iter()
+            .find(in_row)
+            .and_downcast::<gtk::Button>()
+    };
+    let lists = [("the queue", queue), ("a playlist", playlist.upcast())];
+    for (name, list) in lists {
+        run_until(LONG, || of_song(&list).is_some());
+        let more = of_song(&list).ok_or_else(|| format!("{name}: no menu"))?;
+        more.emit_clicked();
+        let open = || all(&list, &|w| w.is::<gtk::PopoverMenu>() && w.is_visible());
+        run_until(LONG, || !open().is_empty());
+        let item = || {
+            let popover = open().into_iter().next()?;
+            let items = all(&popover, &|w| {
+                w.downcast_ref::<gtk::Label>()
+                    .is_some_and(|label| label.text() == "Add to Favorites")
+            });
+            Some(items.first()?.is_sensitive())
+        };
+        check(item() == Some(true), format!("{name}: {:?}", item()))?;
+        crate::reconnect::set_offline(true);
+        check(
+            item() == Some(false),
+            format!("{name}, offline: {:?}", item()),
+        )?;
+        crate::reconnect::set_offline(false);
+        check(item() == Some(true), format!("{name}, back: {:?}", item()))?;
+        for popover in open() {
+            popover.set_visible(false);
+        }
+    }
+    player.reset();
+    window.destroy();
+    Ok(())
 }
 
 fn a_downloaded_playlist_plays_after_an_offline_start() -> Outcome {
