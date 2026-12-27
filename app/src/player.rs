@@ -721,9 +721,9 @@ impl Player {
 
         self.position.set(index);
         // Nothing can be fetched while offline: with no downloaded track left
-        // this one waits for the server, and Play starts it once it is back. Only steps
-        // that come by themselves get here (the end of a track, a removed one);
-        // commands by hand stop earlier.
+        // this one waits for the server, and Play starts it once it is back.
+        // Only steps that come by themselves get here (the end of a track, a
+        // removed one); commands by hand stop earlier.
         let connected = self.client.borrow().is_some() && !crate::reconnect::is_offline();
         if !connected && crate::downloads::file(&song.id).is_none() {
             let _ = self.playbin.set_state(gst::State::Null);
@@ -1243,8 +1243,8 @@ impl Player {
     }
 
     /// Once a second: looks whether the song has come whole, counts the time
-    /// played and submits the listen after half
-    /// the track or four minutes, whichever comes first (the Last.fm rule).
+    /// played and submits the listen after half the track or four minutes,
+    /// whichever comes first (the Last.fm rule).
     fn tick_listen(&self) {
         if !self.is_playing() || self.seek_wait.get().is_some() {
             return;
