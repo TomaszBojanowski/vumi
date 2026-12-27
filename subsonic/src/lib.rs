@@ -201,6 +201,7 @@ pub struct Response {
     pub album_list2: Option<AlbumList>,
     pub search_result3: Option<SearchResult3>,
     pub similar_songs: Option<SimilarSongs>,
+    pub sonic_match: Option<Vec<SonicMatch>>,
     pub album: Option<AlbumWithSongs>,
     pub album_info: Option<AlbumInfo>,
     pub artist: Option<ArtistWithAlbums>,
@@ -578,12 +579,15 @@ impl Client {
     /// AudioMuse-AI plugin in Navidrome, the similarity comes from analysing the
     /// audio itself; without it, from whatever the server uses (e.g. Last.fm).
     pub async fn similar_songs(&self, id: &str, count: u32) -> Result<Vec<Song>> {
-        let response = self
-            .call(
-                "getSimilarSongs",
-                &[("id", id.to_string()), ("count", count.to_string())],
-            )
-            .await?;
+        let params = [("id", id.to_string()), ("count", count.to_string())];
+        // Any failure here is left to getSimilarSongs, which may still answer.
+        if self.supports("sonicSimilarity").await
+            && let Ok(response) = self.call("getSonicSimilarTracks", &params).await
+            && let Some(matches) = response.sonic_match.filter(|matches| !matches.is_empty())
+        {
+            return Ok(matches.into_iter().map(|m| m.entry).collect());
+        }
+        let response = self.call("getSimilarSongs", &params).await?;
         Ok(response.similar_songs.map(|s| s.song).unwrap_or_default())
     }
 
@@ -873,6 +877,12 @@ pub struct SearchResult3 {
 pub struct SimilarSongs {
     #[serde(default)]
     pub song: Vec<Song>,
+}
+
+/// One song of getSonicSimilarTracks.
+#[derive(Deserialize)]
+pub struct SonicMatch {
+    pub entry: Song,
 }
 
 /// One playlist as getPlaylists lists them.

@@ -769,6 +769,72 @@ mod songs {
 
         assert!(client.similar_songs("song-1", 20).await.unwrap().is_empty());
     }
+
+    /// A server with the sonicSimilarity extension, which answers `sonic`.
+    async fn start_sonic(sonic: ResponseTemplate) -> (MockServer, Client) {
+        let (server, client) = start().await;
+        endpoint("getOpenSubsonicExtensions")
+            .respond_with(ok_with(json!({
+                "openSubsonicExtensions": [{ "name": "sonicSimilarity", "versions": [1] }]
+            })))
+            .expect(1)
+            .mount(&server)
+            .await;
+        endpoint("getSonicSimilarTracks")
+            .and(query_param("id", "song-1"))
+            .and(query_param("count", "20"))
+            .respond_with(sonic)
+            .expect(1)
+            .mount(&server)
+            .await;
+        (server, client)
+    }
+
+    #[tokio::test]
+    async fn a_server_that_compares_the_sound_is_asked_for_that_only() {
+        let (server, client) = start_sonic(ok_with(json!({
+            "sonicMatch": [
+                { "entry": { "id": "song-7", "title": "Night Ferry" }, "similarity": 0.93 },
+                { "entry": { "id": "song-12", "title": "Glasswater" }, "similarity": 0.88 },
+            ]
+        })))
+        .await;
+        endpoint("getSimilarSongs")
+            .respond_with(ok_with(json!({})))
+            .expect(0)
+            .mount(&server)
+            .await;
+
+        let songs = client.similar_songs("song-1", 20).await.unwrap();
+
+        assert_eq!(ids(&songs, |s| &s.id), ["song-7", "song-12"]);
+    }
+
+    #[tokio::test]
+    async fn without_an_answer_about_the_sound_the_other_call_is_asked() {
+        let failed = json!({ "subsonic-response": {
+            "status": "failed", "version": "1.16.1", "error": { "code": 0, "message": "no" }
+        }});
+        for sonic in [
+            ResponseTemplate::new(404),
+            ResponseTemplate::new(200).set_body_json(failed),
+            ok_with(json!({ "sonicMatch": [] })),
+            ok_with(json!({})),
+        ] {
+            let (server, client) = start_sonic(sonic).await;
+            endpoint("getSimilarSongs")
+                .respond_with(ok_with(json!({
+                    "similarSongs": { "song": [{ "id": "song-7", "title": "Night Ferry" }] }
+                })))
+                .expect(1)
+                .mount(&server)
+                .await;
+
+            let songs = client.similar_songs("song-1", 20).await.unwrap();
+
+            assert_eq!(ids(&songs, |s| &s.id), ["song-7"]);
+        }
+    }
 }
 
 mod playlists {
