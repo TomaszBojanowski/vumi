@@ -7,8 +7,8 @@ them, and their authors do not endorse Vumi.
 
 ## Vumi 0.5.0, 0.4.0, 0.3.2, 0.3.1, 0.3.0 and 0.2.1
 
-**Changes to the covers:** in the screenshots they are scaled down and have rounded corners. A cover marked
-*part* is also cut off by the edge of the window or by a panel.
+**Changes to the covers:** in the screenshots they are scaled down, and most have rounded corners. A cover
+marked *part* is also cut off by the edge of the window or by a panel.
 
 "Cover by" names the author of the cover as given on the album's page, in its files or on the cover itself.
 
@@ -24,7 +24,7 @@ The table gives the license in the Internet Archive entry.
 | Moire | Graffiti Mechanism | 2009 | [CC BY 3.0 US](https://creativecommons.org/licenses/by/3.0/us/) | Graffiti Mechanism | Start, Queue (part), narrow Start (part), website Tuner | [archive.org](https://archive.org/details/Moire) |
 | Old School (The Remixes) | Natashas | 2009 | [CC BY 3.0 NL](https://creativecommons.org/licenses/by/3.0/nl/) | The Worx artdesign | Start, Queue (part), website Tuner | [archive.org](https://archive.org/details/onmp116) |
 | Our Wasted Youth | Steve Combs | 2015 | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) | Steve Combs | Queue, Albums (part) | [archive.org](https://archive.org/details/ourwastedyouth) |
-| Pluto and Charon | Roy Mattson with Mystified | 2013 | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) | Roy Mattson | Queue, Offline, Albums (part) | [archive.org](https://archive.org/details/Pluto_and_Charon) |
+| Pluto and Charon | Roy Mattson with Mystified | 2013 | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) | Roy Mattson | Queue, Albums (part) | [archive.org](https://archive.org/details/Pluto_and_Charon) |
 | Remote Soil | Occupied Head & DJ_Iterate | 2021 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Occupied Head | Queue, Albums, Downloads | [archive.org](https://archive.org/details/Remote_Soil) |
 | The Last Bar | Barfly's Dreams | 2009 | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) | not stated | Start, narrow Start (part), website Tuner | [archive.org](https://archive.org/details/BarflysDreams-TheLastBarmml001) |
 | The Mystical Recursion Remixes | Mystified & Christopher Alvarado | 2016 | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) | not stated | Queue (part), Albums | [archive.org](https://archive.org/details/MysticalRecursionRemixes) |
