@@ -65,7 +65,7 @@ async fn main() -> AnyResult<()> {
             song.suffix.as_deref().unwrap_or("?"),
             song.bit_rate.unwrap_or(0)
         );
-        let stream = client.stream_url(&song.id, None)?;
+        let stream = client.stream_url(&song.id, None, 0)?;
         // Blocking playback is fine in this test tool: nothing else runs meanwhile.
         play(stream.as_str())?;
     }

@@ -103,6 +103,12 @@ pub(crate) struct Player {
     /// Since when a jump waits for a stream that cannot be sought yet
     /// (open_at): nothing sounds, and GStreamer has nothing to pause.
     seek_wait: Cell<Option<Instant>>,
+    /// The second of the track at which its stream begins, if the server can
+    /// begin it anywhere (transcodeOffset, only in lower quality): a jump then
+    /// opens another stream. GStreamer counts from the start of the stream.
+    stream_start: Cell<Option<u32>>,
+    /// When the last jump to another stream came (open_from).
+    last_jump: Cell<Option<Instant>>,
     /// The user was told that the quality is lower on this network.
     told_metered: Cell<bool>,
     /// Gapless: the next track (its id and address), read by GStreamer's
@@ -180,10 +186,21 @@ impl<F: ?Sized> Listeners<F> {
 /// the main thread, and a slider drag is many steps.
 const VOLUME_SAVE_DELAY: Duration = Duration::from_millis(500);
 
+/// Of jumps in quick succession only the first and the last open a stream: one
+/// that comes sooner than this after another waits as long for the next
+/// (Player::open_from). The server makes every stream to its end.
+const NEXT_JUMP_DELAY: Duration = Duration::from_millis(300);
 /// How often a stream that cannot be sought yet is opened again, and for how
 /// long, before the original file takes its place (Player::open_at).
 const REOPEN_DELAY: Duration = Duration::from_secs(1);
 const REOPEN_LIMIT: Duration = Duration::from_secs(if cfg!(test) { 4 } else { 30 });
+
+/// The whole second to begin `song` at for `seconds`: the server takes no
+/// fractions, and at the very end there would be nothing to play.
+fn whole_second(song: &subsonic::Song, seconds: f64) -> u32 {
+    let last = song.duration.map_or(u32::MAX, |d| d.saturating_sub(1));
+    (seconds.max(0.0) as u32).min(last)
+}
 
 /// What a queue is started as. Only the songs of an album started as that
 /// album go into the history of played albums (resume.rs); radio, playlists,
@@ -303,6 +320,8 @@ impl Player {
                 jumping_to: Cell::new(None),
                 original: Cell::new(false),
                 seek_wait: Cell::new(None),
+                stream_start: Cell::new(None),
+                last_jump: Cell::new(None),
                 told_metered: Cell::new(false),
                 next_uri,
                 switched_to,
@@ -418,15 +437,36 @@ impl Player {
     }
 
     /// Where `song` plays from: its file if it is downloaded, else the server,
-    /// in the quality set or as the original file. None: nowhere now.
-    fn address(&self, song: &subsonic::Song, original: bool) -> Option<String> {
+    /// in the quality set or as the original file, from the second `from` (see
+    /// stream_start). None: nowhere now.
+    fn address(&self, song: &subsonic::Song, original: bool, from: u32) -> Option<String> {
         if let Some(file) = crate::downloads::file(&song.id) {
             return gst::glib::filename_to_uri(file, None).ok().map(Into::into);
         }
         let quality = crate::quality::of_stream(song).filter(|_| !original);
         let client = self.client.borrow();
-        let url = client.as_ref()?.stream_url(&song.id, quality);
+        let url = client.as_ref()?.stream_url(&song.id, quality, from);
         url.ok().map(Into::into)
+    }
+
+    /// Hands `song` to the playbin, to play from `seconds`: the stream begins
+    /// there if it can, else at the start. False: it plays from nowhere now.
+    fn set_address(&self, song: &subsonic::Song, original: bool, seconds: f64) -> bool {
+        let lower = !original
+            && crate::quality::of_stream(song).is_some()
+            && crate::downloads::file(&song.id).is_none();
+        let start = (lower && self.streams_from_anywhere()).then(|| whole_second(song, seconds));
+        let Some(address) = self.address(song, original, start.unwrap_or(0)) else {
+            return false;
+        };
+        self.stream_start.set(start);
+        self.playbin.set_property("uri", address.as_str());
+        true
+    }
+
+    fn streams_from_anywhere(&self) -> bool {
+        let client = self.client.borrow();
+        client.as_ref().is_some_and(|c| c.streams_from_anywhere())
     }
 
     /// Stops, remembers the error and tells the user (a track that could not
@@ -466,13 +506,12 @@ impl Player {
         let opened = self.playbin.property::<Option<String>>("uri");
         if let Some(song) = self.current()
             && crate::downloads::file(&song.id).is_some()
-            && self.address(&song, false) == opened
+            && self.address(&song, false, 0) == opened
         {
             if crate::downloads::file_is_broken(&song.id) {
                 // The server has the song.
                 self.continue_listen.set(true);
-                self.load(self.position.get(), play);
-                self.seek_when_ready(resume);
+                self.load_from(self.position.get(), play, resume);
             } else {
                 self.track_failed(play);
             }
@@ -625,15 +664,17 @@ impl Player {
         start: usize,
         of: QueueOf,
     ) {
-        self.start_queue(client.into(), songs, start, of);
+        self.start_queue(client.into(), songs, start, 0.0, of);
     }
 
-    /// play(); false if nothing started (offline).
+    /// play() from `seconds` of the first track; false if nothing started
+    /// (offline).
     fn start_queue(
         &self,
         client: Option<subsonic::Client>,
         songs: Rc<[subsonic::Song]>,
         start: usize,
+        seconds: f64,
         of: QueueOf,
     ) -> bool {
         if let Some(client) = client {
@@ -653,7 +694,7 @@ impl Player {
             QueueOf::Album(id) => Some(id),
             QueueOf::Songs => None,
         });
-        self.play_at(start);
+        self.load_from(start, true, Some(seconds));
         true
     }
 
@@ -665,8 +706,7 @@ impl Player {
     }
 
     /// Like play(), but starts the track at `seconds` (resuming where playback
-    /// stopped). GStreamer ignores seeks until the track is ready, so the seek
-    /// waits for AsyncDone.
+    /// stopped).
     pub(crate) fn play_from(
         &self,
         client: impl Into<Option<subsonic::Client>>,
@@ -675,13 +715,13 @@ impl Player {
         seconds: f64,
         of: QueueOf,
     ) {
-        if self.start_queue(client.into(), songs, start, of) {
-            self.seek_when_ready(Some(seconds));
-        }
+        self.start_queue(client.into(), songs, start, seconds, of);
     }
 
-    /// The track just loaded starts at `seconds` once it is ready.
-    fn seek_when_ready(&self, seconds: Option<f64>) {
+    /// load(), to start at `seconds`. GStreamer ignores seeks until the track
+    /// is ready, so the seek, if one is needed, waits for AsyncDone.
+    fn load_from(&self, index: usize, play: bool, seconds: Option<f64>) {
+        self.open(index, play, seconds.unwrap_or(0.0));
         if let Some(seconds) = seconds.filter(|seconds| *seconds > 0.0) {
             self.pending_seek.set(Some(seconds));
             // The load has told the listeners about the track at its start;
@@ -697,6 +737,11 @@ impl Player {
     /// Makes the track at `index` the current one and plays it; with `play`
     /// false it is loaded but stays paused at its start.
     fn load(&self, index: usize, play: bool) {
+        self.open(index, play, 0.0);
+    }
+
+    /// load(), the stream beginning at `seconds` where it can.
+    fn open(&self, index: usize, play: bool, seconds: f64) {
         // A new track: a seek meant for the previous one must not land here.
         self.pending_seek.set(None);
         self.jumping_to.set(None);
@@ -737,14 +782,13 @@ impl Player {
             self.server_gone();
             return;
         }
-        let Some(address) = self.address(&song, original) else {
+        let _ = self.playbin.set_state(gst::State::Null);
+        if !self.set_address(&song, original, seconds) {
             self.fail(gettext("Could not play the song"));
             return;
-        };
-        let _ = self.playbin.set_state(gst::State::Null);
+        }
         self.apply_replay_gain();
         self.apply_volume();
-        self.playbin.set_property("uri", address.as_str());
         let target = if play {
             gst::State::Playing
         } else {
@@ -842,8 +886,7 @@ impl Player {
                 self.keep_undo();
                 self.continue_listen.set(true);
                 let resume = self.pending_seek.get();
-                self.play_at(self.position.get());
-                self.seek_when_ready(resume);
+                self.load_from(self.position.get(), true, resume);
             }
             State::Idle => {}
         }
@@ -906,7 +949,9 @@ impl Player {
         }
         // Back in the track: at its end the radio is asked again.
         self.end_radio_wait();
-        if self.seek_wait.get().is_some() {
+        if self.stream_start.get().is_some() && self.is_active() {
+            self.open_from(seconds);
+        } else if self.seek_wait.get().is_some() {
             self.pending_seek.set(Some(seconds.max(0.0)));
             self.notify_seeked(seconds.max(0.0));
         } else if self.can_seek_to(seconds) {
@@ -935,9 +980,44 @@ impl Player {
         !self.is_lower("current-uri") || self.playbin.query(&mut seeking) && seeking.result().0
     }
 
+    /// Goes on at `seconds` of the track in progress with another stream, which
+    /// begins there. The one before is closed at once, also when it is itself
+    /// for a jump still on its way.
+    fn open_from(&self, seconds: f64) {
+        let Some(song) = self.current() else {
+            return;
+        };
+        let seconds = f64::from(whole_second(&song, seconds));
+        let now = Instant::now();
+        self.seek_wait.set(Some(now));
+        let last = self.last_jump.replace(Some(now));
+        if last.is_some_and(|last| now - last < NEXT_JUMP_DELAY) {
+            let _ = self.playbin.set_state(gst::State::Null);
+            self.pending_seek.set(Some(seconds));
+            self.open_again(now, NEXT_JUMP_DELAY);
+        } else {
+            self.open_at(seconds);
+        }
+        self.notify_seeked(seconds);
+    }
+
+    /// open_at() after `delay`, unless another track or another jump comes
+    /// meanwhile.
+    fn open_again(&self, since: Instant, delay: Duration) {
+        gst::glib::timeout_add_local_once(delay, move || {
+            let player = get();
+            if player.seek_wait.get() == Some(since)
+                && let Some(seconds) = player.pending_seek.get()
+            {
+                player.open_at(seconds);
+            }
+        });
+    }
+
     /// Goes on at `seconds` of the track in progress, which cannot be sought:
-    /// opens it again, silent, until it can be. The server then has the whole
-    /// of it. If that takes too long, the original file takes its place.
+    /// opens it again, silent, from there if the server can begin there, else
+    /// until it can be sought. The server then has the whole of it. If that
+    /// takes too long, the original file takes its place.
     fn open_at(&self, seconds: f64) {
         let since = self.seek_wait.get().unwrap_or_else(Instant::now);
         if since.elapsed() > REOPEN_LIMIT {
@@ -945,11 +1025,13 @@ impl Player {
             self.open_original(self.is_playing(), Some(seconds));
             return;
         }
-        let Some(address) = self.current().and_then(|song| self.address(&song, false)) else {
+        let Some(song) = self.current() else {
             return;
         };
         let _ = self.playbin.set_state(gst::State::Null);
-        self.playbin.set_property("uri", address.as_str());
+        if !self.set_address(&song, false, seconds) {
+            return;
+        }
         self.pending_seek.set(Some(seconds));
         self.seek_wait.set(Some(since));
         // Handed over for the end of the stream just closed.
@@ -963,8 +1045,7 @@ impl Player {
     /// `seconds`.
     fn open_original(&self, play: bool, seconds: Option<f64>) {
         self.original.set(true);
-        self.load(self.position.get(), play);
-        self.seek_when_ready(seconds);
+        self.load_from(self.position.get(), play, seconds);
     }
 
     /// Moves the track in progress to `seconds`.
@@ -979,15 +1060,38 @@ impl Player {
             .seek_simple(gst::SeekFlags::FLUSH | gst::SeekFlags::KEY_UNIT, target);
         if sought.is_ok() {
             self.jumping_to.set(Some(seconds.max(0.0)));
-            self.report(self.play_state(), Some((seconds.max(0.0) * 1000.0) as u64));
-            self.notify_seeked(seconds.max(0.0));
+            self.tell_jump(seconds.max(0.0));
         }
     }
 
+    fn tell_jump(&self, seconds: f64) {
+        self.report(self.play_state(), Some((seconds * 1000.0) as u64));
+        self.notify_seeked(seconds);
+    }
+
+    /// Whether the stream that is ready begins where it was asked to. A server
+    /// that gives the original file instead of a smaller one begins at the
+    /// start: its length tells.
+    fn begins_as_asked(&self) -> bool {
+        let start = match self.stream_start.get() {
+            None => return false,
+            Some(0) => return true,
+            Some(start) => f64::from(start),
+        };
+        let song = self.current().and_then(|song| song.duration);
+        let stream = self.playbin.query_duration::<gst::ClockTime>();
+        let (Some(song), Some(stream)) = (song, stream) else {
+            return true;
+        };
+        // The song may be up to a second longer than its whole seconds.
+        stream.seconds_f64() <= f64::from(song) - (start - 1.0) / 2.0
+    }
+
     pub(crate) fn position_secs(&self) -> Option<f64> {
+        let start = f64::from(self.stream_start.get().unwrap_or(0));
         self.playbin
             .query_position::<gst::ClockTime>()
-            .map(|t| t.mseconds() as f64 / 1000.0)
+            .map(|t| start + t.mseconds() as f64 / 1000.0)
     }
 
     /// Where the current track is, to resume it later: a seek that waits for
@@ -1006,7 +1110,10 @@ impl Player {
             gst::MessageView::Eos(..) | gst::MessageView::Error(..) if !self.is_active() => {}
             gst::MessageView::Eos(..) => self.play_at(self.following(self.position.get())),
             // A track has begun: if about-to-finish queued it, this is the gapless
-            // step to the next track in the queue.
+            // step to the next track in the queue. The end of a stream opened
+            // for a jump can come before its start is told: then this is that
+            // start, not the step.
+            gst::MessageView::StreamStart(..) if self.pending_seek.get().is_some() => {}
             gst::MessageView::StreamStart(..) => {
                 let begun = self.switched_to.lock().ok().and_then(|mut s| s.take());
                 if let Some(id) = begun {
@@ -1028,23 +1135,23 @@ impl Player {
                 let Some(seconds) = self.pending_seek.get() else {
                     return;
                 };
-                if self.can_seek_to(seconds) {
+                let there = self.begins_as_asked();
+                if !there {
+                    self.stream_start.set(None);
+                }
+                if there || self.can_seek_to(seconds) {
                     self.pending_seek.set(None);
-                    self.jump(seconds);
+                    if there {
+                        self.tell_jump(self.position_secs().unwrap_or(seconds));
+                    } else {
+                        self.jump(seconds);
+                    }
                     if self.seek_wait.take().is_some() && self.is_playing() {
                         let _ = self.playbin.set_state(gst::State::Playing);
                     }
                 } else if let Some(since) = self.seek_wait.get() {
                     let _ = self.playbin.set_state(gst::State::Null);
-                    gst::glib::timeout_add_local_once(REOPEN_DELAY, move || {
-                        let player = get();
-                        // Unless another track or another jump came meanwhile.
-                        if player.seek_wait.get() == Some(since)
-                            && let Some(seconds) = player.pending_seek.get()
-                        {
-                            player.open_at(seconds);
-                        }
-                    });
+                    self.open_again(since, REOPEN_DELAY);
                 } else {
                     self.open_at(seconds);
                 }
@@ -1199,10 +1306,12 @@ impl Player {
         if !self.is_playing() || self.seek_wait.get().is_some() {
             return;
         }
-        // A stream of lower quality has no length while the server makes it.
+        // A stream of lower quality has no length while the server makes it, and
+        // one from the middle is only the rest of the song.
         let half = self
             .playbin
             .query_duration::<gst::ClockTime>()
+            .filter(|_| self.stream_start.get().unwrap_or(0) == 0)
             .map(|d| d.seconds())
             .or_else(|| self.current()?.duration.map(u64::from))
             .map_or(240, |seconds| seconds / 2);
@@ -1789,7 +1898,7 @@ impl Player {
             .queue
             .borrow()
             .get(next)
-            .and_then(|song| Some((song.id.clone(), self.address(song, false)?)));
+            .and_then(|song| Some((song.id.clone(), self.address(song, false, 0)?)));
         if let Ok(mut next_uri) = self.next_uri.lock() {
             *next_uri = uri;
         }
@@ -1811,6 +1920,8 @@ impl Player {
         match queue.get(expected) {
             Some(song) if song.id == id => {
                 self.position.set(expected);
+                let anywhere = self.is_lower("current-uri") && self.streams_from_anywhere();
+                self.stream_start.set(anywhere.then_some(0));
                 self.set_state(State::Playing);
                 self.begin_listen();
                 self.prepare_next();
@@ -1959,7 +2070,7 @@ impl Player {
         }
         self.new_command();
         if !self.has_queue() {
-            return self.start_queue(client.into(), vec![song].into(), 0, QueueOf::Songs);
+            return self.start_queue(client.into(), vec![song].into(), 0, 0.0, QueueOf::Songs);
         }
         let mut songs = self.queue.borrow().to_vec();
         let index = play_next_index(
@@ -2021,7 +2132,7 @@ impl Player {
     ) -> bool {
         self.new_command();
         if !self.has_queue() {
-            return self.start_queue(client.into(), vec![song].into(), 0, QueueOf::Songs);
+            return self.start_queue(client.into(), vec![song].into(), 0, 0.0, QueueOf::Songs);
         }
         let mut songs = self.queue.borrow().to_vec();
         songs.push(song);
@@ -2063,6 +2174,13 @@ impl Player {
 
     /// The server answers: the player, started without it, has it now.
     pub(crate) fn connected(&self, client: subsonic::Client) {
+        // Known before a stream begins: whether it can begin anywhere.
+        let asked = client.clone();
+        crate::runtime().spawn(async move {
+            if let Err(e) = asked.extensions().await {
+                eprintln!("Could not ask for the server's extensions: {e}");
+            }
+        });
         self.client.borrow_mut().get_or_insert(client);
         self.prepare_next();
     }
@@ -2766,6 +2884,188 @@ pub(crate) mod tests {
             ));
         }
         player.stop();
+    }
+
+    /// With a real playbin (playbin_tests.rs runs it): a server that can begin
+    /// a stream anywhere is asked for one at every jump in lower quality, and
+    /// the track is where the jump went, all the way to its end.
+    pub(crate) fn lower_quality_begins_where_the_jump_goes(failures: &mut Vec<String>) {
+        use crate::playbin_tests::{Lower, Server, run_until, silent_wav};
+        use gtk::gio::prelude::*;
+        let server = Server::start(silent_wav(60));
+        server.set_from_anywhere();
+        server.set_lower(Lower::BeingMade);
+        let client = subsonic::Client::new(&server.url, "user", "password");
+        let player = get();
+        let settings = crate::settings();
+        let _ = settings.set_boolean("lower-quality-streaming", true);
+        let long = Duration::from_secs(15);
+        player.connected(client.clone());
+        if !run_until(long, || client.streams_from_anywhere()) {
+            failures.push("from anywhere: the server was not asked".into());
+        }
+        let songs_of = |ids: &[&str], seconds: u32| -> Rc<[subsonic::Song]> {
+            let mut songs = songs(ids);
+            for song in &mut songs {
+                song.duration = Some(seconds);
+            }
+            songs.into()
+        };
+        let start = |ids: &[&str], at: f64| {
+            let songs = songs_of(ids, 60);
+            player.play_from(client.clone(), songs, 0, at, QueueOf::Songs);
+        };
+        // The seconds the streams of a song were asked for from; None: the
+        // original file.
+        let asked = |id: &str| -> Vec<Option<u32>> {
+            let of_song = format!("id={id}&");
+            let requests = server.requests().into_iter();
+            requests
+                .filter(|r| r.contains("/stream") && r.contains(&of_song))
+                .map(|r| {
+                    r.contains("maxBitRate=128")
+                        .then(|| crate::playbin_tests::time_offset(&r))
+                })
+                .collect()
+        };
+        let at = || player.position_secs().unwrap_or(0.0);
+        let plays_in = |from: f64, to: f64| {
+            run_until(long, || {
+                player.is_playing()
+                    && player.pending_seek.get().is_none()
+                    && (from..to).contains(&at())
+            })
+        };
+
+        // A jump: at once from there, and never seen anywhere else.
+        start(&["o1"], 0.0);
+        let played = plays_in(0.3, 5.0);
+        player.seek(30.7);
+        let lowest = Cell::new(f64::MAX);
+        let landed = run_until(long, || {
+            lowest.set(
+                lowest
+                    .get()
+                    .min(player.resume_position().unwrap_or(f64::MAX)),
+            );
+            player.pending_seek.get().is_none() && at() >= 30.5
+        });
+        if !played || !landed || lowest.get() < 30.0 || at() > 32.0 {
+            failures.push(format!(
+                "a jump from anywhere: played {played}, landed {landed}, lowest {}, at {}",
+                lowest.get(),
+                at()
+            ));
+        }
+        player.seek(10.0);
+        if !plays_in(10.2, 12.0) || asked("o1") != [Some(0), Some(30), Some(10)] {
+            failures.push(format!("a jump back: at {}, asked {:?}", at(), asked("o1")));
+        }
+
+        // Many in a row: the last place counts, and one connection stays.
+        server.set_paced(true);
+        start(&["o2"], 0.0);
+        let played = plays_in(0.2, 5.0);
+        for second in [10.0, 15.0, 20.0, 25.0, 30.0] {
+            player.seek(second);
+            run_until(Duration::from_millis(50), || false);
+        }
+        let landed = plays_in(30.2, 32.0);
+        let one = run_until(Duration::from_secs(2), || server.being_sent() == 1);
+        if !played || !landed || !one || asked("o2") != [Some(0), Some(10), Some(30)] {
+            failures.push(format!(
+                "jumps in a row: played {played}, landed {landed}, asked {:?}, sent {}",
+                asked("o2"),
+                server.being_sent()
+            ));
+        }
+        server.set_paced(false);
+
+        // Paused, it stays paused there, and goes on from there.
+        player.toggle_pause();
+        player.seek(40.0);
+        let landed = run_until(long, || player.pending_seek.get().is_none());
+        run_until(Duration::from_millis(500), || false);
+        let (paused, there) = (player.is_paused(), at());
+        player.toggle_pause();
+        if !landed || !paused || !(39.9..40.2).contains(&there) || !plays_in(40.2, 42.0) {
+            failures.push(format!(
+                "a jump while paused: landed {landed}, paused {paused}, {there}, then {}",
+                at()
+            ));
+        }
+
+        // From the middle, then on to the next track: it begins at its start,
+        // and a jump in it goes the same way. The very end is a second before.
+        start(&["o3", "o4", "o5"], 20.0);
+        let middle = plays_in(20.2, 22.0);
+        player.seek(57.0);
+        let next = run_until(long, || player.position() == 1) && plays_in(0.3, 3.0);
+        player.seek(35.0);
+        let jumped = plays_in(35.2, 37.0);
+        player.seek(60.0);
+        let last = run_until(long, || player.position() == 2) && plays_in(0.3, 3.0);
+        let all = [asked("o3"), asked("o4"), asked("o5")];
+        let wanted = [
+            vec![Some(20), Some(57)],
+            vec![Some(0), Some(35), Some(59)],
+            vec![Some(0)],
+        ];
+        if !middle || !next || !jumped || !last || all != wanted {
+            failures.push(format!(
+                "from the middle to the next: {middle} {next} {jumped} {last}, asked {all:?}"
+            ));
+        }
+
+        // A server that gives the whole file all the same: sought in it.
+        server.set_lower(Lower::Ready);
+        start(&["o6"], 25.0);
+        let begun = plays_in(25.2, 27.0);
+        player.seek(45.0);
+        if !begun || !plays_in(45.2, 47.0) {
+            failures.push(format!("the whole file instead: {begun}, at {}", at()));
+        }
+
+        // One that cannot make it now: the original, from there.
+        server.set_lower(Lower::BeingMade);
+        start(&["o7"], 0.0);
+        let begun = plays_in(0.2, 5.0);
+        server.set_lower(Lower::Broken);
+        player.seek(30.0);
+        let landed = plays_in(30.2, 32.0);
+        let original = asked("o7").last() == Some(&None);
+        if !begun || !landed || !original || asked("o7")[..2] != [Some(0), Some(30)] {
+            failures.push(format!(
+                "a failed jump: {begun} {landed}, at {}, asked {:?}",
+                at(),
+                asked("o7")
+            ));
+        }
+
+        // Half of the track is a listen, not half of the stream's rest.
+        let server = Server::start(silent_wav(8));
+        server.set_from_anywhere();
+        server.set_lower(Lower::BeingMade);
+        let client = subsonic::Client::new(&server.url, "user", "password");
+        let _ = settings.set_boolean("report-listens", true);
+        player.play(client.clone(), songs_of(&["o8"], 8), 0, QueueOf::Songs);
+        run_until(long, || client.streams_from_anywhere());
+        player.play_from(client, songs_of(&["o9"], 8), 0, 4.0, QueueOf::Songs);
+        let played = plays_in(6.9, 8.0);
+        let early = submissions(&server, "o9");
+        if !played || early != 0 {
+            failures.push(format!("a listen from the middle: {played}, sent {early}"));
+        }
+        // Of an original file its own length counts, not the library's.
+        let _ = settings.set_boolean("lower-quality-streaming", false);
+        let client = subsonic::Client::new(&server.url, "user", "password");
+        player.play(client, songs_of(&["o10"], 60), 0, QueueOf::Songs);
+        if !run_until(long, || submissions(&server, "o10") == 1) {
+            failures.push("a listen of an original file did not come".into());
+        }
+        player.stop();
+        let _ = settings.set_boolean("report-listens", false);
+        let _ = settings.set_boolean("lower-quality-streaming", false);
     }
 
     /// The submissions of the song `id` the server got.

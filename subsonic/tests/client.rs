@@ -258,7 +258,7 @@ mod auth {
     #[test]
     fn the_stream_url_is_signed_and_asks_for_the_original_file() {
         let client = Client::new("https://music.example.org/", USER, PASSWORD);
-        let url = client.stream_url("song-1", None).unwrap();
+        let url = client.stream_url("song-1", None, 0).unwrap();
 
         assert_eq!(url.scheme(), "https");
         assert_eq!(url.host_str(), Some("music.example.org"));
@@ -273,10 +273,19 @@ mod auth {
     #[test]
     fn a_stream_url_of_lower_quality_names_the_bit_rate_only() {
         let client = Client::new("https://music.example.org/", USER, PASSWORD);
-        let params = params(&client.stream_url("song-1", Some(128)).unwrap());
+        let params = params(&client.stream_url("song-1", Some(128), 0).unwrap());
         assert_eq!(params["maxBitRate"], "128");
         // With "raw" the server would ignore the bit rate.
         assert!(!params.contains_key("format"));
+        assert!(!params.contains_key("timeOffset"));
+    }
+
+    #[test]
+    fn a_stream_url_from_the_middle_names_the_second() {
+        let client = Client::new("https://music.example.org/", USER, PASSWORD);
+        let params = params(&client.stream_url("song-1", Some(128), 95).unwrap());
+        assert_eq!(params["maxBitRate"], "128");
+        assert_eq!(params["timeOffset"], "95");
     }
 
     #[test]
@@ -294,7 +303,7 @@ mod auth {
         let client = Client::new("music.example.org", USER, PASSWORD);
         let e = error(client.ping().await);
         assert!(matches!(e, Error::InvalidAddress(_)), "got {e:?}");
-        let e = error(client.stream_url("song-1", None));
+        let e = error(client.stream_url("song-1", None, 0));
         assert!(matches!(e, Error::InvalidAddress(_)), "got {e:?}");
     }
 
@@ -306,7 +315,7 @@ mod auth {
         let client = Client::new("localhost:4533", USER, PASSWORD);
         let e = error(client.ping().await);
         assert!(matches!(e, Error::InvalidAddress(_)), "got {e:?}");
-        let e = error(client.stream_url("song-1", None));
+        let e = error(client.stream_url("song-1", None, 0));
         assert!(matches!(e, Error::InvalidAddress(_)), "got {e:?}");
     }
 }
@@ -1183,22 +1192,45 @@ mod other_calls {
                     { "name": "playbackReport", "versions": [1] },
                 ]
             })))
-            .up_to_n_times(1)
             .expect(1)
             .mount(&server)
             .await;
-        // A server that answers without the list.
+
+        // The second call does not ask again (expect(1)).
+        for _ in 0..2 {
+            assert_eq!(
+                client.extensions().await.unwrap(),
+                ["formPost", "playbackReport"]
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn a_server_may_answer_without_the_list_of_extensions() {
+        let (server, client) = start().await;
         endpoint("getOpenSubsonicExtensions")
             .respond_with(ok_with(json!({})))
             .expect(1)
             .mount(&server)
             .await;
 
-        assert_eq!(
-            client.extensions().await.unwrap(),
-            ["formPost", "playbackReport"]
-        );
         assert!(client.extensions().await.unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn streams_begin_anywhere_once_the_server_has_told_so() {
+        let (server, client) = start().await;
+        endpoint("getOpenSubsonicExtensions")
+            .respond_with(ok_with(json!({
+                "openSubsonicExtensions": [{ "name": "transcodeOffset", "versions": [1] }]
+            })))
+            .expect(1)
+            .mount(&server)
+            .await;
+
+        assert!(!client.streams_from_anywhere());
+        client.extensions().await.unwrap();
+        assert!(client.streams_from_anywhere());
     }
 
     #[tokio::test]

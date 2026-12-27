@@ -8,7 +8,7 @@ use gtk::glib;
 use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 #[path = "../../subsonic/tests/tls/mod.rs"]
@@ -49,6 +49,7 @@ fn scenarios_with_a_real_playbin() {
         &mut failures,
     );
     crate::player::tests::lower_quality_can_be_sought_once_the_server_has_it(&mut failures);
+    crate::player::tests::lower_quality_begins_where_the_jump_goes(&mut failures);
     crate::downloads::tests::downloads_play_without_the_server(&mut failures);
     crate::downloads::tests::the_queue_passes_over_what_is_not_here(&mut failures);
     crate::downloads::tests::only_whole_songs_are_kept(&mut failures);
@@ -134,6 +135,9 @@ pub(crate) struct Server {
     not_audio: Arc<AtomicBool>,
     bad_gateway: Arc<AtomicBool>,
     lower: Arc<std::sync::Mutex<Lower>>,
+    from_anywhere: Arc<AtomicBool>,
+    /// How many of the smaller files are on their way.
+    being_sent: Arc<AtomicUsize>,
     /// The songs similar to any, by id; asked for them, it waits while they
     /// are held.
     similar: Arc<std::sync::Mutex<Vec<String>>>,
@@ -166,6 +170,8 @@ impl Server {
             not_audio: Arc::new(AtomicBool::new(false)),
             bad_gateway: Arc::new(AtomicBool::new(false)),
             lower: Arc::new(std::sync::Mutex::new(Lower::Ready)),
+            from_anywhere: Arc::new(AtomicBool::new(false)),
+            being_sent: Arc::default(),
             similar: Arc::default(),
             similar_held: Arc::new(AtomicBool::new(false)),
             requests: Arc::default(),
@@ -176,6 +182,8 @@ impl Server {
         let not_audio = server.not_audio.clone();
         let bad_gateway = server.bad_gateway.clone();
         let lower = server.lower.clone();
+        let from_anywhere = server.from_anywhere.clone();
+        let being_sent = server.being_sent.clone();
         let similar = server.similar.clone();
         let similar_held = server.similar_held.clone();
         let requests = server.requests.clone();
@@ -204,6 +212,8 @@ impl Server {
                 let not_audio = not_audio.load(Ordering::SeqCst);
                 let bad_gateway = bad_gateway.load(Ordering::SeqCst);
                 let lower = *lower.lock().expect("lower");
+                let from_anywhere = from_anywhere.load(Ordering::SeqCst);
+                let being_sent = being_sent.clone();
                 let (similar, similar_held) = (similar.clone(), similar_held.clone());
                 std::thread::spawn(move || {
                     let request = read_request(&mut stream, &requests);
@@ -222,8 +232,22 @@ impl Server {
                             return give_similar(stream, &ids);
                         }
                     }
+                    if from_anywhere && request.contains("/getOpenSubsonicExtensions") {
+                        return give(
+                            stream,
+                            r#""openSubsonicExtensions":[{"name":"transcodeOffset","versions":[1]}]"#,
+                        );
+                    }
                     if request.contains("maxBitRate=") {
                         match lower {
+                            Lower::BeingMade if from_anywhere => {
+                                let whole = wav.len() as u32 / 16_000;
+                                let rest = silent_wav(whole - time_offset(&request));
+                                being_sent.fetch_add(1, Ordering::SeqCst);
+                                give_made(stream, &rest, paced);
+                                being_sent.fetch_sub(1, Ordering::SeqCst);
+                                return;
+                            }
                             Lower::BeingMade | Lower::Cut => {
                                 let _ = stream.write_all(
                                     b"HTTP/1.1 200 OK\r\nContent-Type: audio/x-wav\r\n\
@@ -281,6 +305,17 @@ impl Server {
         *self.lower.lock().expect("lower") = lower;
     }
 
+    /// The server has the transcodeOffset extension: smaller files that are
+    /// BeingMade begin at the second asked for. One that is Ready stands for
+    /// the original given instead: it begins at the start all the same.
+    pub(crate) fn set_from_anywhere(&self) {
+        self.from_anywhere.store(true, Ordering::SeqCst);
+    }
+
+    pub(crate) fn being_sent(&self) -> usize {
+        self.being_sent.load(Ordering::SeqCst)
+    }
+
     /// Songs with these ids are similar to any from now on.
     pub(crate) fn set_similar(&self, ids: &[&str]) {
         *self.similar.lock().expect("similar songs") =
@@ -310,21 +345,51 @@ fn read_request(stream: &mut TcpStream, requests: &std::sync::Mutex<Vec<String>>
 }
 
 /// The Subsonic answer to getSimilarSongs: the songs `ids`.
-fn give_similar(mut stream: TcpStream, ids: &[String]) {
+fn give_similar(stream: TcpStream, ids: &[String]) {
     let songs: Vec<String> = ids
         .iter()
         .map(|id| format!(r#"{{"id":"{id}","title":"{id}"}}"#))
         .collect();
-    let body = format!(
-        r#"{{"subsonic-response":{{"status":"ok","version":"1.16.1","similarSongs":{{"song":[{}]}}}}}}"#,
-        songs.join(",")
+    give(
+        stream,
+        &format!(r#""similarSongs":{{"song":[{}]}}"#, songs.join(",")),
     );
+}
+
+/// A Subsonic answer with `content`.
+fn give(mut stream: TcpStream, content: &str) {
+    let body = format!(r#"{{"subsonic-response":{{"status":"ok","version":"1.16.1",{content}}}}}"#);
     let _ = write!(
         stream,
         "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\n\
          Connection: close\r\n\r\n{body}",
         body.len()
     );
+}
+
+/// The second a stream is asked for from.
+pub(crate) fn time_offset(request: &str) -> u32 {
+    let from = request.split_once("timeOffset=").map(|(_, rest)| rest);
+    from.and_then(|rest| rest.split(['&', ' ']).next()?.parse().ok())
+        .unwrap_or(0)
+}
+
+/// `wav` as a server sends what it makes meanwhile: no length and no parts;
+/// `paced`, at eight times its pace.
+fn give_made(mut stream: TcpStream, wav: &[u8], paced: bool) {
+    let head = b"HTTP/1.1 200 OK\r\nContent-Type: audio/x-wav\r\n\
+                 Accept-Ranges: none\r\nConnection: close\r\n\r\n";
+    if stream.write_all(head).is_err() {
+        return;
+    }
+    for chunk in wav.chunks(16_000) {
+        if stream.write_all(chunk).is_err() {
+            return;
+        }
+        if paced {
+            std::thread::sleep(Duration::from_millis(125));
+        }
+    }
 }
 
 fn answer(

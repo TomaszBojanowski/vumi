@@ -106,9 +106,8 @@ pub struct Client {
     fresh: Arc<std::sync::OnceLock<reqwest::Client>>,
     /// For whole files, which take longer than any answer (made on the first).
     files: Arc<std::sync::OnceLock<reqwest::Client>>,
-    /// Whether the server takes parameters in a POST body (the OpenSubsonic
-    /// formPost extension); asked once, by the first call that sends a list.
-    form_post: Arc<std::sync::OnceLock<bool>>,
+    /// The names of the server's OpenSubsonic extensions, once it has told.
+    extensions: Arc<std::sync::OnceLock<Vec<String>>>,
     /// Where the server's redirects led the last call, if anywhere: a stream
     /// goes there at once, as the player follows none from https.
     led_to: Arc<Mutex<Option<String>>>,
@@ -345,7 +344,7 @@ impl Client {
             http,
             fresh: Arc::default(),
             files: Arc::default(),
-            form_post: Arc::default(),
+            extensions: Arc::default(),
             led_to: Arc::default(),
             trust: trust.clone(),
         }
@@ -410,17 +409,7 @@ impl Client {
         endpoint: &str,
         extra: &[(&'static str, String)],
     ) -> Result<Response> {
-        let post = match self.form_post.get() {
-            Some(post) => *post,
-            None => match self.extensions().await {
-                Ok(names) => *self
-                    .form_post
-                    .get_or_init(|| names.iter().any(|name| name == "formPost")),
-                // Not known yet (no connection, say): asked again next time.
-                Err(_) => false,
-            },
-        };
-        if !post {
+        if !self.supports("formPost").await {
             return self.call(endpoint, extra).await;
         }
         let url = self.build_url(endpoint, &[])?;
@@ -515,17 +504,28 @@ impl Client {
 
     /// Stream URL for a song: the original file, or one of at most
     /// `max_bit_rate` kbps, which the server makes if the file is bigger.
+    /// It begins `from` seconds into the song, if the server makes it and has
+    /// the transcodeOffset extension.
     /// No network call here, so it stays synchronous.
-    pub fn stream_url(&self, song_id: &str, max_bit_rate: Option<u32>) -> Result<reqwest::Url> {
-        let quality = match max_bit_rate {
+    pub fn stream_url(
+        &self,
+        song_id: &str,
+        max_bit_rate: Option<u32>,
+        from: u32,
+    ) -> Result<reqwest::Url> {
+        let mut params = vec![("id", song_id.to_string())];
+        params.push(match max_bit_rate {
             Some(rate) => ("maxBitRate", rate.to_string()),
             None => ("format", "raw".to_string()),
-        };
+        });
+        if from > 0 {
+            params.push(("timeOffset", from.to_string()));
+        }
         let led_to = self.led_to.lock().unwrap_or_else(PoisonError::into_inner);
         self.build_url_at(
             led_to.as_deref().unwrap_or(&self.base_url),
             "stream",
-            &[("id", song_id.to_string()), quality],
+            &params,
         )
     }
 }
@@ -613,7 +613,7 @@ impl Client {
 
     /// Asks for the whole file of a song, in the quality stream_url() takes.
     pub async fn download(&self, song_id: &str, max_bit_rate: Option<u32>) -> Result<Download> {
-        let url = self.stream_url(song_id, max_bit_rate)?;
+        let url = self.stream_url(song_id, max_bit_rate, 0)?;
         let http = self
             .files
             .get_or_init(|| file_client(&self.base_url, &self.trust));
@@ -727,16 +727,30 @@ impl Client {
         Ok(())
     }
 
-    /// Names of the OpenSubsonic extensions the server supports. A plain
-    /// Subsonic server has no such call and answers with an error.
+    /// Names of the OpenSubsonic extensions the server supports, asked for
+    /// once. A plain Subsonic server has no such call and answers with an
+    /// error.
     pub async fn extensions(&self) -> Result<Vec<String>> {
+        if let Some(names) = self.extensions.get() {
+            return Ok(names.clone());
+        }
         let response = self.call("getOpenSubsonicExtensions", &[]).await?;
-        Ok(response
-            .open_subsonic_extensions
-            .unwrap_or_default()
-            .into_iter()
-            .map(|e| e.name)
-            .collect())
+        let extensions = response.open_subsonic_extensions.unwrap_or_default();
+        let names: Vec<String> = extensions.into_iter().map(|e| e.name).collect();
+        Ok(self.extensions.get_or_init(|| names).clone())
+    }
+
+    /// Whether the server has this extension; false when it cannot be asked.
+    async fn supports(&self, extension: &str) -> bool {
+        let names = self.extensions().await;
+        names.is_ok_and(|names| names.iter().any(|name| name == extension))
+    }
+
+    /// Whether the server can begin a stream it makes anywhere in the song
+    /// (transcodeOffset), as far as extensions() has told already.
+    pub fn streams_from_anywhere(&self) -> bool {
+        let names = self.extensions.get();
+        names.is_some_and(|names| names.iter().any(|name| name == "transcodeOffset"))
     }
 
     /// Live playback state for the server's "now playing" (OpenSubsonic
