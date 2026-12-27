@@ -2276,6 +2276,9 @@ impl MainView {
             }
             Kind::Playlist => self.open_playlist_from(from, &download.key.id, &download.name),
             Kind::Favorites => self.imp().views.set_visible_child_name("favorites"),
+            Kind::Songs => self
+                .section_of(from)
+                .push(&crate::downloads_page::songs_page()),
         }
     }
 

@@ -277,10 +277,12 @@ impl QueuePage {
             if !made.replace(true) {
                 install_actions(&row, &item_weak);
             }
-            let starred = row.song().is_some_and(|song| {
+            let song = row.song();
+            let starred = song.as_ref().is_some_and(|song| {
                 favorites::is_starred(&Favorite::Song(song.id.clone()), song.starred.is_some())
             });
-            Some(menu(starred))
+            let single = song.and_then(|song| crate::downloads::single(&song.id));
+            Some(menu(starred, single))
         });
         row.add_suffix(&button);
 
@@ -572,7 +574,7 @@ impl QueuePage {
 }
 
 /// The actions of a queue row's menu, put on `row`: the song menu's own
-/// (group "song": add to a playlist, similar songs, album, artist,
+/// (group "song": add to a playlist, download, similar songs, album, artist,
 /// information) and those of the queue (group "queue").
 fn install_actions(row: &SongRow, item: &glib::WeakRef<gtk::ListItem>) {
     let row_weak = row.downgrade();
@@ -633,7 +635,7 @@ fn install_actions(row: &SongRow, item: &glib::WeakRef<gtk::ListItem>) {
 
 /// The menu of a queue row: its place in the queue, keeping the track, where
 /// it comes from, more like it. No "Add to Queue": it is in the queue.
-fn menu(starred: bool) -> gio::Menu {
+fn menu(starred: bool, single: Option<crate::downloads::Single>) -> gio::Menu {
     let menu = gio::Menu::new();
     let place = gio::Menu::new();
     // Translators: in the queue, moves the track to right after the current
@@ -653,6 +655,7 @@ fn menu(starred: bool) -> gio::Menu {
         gettext("Add to Favorites")
     };
     keep.append(Some(&favorite), Some("queue.favorite"));
+    crate::song_menu::append_download(&keep, single);
     menu.append_section(None, &keep);
     let navigation = gio::Menu::new();
     navigation.append(Some(&gettext("Go to Album")), Some("song.go-to-album"));

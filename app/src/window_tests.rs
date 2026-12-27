@@ -219,6 +219,18 @@ const SCENARIOS: &[Scenario] = &[
         the_keyboard_stays_in_downloads_after_a_removal,
     ),
     (
+        "a song is downloaded by itself, in all states of its menu",
+        a_song_is_downloaded_by_itself,
+    ),
+    (
+        "Tab gets into a list of songs with nothing above it",
+        tab_gets_into_a_list_of_songs,
+    ),
+    (
+        "single songs are removed with the keyboard",
+        single_songs_are_removed_with_the_keyboard,
+    ),
+    (
         "Remove All takes the music of another account too",
         remove_all_takes_the_music_of_another_account_too,
     ),
@@ -2304,6 +2316,275 @@ fn the_keyboard_stays_in_downloads_after_a_removal() -> Outcome {
             focus.is_mapped()
                 && (left == 0 || (focus.is::<gtk::Button>() && focus.is_ancestor(&section)))
         });
+        check(
+            removed && there,
+            format!("{left} left: removed {removed}, the focus is on {focus:?}"),
+        )?;
+    }
+    window.destroy();
+    Ok(())
+}
+
+/// The menu of the song `title` under `root`, open.
+fn song_menu(root: &impl IsA<gtk::Widget>, title: &str) -> Result<gtk::PopoverMenu, String> {
+    let is_more = |w: &gtk::Widget| w.tooltip_text().as_deref() == Some("More");
+    let of_title = |more: &gtk::Widget| {
+        let row = more.parent();
+        row.is_some_and(|row| {
+            let is_title = |w: &gtk::Widget| {
+                w.downcast_ref::<gtk::Label>()
+                    .is_some_and(|label| label.text() == title)
+            };
+            !all(&row, &is_title).is_empty()
+        })
+    };
+    let find = || all(root, &is_more).into_iter().find(of_title);
+    let open = || {
+        let popovers = all(root, &|w| w.is::<gtk::PopoverMenu>() && w.is_mapped());
+        popovers.into_iter().next().and_downcast()
+    };
+    // The answer of the server may put new rows in place of the one clicked.
+    for _ in 0..5 {
+        run_until(LONG, || find().is_some());
+        let more = find().and_downcast::<gtk::Button>();
+        more.ok_or_else(|| format!("no menu of {title}"))?
+            .emit_clicked();
+        if run_until(Duration::from_secs(2), || open().is_some()) {
+            break;
+        }
+    }
+    open().ok_or_else(|| format!("the menu of {title} did not open"))
+}
+
+/// The items of an open menu, those that are off in brackets; closes it.
+fn items(menu: &gtk::PopoverMenu) -> Vec<String> {
+    let labels = all(menu, &|w| w.is::<gtk::Label>() && w.is_mapped());
+    let items = labels.iter().filter_map(|label| {
+        let text = label.downcast_ref::<gtk::Label>()?.text();
+        Some(if label.is_sensitive() {
+            text.to_string()
+        } else {
+            format!("({text})")
+        })
+    });
+    let items = items.filter(|text| !text.is_empty()).collect();
+    menu.popdown();
+    run_until(LONG, || !menu.is_mapped());
+    items
+}
+
+fn a_song_is_downloaded_by_itself() -> Outcome {
+    use crate::download_store::{Key, Kind};
+    use crate::downloads;
+    let music = Music::start(&["s1"]);
+    music.set(|state| state.scanned = Some(1));
+    let (window, main) = synced_view(&music)?;
+    let page = open_album(&main, "al")?;
+    let has = |song: &str, item: Option<&str>| -> Outcome {
+        let there = items(&song_menu(&page, song)?);
+        let all = [
+            "Play Next",
+            "Add to Queue",
+            "Add to Playlist…",
+            "Add to Favorites",
+        ];
+        let expected: Vec<&str> = all.into_iter().chain(item).collect();
+        // What follows is the next section.
+        let next = ["Play Similar", "Go to Artist"].contains(&there[expected.len()].as_str());
+        check(
+            there[..expected.len()] == expected && next,
+            format!("{song}: {there:?}, not {item:?}"),
+        )
+    };
+    let act = |song: &str, action: &str| -> Outcome {
+        let menu = song_menu(&page, song)?;
+        let done = menu.activate_action(action, None);
+        menu.popdown();
+        run_until(LONG, || !menu.is_mapped());
+        done.map_err(|e| e.to_string())
+    };
+    let singles = || -> Vec<String> {
+        let songs = downloads::single_songs();
+        songs.into_iter().map(|song| song.id).collect()
+    };
+    let here = |id: &str| downloads::file(id).is_some_and(|file| file.exists());
+    let (one, two) = ("Song s1", "Song s2");
+
+    has(one, Some("Download"))?;
+    // One right after the other, and one of them twice.
+    act(one, "song.download")?;
+    act(two, "song.download")?;
+    act(one, "song.download")?;
+    let came = run_until(LONG, || here("s1") && here("s2") && singles().len() == 2);
+    check(came, format!("single songs: {:?}", singles()))?;
+    check(downloads::entries().len() == 1, "more than one row")?;
+    has(one, Some("Remove Download"))?;
+
+    act(two, "song.remove-download")?;
+    let gone = run_until(LONG, || singles() == ["s1"]);
+    check(gone && window.visible_dialog().is_none(), "removing s2")?;
+    music.set(|state| state.down = |endpoint| endpoint == "stream");
+    act(two, "song.download")?;
+    run_until(LONG, || singles().len() == 2);
+    has(two, Some("Cancel Download"))?;
+    let row = downloads::status(&Key::new(Kind::Songs, ""));
+    check(
+        matches!(row, Some(downloads::Status::Coming { complete: true, .. })),
+        format!("s1 would go without a question: {row:?}"),
+    )?;
+    act(two, "song.remove-download")?;
+    check(run_until(LONG, || singles() == ["s1"]), "cancelling s2")?;
+    music.set(|state| state.down = |_| false);
+
+    crate::reconnect::set_offline(true);
+    let offline = has(two, Some("(Download)"));
+    let removable = has(one, Some("Remove Download"));
+    crate::reconnect::set_offline(false);
+    // Offline the star is off too.
+    let off = |outcome: Outcome, item: &str| {
+        outcome.is_err_and(|why| why.contains("(Add to Favorites)") && why.contains(item))
+    };
+    check(
+        off(offline, "\"(Download)\"") && off(removable, "\"Remove Download\""),
+        "the menu offline",
+    )?;
+
+    // The song comes with the album too: it stays when it goes by itself.
+    download(&page)?;
+    has(two, None)?;
+    act(one, "song.remove-download")?;
+    check(run_until(LONG, || singles().is_empty()), "removing s1")?;
+    has(one, None)?;
+    check(here("s1"), "the album lost its song")?;
+    button(&page, "Remove Download")?.emit_clicked();
+    answer_dialog(&window, "remove")?;
+    check(run_until(LONG, || !here("s1")), "the album stayed")?;
+
+    // Gone from the server: s1 stays and is asked about, s2, which had not
+    // come yet, is not waited for.
+    act(one, "song.download")?;
+    run_until(LONG, || here("s1"));
+    music.set(|state| state.down = |endpoint| endpoint == "stream");
+    act(two, "song.download")?;
+    run_until(LONG, || singles().len() == 2);
+    music.set(|state| {
+        state.gone_songs = &["s1", "s2"];
+        state.scanned = Some(2);
+    });
+    main.sync_now();
+    let left = run_until(LONG, || singles() == ["s1"]);
+    check(left, format!("after the sync: {:?}", singles()))?;
+    let kinds: Vec<Kind> = downloads::entries().iter().map(|e| e.key.kind).collect();
+    check(kinds == [Kind::Songs], format!("{kinds:?}"))?;
+    run_until(LONG, || downloads::is_only_copy("s1"));
+    act(one, "song.remove-download")?;
+    let text = answer_dialog(&window, "remove")?;
+    check(text.contains("no longer on the server"), text)?;
+    check(run_until(LONG, || !here("s1")), "s1 stayed")?;
+    window.destroy();
+    Ok(())
+}
+
+fn tab_gets_into_a_list_of_songs() -> Outcome {
+    let list: crate::results_view::ResultsView = glib::Object::new();
+    let window = window(&list);
+    let song = |n: usize| subsonic::Song {
+        id: n.to_string(),
+        title: format!("Song {n}"),
+        ..Default::default()
+    };
+    let songs: Vec<_> = (0..3).map(song).collect();
+    // Albums above, as in the search results; then a search finds songs only.
+    list.show(&[Arc::new(album())], songs.clone(), None);
+    run_until(Duration::from_millis(300), || false);
+    list.show(&[], songs, None);
+    run_until(Duration::from_millis(300), || false);
+    let more = button(&list, "More")?;
+    let reached = tab_to(&window, &more);
+    window.destroy();
+    reached
+}
+
+fn single_songs_are_removed_with_the_keyboard() -> Outcome {
+    let music = Music::start(&["s1"]);
+    let (window, main) = synced_view(&music)?;
+    let songs = crate::library::load_album_songs(&music.client().server_key(), "al");
+    let mut songs = songs.map_err(|e| e.to_string())?;
+    let more = crate::library::load_album_songs(&music.client().server_key(), "al2");
+    songs.extend(more.map_err(|e| e.to_string())?);
+    songs.truncate(3);
+    for song in &songs {
+        crate::downloads::add_song(song.clone(), false);
+    }
+    run_until(LONG, || {
+        songs
+            .iter()
+            .all(|song| crate::downloads::file(&song.id).is_some())
+    });
+    main.imp().views.set_visible_child_name("downloads");
+    let section = main.imp().downloads_page.get().child();
+    run_until(LONG, || {
+        button(&section, "Remove Download").is_ok_and(|button| button.is_mapped())
+    });
+    let row = all(&section, &|w| w.is::<adw::ActionRow>());
+    let row = row
+        .first()
+        .and_then(|row| row.downcast_ref::<adw::ActionRow>())
+        .ok_or("no row")?;
+    check(
+        row.title() == "Songs"
+            && row
+                .subtitle()
+                .is_some_and(|text| text.starts_with("3 songs · ")),
+        format!("{} {:?}", row.title(), row.subtitle()),
+    )?;
+    tab_to(&window, row)?;
+    press(gdk::Key::Return);
+    let list = || {
+        let lists = all(&window, &|w| {
+            w.is::<crate::results_view::ResultsView>() && w.is_mapped()
+        });
+        lists.into_iter().next()
+    };
+    run_until(LONG, || list().is_some());
+    let list = list().ok_or("Enter did not open the songs")?;
+    run_until(Duration::from_millis(500), || false);
+    for left in [2, 1, 0] {
+        let on_more =
+            || focus(&window).is_some_and(|w| w.tooltip_text().as_deref() == Some("More"));
+        for _ in 0..20 {
+            if on_more() {
+                break;
+            }
+            press(gdk::Key::Tab);
+        }
+        check(
+            on_more(),
+            format!("{left} left: no menu under Tab: {:?}", focus(&window)),
+        )?;
+        press(gdk::Key::space);
+        let chosen = || {
+            let widget = focus(&window)?;
+            let labels = all(&widget, &|w| w.is::<gtk::Label>());
+            Some(labels.first()?.downcast_ref::<gtk::Label>()?.text())
+        };
+        for _ in 0..10 {
+            if chosen().as_deref() == Some("Remove Download") {
+                break;
+            }
+            press(gdk::Key::Down);
+        }
+        check(
+            chosen().as_deref() == Some("Remove Download"),
+            format!("{left} left: {:?}", chosen()),
+        )?;
+        press(gdk::Key::Return);
+        let removed = run_until(LONG, || crate::downloads::single_songs().len() == left);
+        run_until(Duration::from_millis(500), || false);
+        let focus = focus(&window);
+        let there = focus
+            .as_ref()
+            .is_some_and(|focus| focus.is_mapped() && focus.is_ancestor(&list) == (left > 0));
         check(
             removed && there,
             format!("{left} left: removed {removed}, the focus is on {focus:?}"),

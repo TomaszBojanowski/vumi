@@ -242,8 +242,8 @@ pub(crate) fn is_starred(item: &Favorite, fallback: bool) -> bool {
         .unwrap_or(fallback)
 }
 
-/// A menu's action that changes a star: on while there is a connection, as the
-/// star buttons are.
+/// A menu's action that needs the server (a star, a download): on while there
+/// is a connection, as the buttons are.
 pub(crate) fn follow_connection(action: &gtk::gio::SimpleAction) {
     action.set_enabled(!crate::reconnect::is_offline());
     let action = action.downgrade();

@@ -1,6 +1,6 @@
-//! The Downloads section: a row for every album and playlist downloaded and for
-//! the Favorites, with its size and a button that removes it. A click opens it,
-//! offline too.
+//! The Downloads section: a row for every album and playlist downloaded, for the
+//! Favorites and for all the songs downloaded one by one, with its size and a
+//! button that removes it. A click opens it, offline too.
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
@@ -13,6 +13,7 @@ use crate::download_store::{Entry, Key, Kind};
 use crate::downloads::{self, Status};
 use crate::format::tracks_text;
 use crate::main_view::MainView;
+use crate::results_view::ResultsView;
 
 mod imp {
     use super::*;
@@ -175,6 +176,7 @@ impl DownloadsPage {
 pub(crate) fn name_of(entry: &Entry) -> String {
     match entry.key.kind {
         Kind::Favorites => gettext("Favorites"),
+        Kind::Songs => gettext("Songs"),
         _ => entry.name.clone(),
     }
 }
@@ -190,13 +192,63 @@ fn subtitle(entry: &Entry, status: Status) -> String {
             parts.extend(entry.artist.clone());
         }
         Kind::Playlist => parts.push(gettext("Playlist")),
-        Kind::Favorites => parts.push(tracks_text(entry.song_ids.len() as u32)),
+        Kind::Favorites | Kind::Songs => parts.push(tracks_text(entry.song_ids.len() as u32)),
     }
     parts.push(size_text(status));
     if let Status::Here { gone: true, .. } = status {
         parts.push(gettext("No longer on the server"));
     }
     parts.join(" · ")
+}
+
+/// The page behind the "Songs" row: the songs downloaded one by one.
+pub(crate) fn songs_page() -> adw::NavigationPage {
+    let list: ResultsView = glib::Object::new();
+    // The page has that title already.
+    list.imp().songs_row.set_visible(false);
+    list.set_empty("folder-download-symbolic", &gettext("No Songs"), "");
+    let view = adw::ToolbarView::new();
+    view.add_top_bar(&adw::HeaderBar::new());
+    view.set_content(Some(&list));
+    let page = adw::NavigationPage::new(&view, &gettext("Songs"));
+    crate::offline_banner::attach(&page);
+    show_songs(&list);
+    // Now it can reach the main view, and its client.
+    list.connect_map(show_songs);
+    let list = list.downgrade();
+    downloads::watch(move || {
+        let Some(list) = list.upgrade() else {
+            return false;
+        };
+        show_songs(&list);
+        true
+    });
+    page
+}
+
+/// The songs there are now. The keyboard focus goes from one that was removed
+/// to the one that takes its place, after the last one to Back.
+fn show_songs(list: &ResultsView) {
+    let songs = downloads::single_songs();
+    let before = list.songs().unwrap_or_default();
+    let removed = before
+        .iter()
+        .position(|song| !songs.iter().any(|kept| kept.id == song.id));
+    let focused = list.root().and_then(|root| root.focus());
+    let focused = focused.is_some_and(|widget| widget.is_ancestor(list));
+    let last = songs.len().checked_sub(1);
+    let client = MainView::of(list).and_then(|main| main.client());
+    list.show(&[], songs, client);
+    if !focused {
+        return;
+    }
+    match (removed, last, list.parent()) {
+        (Some(removed), Some(last), _) => list.focus_song(removed.min(last)),
+        (Some(_), None, Some(page)) => {
+            page.child_focus(gtk::DirectionType::TabBackward);
+        }
+        _ => {}
+    }
 }
 
 fn new_row(key: &Key) -> Row {

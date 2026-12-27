@@ -148,6 +148,33 @@ pub(crate) fn entries() -> Vec<Entry> {
     with(|state| state.contents.entries.clone())
 }
 
+/// What the user can do with a song by itself.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Single {
+    Download,
+    Cancel,
+    Remove,
+}
+
+/// None: the song is here, or comes, with an album, a playlist or the
+/// Favorites, and goes with them.
+pub(crate) fn single(song_id: &str) -> Option<Single> {
+    with(|state| {
+        let of = |entry: &&Entry| entry.song_ids.iter().any(|id| id == song_id);
+        let mut entries = state.contents.entries.iter().filter(of);
+        if entries.clone().any(|entry| entry.key.kind == Kind::Songs) {
+            let here = state.contents.file(song_id).is_some();
+            return Some(if here { Single::Remove } else { Single::Cancel });
+        }
+        entries.next().is_none().then_some(Single::Download)
+    })
+}
+
+/// The songs downloaded one by one, the newest first.
+pub(crate) fn single_songs() -> Vec<subsonic::Song> {
+    with(|state| state.contents.single_songs())
+}
+
 /// The songs of a download that are here, or are to come.
 pub(crate) fn songs(entry: &Entry) -> Vec<subsonic::Song> {
     with(|state| {
@@ -213,6 +240,17 @@ pub(crate) fn favorites(server: &str) -> rusqlite::Result<Wanted> {
     })
 }
 
+/// Whether a song downloaded by itself is gone for good once removed: the
+/// server no longer has it, nor does another download.
+pub(crate) fn is_only_copy(song_id: &str) -> bool {
+    with(|state| {
+        let saved = state.contents.songs.get(song_id);
+        let entries = state.contents.entries.iter();
+        let having = entries.filter(|entry| entry.song_ids.iter().any(|id| id == song_id));
+        saved.is_some_and(|saved| saved.only_here) && having.count() == 1
+    })
+}
+
 /// Whether the server no longer has some of the songs of `key`.
 pub(crate) fn some_only_here(key: &Key) -> bool {
     with(|state| {
@@ -236,7 +274,9 @@ pub(crate) fn status(key: &Key) -> Option<Status> {
                 here: here.len(),
                 all: entry.song_ids.len(),
                 running: running.is_some_and(|(id, _)| entry.song_ids.contains(id)),
-                complete: entry.complete,
+                // Each of the single songs was asked for by itself: those here
+                // are not part of something unfinished.
+                complete: entry.complete || entry.key.kind == Kind::Songs && !here.is_empty(),
             });
         }
         Some(Status::Here {
@@ -362,6 +402,36 @@ pub(crate) fn add(wanted: Wanted, on_metered: bool) {
     }));
 }
 
+/// Adds a song by itself. `on_metered`: as in add().
+pub(crate) fn add_song(song: subsonic::Song, on_metered: bool) {
+    if on_metered {
+        with(|state| state.on_metered.insert(song.id.clone()));
+    }
+    glib::spawn_future_local(change(move |account| {
+        // As they are by now: another may have been added just before.
+        let mut songs = store::load(account)?.single_songs();
+        songs.retain(|known| known.id != song.id);
+        songs.insert(0, song);
+        let wanted = Wanted {
+            key: Key::new(Kind::Songs, ""),
+            name: String::new(),
+            artist: None,
+            cover_art: songs[0].cover_art.clone(),
+            songs,
+        };
+        store::put(account, &wanted, quality::lower_download)
+    }));
+}
+
+/// Removes a song downloaded by itself, or stops it.
+pub(crate) fn remove_song(song_id: String) {
+    with(|state| {
+        state.full = false;
+        state.on_metered.remove(&song_id);
+    });
+    glib::spawn_future_local(change(move |account| store::remove_song(account, &song_id)));
+}
+
 /// After a sync: every download gets the songs its album, its playlist or the
 /// Favorites have now. What the server does not tell stays as it is.
 pub(crate) fn update(client: subsonic::Client) {
@@ -372,7 +442,7 @@ pub(crate) fn update(client: subsonic::Client) {
     }
     glib::spawn_future_local(async move {
         let mut news = Vec::new();
-        for entry in entries {
+        for entry in entries.into_iter().filter(|e| e.key.kind != Kind::Songs) {
             match now_on_server(&client, &account, &entry).await {
                 Ok(now) => news.push((entry.key, now)),
                 Err(e) => eprintln!("Could not update a download: {e}"),
@@ -389,6 +459,14 @@ pub(crate) fn update(client: subsonic::Client) {
                 match now {
                     Some(wanted) => store::put(account, wanted, quality::lower_download)?,
                     None => store::set_gone(account, key)?,
+                }
+            }
+            // A single song gone from the server before it came never will.
+            let contents = store::load(account)?;
+            for song in contents.single_songs() {
+                let saved = &contents.songs[&song.id];
+                if saved.only_here && saved.size.is_none() {
+                    store::remove_song(account, &song.id)?;
                 }
             }
             Ok(())

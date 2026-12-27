@@ -285,12 +285,27 @@ impl ResultsView {
         }
         item.set_activatable(false);
         item.set_selectable(false);
-        // The cards inside take the focus, not the row around them.
-        item.set_focusable(false);
-        // The item may have held a song before.
-        item.set_accessible_label("");
+        self.set_header_focus(item);
         item.set_child(Some(&header));
         imp.header_item.replace(Some(item.downgrade()));
+    }
+
+    /// What is in the header takes the focus, not the row around it. With only
+    /// the heading there the row does: Tab gets into a list by its first row,
+    /// and would pass the songs by.
+    fn set_header_focus(&self, item: &gtk::ListItem) {
+        let imp = self.imp();
+        let only_heading = !imp.albums_section.is_visible()
+            && !imp.header_top.is_visible()
+            && !imp.songs_end.is_visible();
+        item.set_focusable(only_heading);
+        // The item may have held a song before.
+        let label = if only_heading {
+            gettext("Songs")
+        } else {
+            String::new()
+        };
+        item.set_accessible_label(&label);
     }
 
     /// A song row: made once for the list item, then filled for each song
@@ -763,6 +778,10 @@ impl ResultsView {
                 .map(glib::BoxedAnyObject::new)
                 .collect();
             entries.splice(top, old - top - bottom as u32, &changed);
+        }
+        let header = imp.header_item.borrow().as_ref().and_then(|h| h.upgrade());
+        if let Some(header) = header {
+            self.set_header_focus(&header);
         }
         // The rows of the old model are gone: forget them here, not only when
         // the player next changes.

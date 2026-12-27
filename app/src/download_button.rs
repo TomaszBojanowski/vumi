@@ -170,23 +170,49 @@ pub(crate) fn size_text(status: Status) -> String {
     }
 }
 
-/// Downloads `wanted` if there is room for it; asks first when it is large or
-/// the connection is metered.
 async fn download(near: &gtk::Button, wanted: Wanted) {
-    let size = downloads::estimate(&wanted.songs);
+    if let Some(metered) = may_come(near, &wanted.name, &wanted.songs).await {
+        downloads::add(wanted, metered);
+    }
+}
+
+/// Downloads a song by itself (its ⋮ menu).
+pub(crate) fn download_song(near: &impl IsA<gtk::Widget>, song: subsonic::Song) {
+    let near = near.clone();
+    glib::spawn_future_local(async move {
+        if let Some(metered) = may_come(&near, &song.title, std::slice::from_ref(&song)).await {
+            downloads::add_song(song, metered);
+            crate::toast(&near, &gettext("Added to downloads"));
+        }
+    });
+}
+
+/// Whether `songs`, called `name`, are to be downloaded: there is room for
+/// them, and the user, asked when they are large or the connection is metered,
+/// agrees. Some(true): on a metered connection too.
+async fn may_come(
+    near: &impl IsA<gtk::Widget>,
+    name: &str,
+    songs: &[subsonic::Song],
+) -> Option<bool> {
+    let size = downloads::estimate(songs);
     let free = downloads::free_space().await;
     if free.is_some_and(|free| free < size) {
         crate::toast(near, &gettext("Not enough space on this computer"));
-        return;
+        return None;
     }
     let metered = crate::quality::is_metered();
-    if (size > LARGE || metered) && !ask(near, &wanted.name, size, free, metered).await {
-        return;
-    }
-    downloads::add(wanted, metered);
+    let agreed = !(size > LARGE || metered) || ask(near, name, size, free, metered).await;
+    agreed.then_some(metered)
 }
 
-async fn ask(near: &gtk::Button, name: &str, size: u64, free: Option<u64>, metered: bool) -> bool {
+async fn ask(
+    near: &impl IsA<gtk::Widget>,
+    name: &str,
+    size: u64,
+    free: Option<u64>,
+    metered: bool,
+) -> bool {
     // Translators: {size} is about how much the download takes, e.g. "1.4 GB".
     let mut parts =
         vec![gettext("It takes about {size}.").replace("{size}", &glib::format_size(size))];
@@ -200,7 +226,7 @@ async fn ask(near: &gtk::Button, name: &str, size: u64, free: Option<u64>, meter
         parts.push(gettext("You are on a metered connection."));
     }
     let alert = adw::AlertDialog::new(
-        // Translators: {name} is an album, a playlist or "Favorites".
+        // Translators: {name} is an album, a playlist, a song or "Favorites".
         Some(&gettext("Download “{name}”?").replace("{name}", name)),
         Some(&parts.join(" ")),
     );
@@ -225,9 +251,27 @@ pub(crate) fn remove(near: &gtk::Button, key: &Key, status: Status) {
         downloads::remove(key.clone());
         return;
     }
+    let key = key.clone();
+    ask_to_remove(near, downloads::some_only_here(&key), move || {
+        downloads::remove(key.clone())
+    });
+}
+
+/// Removes a song downloaded by itself, or stops it. Asks only when that would
+/// take the only copy.
+pub(crate) fn remove_song(near: &impl IsA<gtk::Widget>, song_id: String) {
+    if downloads::is_only_copy(&song_id) {
+        ask_to_remove(near, true, move || downloads::remove_song(song_id.clone()));
+    } else {
+        downloads::remove_song(song_id);
+    }
+}
+
+/// `only_here`: the server no longer has some of the music.
+fn ask_to_remove(near: &impl IsA<gtk::Widget>, only_here: bool, remove: impl Fn() + 'static) {
     let alert = adw::AlertDialog::new(
         Some(&gettext("Remove Download?")),
-        Some(&removal_text(downloads::some_only_here(key))),
+        Some(&removal_text(only_here)),
     );
     alert.add_responses(&[
         ("cancel", &gettext("Cancel")),
@@ -236,8 +280,7 @@ pub(crate) fn remove(near: &gtk::Button, key: &Key, status: Status) {
     alert.set_response_appearance("remove", adw::ResponseAppearance::Destructive);
     alert.set_default_response(Some("cancel"));
     alert.set_close_response("cancel");
-    let key = key.clone();
-    alert.connect_response(Some("remove"), move |_, _| downloads::remove(key.clone()));
+    alert.connect_response(Some("remove"), move |_, _| remove());
     alert.present(Some(near));
 }
 

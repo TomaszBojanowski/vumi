@@ -8,6 +8,7 @@ use gtk::{gio, glib};
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
+use crate::downloads::{self, Single};
 use crate::favorites::{self, Favorite};
 use crate::main_view::MainView;
 use crate::player;
@@ -52,7 +53,8 @@ pub(crate) fn menu_button_with(
         let starred = current().is_some_and(|(song, _)| {
             favorites::is_starred(&Favorite::Song(song.id.clone()), song.starred.is_some())
         });
-        let menu = menu(go_to_album, starred);
+        let single = current().and_then(|(song, _)| downloads::single(&song.id));
+        let menu = menu(go_to_album, starred, single);
         if let Some(section) = first() {
             menu.prepend_section(None, &section);
         }
@@ -132,9 +134,9 @@ pub(crate) fn more_button(menu: impl Fn() -> Option<gio::Menu> + 'static) -> gtk
 type SongAction = Box<dyn Fn(&gtk::Widget, subsonic::Song, Option<subsonic::Client>)>;
 
 /// Puts the actions a song menu can use on `row`, as the group "song":
-/// play-next, add-to-queue, add-to-playlist, favorite, play-similar,
-/// go-to-album, go-to-artist and info. The queue builds a menu of its own
-/// from them.
+/// play-next, add-to-queue, add-to-playlist, favorite, download,
+/// remove-download, play-similar, go-to-album, go-to-artist and info. The queue
+/// builds a menu of its own from them.
 pub(crate) fn install_actions(row: &gtk::Widget, current: &Current) {
     let actions = gio::SimpleActionGroup::new();
     let add = |name: &str, run: SongAction| {
@@ -192,6 +194,15 @@ pub(crate) fn install_actions(row: &gtk::Widget, current: &Current) {
         }),
     );
     favorites::follow_connection(&favorite);
+    let download = add(
+        "download",
+        Box::new(|row, song, _| crate::download_button::download_song(row, song)),
+    );
+    favorites::follow_connection(&download);
+    add(
+        "remove-download",
+        Box::new(|row, song, _| crate::download_button::remove_song(row, song.id)),
+    );
     add(
         "play-similar",
         Box::new(|row, song, client| match client {
@@ -227,8 +238,8 @@ pub(crate) fn install_actions(row: &gtk::Widget, current: &Current) {
 }
 
 /// The menu of a song in a list, for the actions above; `starred`: the song
-/// is a favourite now.
-fn menu(go_to_album: bool, starred: bool) -> gio::Menu {
+/// is a favourite now; `single`: what can be done with it by itself.
+fn menu(go_to_album: bool, starred: bool, single: Option<Single>) -> gio::Menu {
     // Grouped: queue and playlists, radio, navigation, information.
     let menu = gio::Menu::new();
     let queue = gio::Menu::new();
@@ -244,6 +255,7 @@ fn menu(go_to_album: bool, starred: bool) -> gio::Menu {
         gettext("Add to Favorites")
     };
     queue.append(Some(&favorite), Some("song.favorite"));
+    append_download(&queue, single);
     menu.append_section(None, &queue);
     // Not while the server gives no similar songs (similar.rs).
     if crate::similar::available() {
@@ -262,6 +274,17 @@ fn menu(go_to_album: bool, starred: bool) -> gio::Menu {
     info.append(Some(&gettext("Song Information")), Some("song.info"));
     menu.append_section(None, &info);
     menu
+}
+
+/// The item that downloads a song by itself, stops that or removes it.
+pub(crate) fn append_download(section: &gio::Menu, single: Option<Single>) {
+    let (name, action) = match single {
+        None => return,
+        Some(Single::Download) => (gettext("Download"), "song.download"),
+        Some(Single::Cancel) => (gettext("Cancel Download"), "song.remove-download"),
+        Some(Single::Remove) => (gettext("Remove Download"), "song.remove-download"),
+    };
+    section.append(Some(&name), Some(action));
 }
 
 /// Radio from `seed`: the song, then about 50 songs that sound like it (as

@@ -35,6 +35,7 @@ pub(crate) enum Kind {
     Album,
     Playlist,
     Favorites,
+    Songs,
 }
 
 impl Kind {
@@ -43,18 +44,19 @@ impl Kind {
             Kind::Album => "album",
             Kind::Playlist => "playlist",
             Kind::Favorites => "favorites",
+            Kind::Songs => "songs",
         }
     }
 
     fn named(name: &str) -> Option<Self> {
-        [Kind::Album, Kind::Playlist, Kind::Favorites]
+        [Kind::Album, Kind::Playlist, Kind::Favorites, Kind::Songs]
             .into_iter()
             .find(|kind| kind.name() == name)
     }
 }
 
-/// What is downloaded as one: an album or a playlist by its id, or the
-/// Favorites (no id).
+/// What is downloaded as one: an album or a playlist by its id, the Favorites
+/// or the songs downloaded one by one (no id).
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub(crate) struct Key {
     pub(crate) kind: Kind,
@@ -116,6 +118,16 @@ impl Contents {
     pub(crate) fn file(&self, song_id: &str) -> Option<PathBuf> {
         let saved = self.songs.get(song_id).filter(|s| s.size.is_some())?;
         Some(root().join(&saved.folder).join(file_name(song_id)))
+    }
+
+    /// The songs downloaded one by one, the newest first.
+    pub(crate) fn single_songs(&self) -> Vec<subsonic::Song> {
+        let entries = self.entries.iter();
+        entries
+            .filter(|entry| entry.key.kind == Kind::Songs)
+            .flat_map(|entry| &entry.song_ids)
+            .filter_map(|id| Some(self.songs.get(id)?.song.clone()))
+            .collect()
     }
 
     /// Whether the file of a song is there, as long as it was when it came.
@@ -328,16 +340,10 @@ pub(crate) fn put(
 ) -> io::Result<()> {
     let _alone = alone();
     in_database(|tx| {
-        let old: Option<String> = tx
-            .query_row(
-                "SELECT song_ids FROM downloads WHERE server = ?1 AND kind = ?2 AND id = ?3",
-                params![server, wanted.key.kind.name(), wanted.key.id],
-                |row| row.get(0),
-            )
-            .optional()?;
+        let old = song_ids_of(tx, server, &wanted.key)?;
         let mut song_ids: Vec<String> = wanted.songs.iter().map(|s| s.id.clone()).collect();
         let now: HashSet<String> = song_ids.iter().cloned().collect();
-        for id in ids(&old.unwrap_or_default()) {
+        for id in old {
             let only_here = "SELECT 1 FROM downloaded_songs d
                  WHERE d.server = ?1 AND d.id = ?2 AND d.size IS NOT NULL AND NOT EXISTS
                      (SELECT 1 FROM songs s WHERE s.server = d.server AND s.id = d.id)";
@@ -405,6 +411,31 @@ pub(crate) fn put(
     delete_unused()
 }
 
+/// The songs of the download `key`; none: there is no such download.
+fn song_ids_of(tx: &Transaction, server: &str, key: &Key) -> rusqlite::Result<Vec<String>> {
+    let found: Option<String> = tx
+        .query_row(
+            "SELECT song_ids FROM downloads WHERE server = ?1 AND kind = ?2 AND id = ?3",
+            params![server, key.kind.name(), key.id],
+            |row| row.get(0),
+        )
+        .optional()?;
+    Ok(ids(&found.unwrap_or_default()))
+}
+
+fn set_song_ids(
+    tx: &Transaction,
+    server: &str,
+    key: &Key,
+    song_ids: &[String],
+) -> rusqlite::Result<()> {
+    tx.execute(
+        "UPDATE downloads SET song_ids = ?4 WHERE server = ?1 AND kind = ?2 AND id = ?3",
+        params![server, key.kind.name(), key.id, song_ids.join("\n")],
+    )?;
+    Ok(())
+}
+
 /// Marks the downloads that have every song now.
 fn note_complete(tx: &Transaction, server: &str) -> rusqlite::Result<()> {
     let mut open =
@@ -437,6 +468,23 @@ pub(crate) fn remove(server: &str, key: &Key) -> io::Result<()> {
     delete_unused()
 }
 
+/// Takes a song out of those downloaded one by one.
+pub(crate) fn remove_song(server: &str, song_id: &str) -> io::Result<()> {
+    let _alone = alone();
+    let key = Key::new(Kind::Songs, "");
+    in_database(|tx| {
+        let mut song_ids = song_ids_of(tx, server, &key)?;
+        song_ids.retain(|id| id != song_id);
+        set_song_ids(tx, server, &key, &song_ids)?;
+        tx.execute(
+            "DELETE FROM downloads WHERE server = ?1 AND kind = ?2 AND song_ids = ''",
+            params![server, key.kind.name()],
+        )?;
+        note_complete(tx, server)
+    })?;
+    delete_unused()
+}
+
 /// Removes the downloads of `server` (None: of every account).
 pub(crate) fn remove_all(server: Option<&str>) -> io::Result<()> {
     let _alone = alone();
@@ -462,16 +510,24 @@ pub(crate) fn set_gone(server: &str, key: &Key) -> io::Result<()> {
 
 /// The account `old` has a new address: its downloads go with it, their files
 /// stay where they are. What the account has under the new one already stays
-/// as it is there.
+/// as it is there; the songs downloaded one by one come together.
 pub(crate) fn move_account(old: &str, new: &str) -> io::Result<()> {
     let _alone = alone();
     in_database(|tx| {
+        let songs = Key::new(Kind::Songs, "");
+        let mut song_ids = song_ids_of(tx, new, &songs)?;
+        for id in song_ids_of(tx, old, &songs)? {
+            if !song_ids.contains(&id) {
+                song_ids.push(id);
+            }
+        }
         for table in ["downloads", "downloaded_songs"] {
             tx.execute(
                 &format!("UPDATE OR IGNORE {table} SET server = ?2 WHERE server = ?1"),
                 params![old, new],
             )?;
         }
+        set_song_ids(tx, new, &songs, &song_ids)?;
         tx.execute("DELETE FROM downloads WHERE server = ?1", params![old])
     })?;
     delete_unused()
@@ -669,6 +725,46 @@ mod tests {
         remove(SERVER, &Key::new(Kind::Playlist, "p")).unwrap();
         assert_files_match_the_database();
         assert!(load(SERVER).unwrap().songs.is_empty());
+    }
+
+    #[test]
+    fn a_single_song_leaves_what_an_album_still_needs() {
+        let _temporary = Temporary::new("single");
+        add(Kind::Songs, "", &["3", "1"]);
+        add(Kind::Album, "a", &["1", "2"]);
+        for id in ["1", "2", "3"] {
+            fetch(id);
+        }
+        remove_song(SERVER, "1").unwrap();
+        assert!(here("1"), "the album has it too");
+        remove(SERVER, &Key::new(Kind::Album, "a")).unwrap();
+        assert!(!here("1") && !here("2") && here("3"));
+        // The other way round: the album goes first.
+        add(Kind::Album, "b", &["3", "4"]);
+        remove(SERVER, &Key::new(Kind::Album, "b")).unwrap();
+        assert!(here("3"), "it was downloaded by itself too");
+        assert_files_match_the_database();
+        remove_song(SERVER, "3").unwrap();
+        assert!(load(SERVER).unwrap().entries.is_empty(), "nothing is left");
+        assert_files_match_the_database();
+    }
+
+    #[test]
+    fn single_songs_of_both_addresses_come_together() {
+        let _temporary = Temporary::new("single-moved");
+        let old = "anna@http://old";
+        put(old, &wanted(Kind::Songs, "", &["1", "2"]), |_| false).unwrap();
+        for id in ["1", "2"] {
+            let mut part = begin(old, id).unwrap().unwrap();
+            part.file.write_all(b"whole").unwrap();
+            finish(old, id, &part, false).unwrap();
+        }
+        add(Kind::Songs, "", &["3"]);
+        fetch("3");
+        move_account(old, SERVER).unwrap();
+        assert_eq!(load(SERVER).unwrap().entries[0].song_ids, ["3", "1", "2"]);
+        assert!(here("1") && here("2") && here("3"));
+        assert_files_match_the_database();
     }
 
     /// The app may be killed between any two steps; the next start (check) and
