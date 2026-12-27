@@ -672,8 +672,8 @@ msgid "translator-credits"
 msgstr "Tomasz Bojanowski <tomasz@bojanowski.me>"
 
 #: app/src/main.rs:1137
-msgid "Buy Me a Coffee"
-msgstr "Postaw kawę"
+msgid "Support the Project"
+msgstr "Wesprzyj projekt"
 
 #: app/src/main.rs:1141
 msgid "Built With"

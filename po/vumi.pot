@@ -560,7 +560,7 @@ msgid "translator-credits"
 msgstr ""
 
 #: app/src/main.rs:1137
-msgid "Buy Me a Coffee"
+msgid "Support the Project"
 msgstr ""
 
 #: app/src/main.rs:1141

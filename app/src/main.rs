@@ -1134,7 +1134,7 @@ fn show_about(parent: &impl gtk::prelude::IsA<gtk::Widget>) {
     dialog.set_debug_info_filename("vumi-debug.txt");
     // A way to support the author; it sits with the dialog's other links.
     dialog.add_link(
-        &gettext("Buy Me a Coffee"),
+        &gettext("Support the Project"),
         "https://buymeacoffee.com/sojer2005",
     );
     dialog.add_acknowledgement_section(
