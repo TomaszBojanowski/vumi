@@ -939,7 +939,11 @@ pub(crate) mod tests {
         let queued = player.queue().len();
         player.seek(22.0);
         let sought = at(22.2);
-        let next = run_until(LONG, || player.position() == 1) && at(13.0);
+        // For a moment after the change GStreamer still tells the place in the
+        // song before.
+        let next = run_until(LONG, || {
+            player.position() == 1 && player.position_secs().is_some_and(|at| at < 5.0)
+        }) && at(13.0);
         let kept = player::tests::kept_listens();
         if !(plays && queued == 2 && sought && next && kept == ["d2"]) {
             failures.push(format!(
