@@ -1078,6 +1078,11 @@ impl Player {
             Some(0) => return true,
             Some(start) => f64::from(start),
         };
+        // At its end already, which the whole song would not be. The length may
+        // be the next track's now.
+        if self.pending_switch().is_some() {
+            return true;
+        }
         let song = self.current().and_then(|song| song.duration);
         let stream = self.playbin.query_duration::<gst::ClockTime>();
         let (Some(song), Some(stream)) = (song, stream) else {
@@ -3014,6 +3019,21 @@ pub(crate) mod tests {
         if !middle || !next || !jumped || !last || all != wanted {
             failures.push(format!(
                 "from the middle to the next: {middle} {next} {jumped} {last}, asked {all:?}"
+            ));
+        }
+
+        // A jump to the end, GStreamer already in the next track: the length it
+        // tells is that one's, and no sign of a server that ignored the jump.
+        start(&["o12", "o13"], 0.0);
+        let played = plays_in(0.2, 5.0);
+        player.seek(60.0);
+        let landed = run_until(long, || player.pending_seek.get().is_none());
+        std::thread::sleep(Duration::from_millis(1500));
+        let switched = player.pending_switch().as_deref() == Some("o13");
+        if !played || !landed || !switched || !player.begins_as_asked() {
+            failures.push(format!(
+                "a jump to the end: played {played}, landed {landed}, switched {switched}, {:?}",
+                player.playbin.query_duration::<gst::ClockTime>()
             ));
         }
 
