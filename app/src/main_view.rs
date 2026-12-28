@@ -1046,7 +1046,7 @@ impl MainView {
         });
     }
 
-    fn show_albums(&self, albums: Vec<Arc<subsonic::Album>>) {
+    pub(crate) fn show_albums(&self, albums: Vec<Arc<subsonic::Album>>) {
         let imp = self.imp();
 
         // Same list as on screen: nothing to redraw.
@@ -1308,14 +1308,33 @@ impl MainView {
     /// Fills the grid from `current`, in the order chosen in the sort menu.
     fn refresh_grid(&self) {
         let imp = self.imp();
+        let Some(store) = imp.albums.get() else {
+            return;
+        };
         let mut albums = imp.current.borrow().clone();
         sort_albums(&mut albums, &imp.sort.borrow());
-        let objects: Vec<glib::BoxedAnyObject> =
-            albums.into_iter().map(glib::BoxedAnyObject::new).collect();
-        if let Some(store) = imp.albums.get() {
-            // One change notification for the whole list, not one per album.
-            store.splice(0, store.n_items(), &objects);
-        }
+        // GTK keeps a card only for the very object it was made for, so an
+        // album that is the same as before keeps its object. With new ones a
+        // single changed album would cost about 400 cards made anew.
+        let mut shown: std::collections::HashMap<String, glib::BoxedAnyObject> = store
+            .iter::<glib::BoxedAnyObject>()
+            .flatten()
+            .map(|object| {
+                let id = object.borrow::<Arc<subsonic::Album>>().id.clone();
+                (id, object)
+            })
+            .collect();
+        let objects: Vec<glib::BoxedAnyObject> = albums
+            .into_iter()
+            .map(|album| {
+                shown
+                    .remove(&album.id)
+                    .filter(|object| *object.borrow::<Arc<subsonic::Album>>() == album)
+                    .unwrap_or_else(|| glib::BoxedAnyObject::new(album))
+            })
+            .collect();
+        // One change notification for the whole list, not one per album.
+        store.splice(0, store.n_items(), &objects);
     }
 
     /// The "library.sort" action behind the sort menu; the choice is remembered.

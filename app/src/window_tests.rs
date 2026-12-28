@@ -14,6 +14,7 @@ use std::rc::Rc;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use crate::album_card::AlbumCard;
 use crate::main_view::MainView;
 use crate::playbin_tests::{ONE_AT_A_TIME, run_until, settings_in_memory};
 use crate::playlist_page::PlaylistPage;
@@ -73,6 +74,10 @@ const SCENARIOS: &[Scenario] = &[
     (
         "a long album gets its rows a few a frame",
         a_long_album_gets_its_rows_a_few_a_frame,
+    ),
+    (
+        "a changed album leaves the other cards of Albums as they are",
+        a_changed_album_leaves_the_other_cards,
     ),
     (
         "an open playlist shows a song added elsewhere",
@@ -792,6 +797,125 @@ fn a_long_album_gets_its_rows_a_few_a_frame() -> Outcome {
     let rows = rows.take();
     let most = rows.windows(2).map(|pair| pair[1] - pair[0]).max();
     check(all && most == Some(5), format!("rows by frame: {rows:?}"))
+}
+
+/// The Albums section with `count` albums, once the grid has them all.
+fn albums_grid(count: usize) -> Result<(adw::Window, MainView, Vec<Arc<subsonic::Album>>), String> {
+    let albums: Vec<_> = (0..count)
+        .map(|n| {
+            Arc::new(subsonic::Album {
+                id: format!("grid{n:03}"),
+                name: format!("Album {n:03}"),
+                artist: Some(format!("Artist {:03}", count - n)),
+                ..Default::default()
+            })
+        })
+        .collect();
+    let main = MainView::new();
+    let window = window(&main);
+    main.show_albums(albums.clone());
+    main.imp().views.set_visible_child_name("library");
+    let grid = main.imp().grid.get();
+    let filled = run_until(LONG, || {
+        grid.model()
+            .is_some_and(|model| model.n_items() as usize == count)
+    });
+    check(filled, "the grid did not fill")?;
+    Ok((window, main, albums))
+}
+
+/// The album cards of the grid that show an album.
+fn album_cards(main: &MainView) -> Vec<AlbumCard> {
+    all(&main.imp().grid.get(), &|widget| widget.is::<AlbumCard>())
+        .into_iter()
+        .filter_map(|card| card.downcast().ok())
+        .collect()
+}
+
+fn title(card: &AlbumCard) -> String {
+    card.imp().title.label().into()
+}
+
+/// The card at the top left of what the grid shows.
+fn first_in_view(main: &MainView) -> Option<String> {
+    let grid = main.imp().grid.get();
+    album_cards(main)
+        .iter()
+        .filter(|card| card.is_mapped())
+        .filter_map(|card| Some((card.compute_bounds(&grid)?, title(card))))
+        .filter(|(bounds, _)| bounds.y() + bounds.height() > 0.0)
+        .min_by(|(a, _), (b, _)| {
+            (a.y(), a.x())
+                .partial_cmp(&(b.y(), b.x()))
+                .expect("numbers")
+        })
+        .map(|(_, title)| title)
+}
+
+/// A few frames, for what the next ones lay out.
+fn frames(widget: &impl IsA<gtk::Widget>, count: u32) {
+    let left = Rc::new(Cell::new(count));
+    let of = left.clone();
+    widget.add_tick_callback(move |_, _| {
+        of.set(of.get().saturating_sub(1));
+        if of.get() == 0 {
+            glib::ControlFlow::Break
+        } else {
+            glib::ControlFlow::Continue
+        }
+    });
+    run_until(LONG, || left.get() == 0);
+}
+
+fn a_changed_album_leaves_the_other_cards() -> Outcome {
+    let (window, main, mut albums) = albums_grid(300)?;
+    let grid = main.imp().grid.get();
+    grid.scroll_to(150, gtk::ListScrollFlags::FOCUS, None);
+    frames(&grid, 3);
+    let before = album_cards(&main);
+    let top = first_in_view(&main);
+    let focused = focus(&window);
+
+    // The server has one album less, and another one changed.
+    albums.remove(299);
+    let album = Arc::make_mut(&mut albums[151]);
+    album.name = "Album 151, remastered".into();
+    album.year = Some(2026);
+    album.starred = Some("2026-12-29T00:00:00Z".into());
+    album.cover_art = Some("new".into());
+    main.show_albums(albums.clone());
+    frames(&grid, 3);
+
+    let after = album_cards(&main);
+    let kept = after.iter().filter(|card| before.contains(card)).count();
+    let changed = after
+        .iter()
+        .find(|card| title(card) == "Album 151, remastered")
+        .map(|card| card.imp().cover_id.borrow().clone());
+    let item = grid
+        .model()
+        .and_then(|model| model.item(151))
+        .and_downcast::<glib::BoxedAnyObject>()
+        .ok_or("no album 151")?;
+    let item = item.borrow::<Arc<subsonic::Album>>().clone();
+    let result = check(
+        kept + 2 >= before.len() && kept < before.len(),
+        format!("{kept} of {} cards stayed", before.len()),
+    )
+    .and(check(
+        changed == Some(Some("new".into())) && item == albums[151],
+        format!("the changed album shows {changed:?}"),
+    ))
+    .and(check(
+        first_in_view(&main) == top,
+        format!("{top:?} was at the top, now {:?}", first_in_view(&main)),
+    ))
+    .and(check(
+        focused.is_some() && focus(&window) == focused,
+        format!("the focus went from {focused:?} to {:?}", focus(&window)),
+    ));
+    window.destroy();
+    result
 }
 
 fn an_open_playlist_shows_a_song_added_elsewhere() -> Outcome {
