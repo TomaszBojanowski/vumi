@@ -1358,12 +1358,17 @@ impl MainView {
             };
             action.set_state(&mode.to_variant());
             let _ = settings.set_string("album-sort", &mode);
-            view.imp().sort.replace(mode);
+            let imp = view.imp();
+            imp.sort.replace(mode);
+            // Emptied, the grid gets its albums in parts, as when first shown
+            // (grid_fill).
+            if let Some(store) = imp.albums.get() {
+                store.remove_all();
+            }
             view.refresh_grid();
 
             // A new order starts from the top (once the grid has its albums:
             // it gets them when first shown).
-            let imp = view.imp();
             if imp.grid.model().is_some_and(|model| model.n_items() > 0) {
                 imp.grid.scroll_to(0, gtk::ListScrollFlags::NONE, None);
             }

@@ -80,6 +80,10 @@ const SCENARIOS: &[Scenario] = &[
         a_changed_album_leaves_the_other_cards,
     ),
     (
+        "albums in another order come a few a frame, the first screen at once",
+        sorted_albums_come_a_few_a_frame,
+    ),
+    (
         "an open playlist shows a song added elsewhere",
         an_open_playlist_shows_a_song_added_elsewhere,
     ),
@@ -916,6 +920,58 @@ fn a_changed_album_leaves_the_other_cards() -> Outcome {
     ));
     window.destroy();
     result
+}
+
+fn sorted_albums_come_a_few_a_frame() -> Outcome {
+    let (window, main, _) = albums_grid(300)?;
+    let grid = main.imp().grid.get();
+    grid.scroll_to(150, gtk::ListScrollFlags::NONE, None);
+    frames(&grid, 3);
+
+    // By frame: how many albums the grid has, and which one is at the top.
+    let seen = Rc::new(RefCell::new(Vec::new()));
+    let (of, view) = (seen.clone(), main.downgrade());
+    let clock = window.frame_clock().ok_or("no frame clock")?;
+    let paint = clock.connect_paint(move |_| {
+        if let Some(view) = view.upgrade() {
+            let count = view.imp().grid.model().map_or(0, |model| model.n_items());
+            of.borrow_mut().push((count, first_in_view(&view)));
+        }
+    });
+    let sort = |order: &str| {
+        main.activate_action("library.sort", Some(&order.to_variant()))
+            .map_err(|e| e.to_string())
+    };
+    // Changed again before the grid has them all.
+    sort("artist")?;
+    frames(&grid, 3);
+    sort("name")?;
+    sort("artist")?;
+    let from = seen.borrow().len();
+    let all = run_until(LONG, || {
+        seen.borrow()[from..]
+            .last()
+            .is_some_and(|(count, _)| *count == 300)
+    });
+    clock.disconnect(paint);
+    let top = grid.vadjustment().map(|adjustment| adjustment.value());
+    window.destroy();
+
+    let seen = seen.take();
+    let most = seen[from..]
+        .windows(2)
+        .map(|pair| pair[1].0 - pair[0].0)
+        .max();
+    let first = Some("Album 299".to_owned());
+    check(
+        all && seen[from].0 < 100 && most.is_some_and(|most| most < 100),
+        format!("albums by frame: {seen:?}"),
+    )
+    .and(check(
+        seen.iter().all(|(_, shown)| *shown == first),
+        format!("at the top by frame: {seen:?}"),
+    ))
+    .and(check(top == Some(0.0), format!("scrolled to {top:?}")))
 }
 
 fn an_open_playlist_shows_a_song_added_elsewhere() -> Outcome {

@@ -98,7 +98,7 @@ impl Fill {
 
 /// Gives `grid` the items of `store` once it is first on screen: `first` of
 /// them at once (about a screen), then `step` more a frame while it stays on
-/// screen. An emptied store (logging out) starts over.
+/// screen. An emptied store (logging out, another order) starts over.
 pub(crate) fn attach(grid: &gtk::GridView, store: &gio::ListStore, first: u32, step: u32) {
     let fill = Rc::new(Fill {
         store: store.clone(),
