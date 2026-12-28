@@ -2255,7 +2255,7 @@ fn a_page_stays_in_place_during_a_download() -> Outcome {
     let music = Music::start(&["s1", "t1"]);
     let (window, main) = synced_view(&music)?;
     let account = music.client().server_key();
-    crate::library::set_starred(&account, false, "t2", true).map_err(|e| e.to_string())?;
+    crate::library::set_starred(&account, false, "s2", true).map_err(|e| e.to_string())?;
     main.refresh_favorites();
     let stays = |name: &str, page: &gtk::Widget, parts: &[gtk::Widget]| -> Outcome {
         let there = |name| button(page, name).is_ok_and(|button| button.is_mapped());
