@@ -5,7 +5,7 @@ translation-domain "vumi";
 
 template $VumiMainView: Adw.NavigationPage {
   // Lets the layout react to the window width (see the breakpoint at the end).
-  child: Adw.BreakpointBin {
+  child: Adw.BreakpointBin window_bin {
     width-request: 360;
     height-request: 294;
 
@@ -473,14 +473,11 @@ template $VumiMainView: Adw.NavigationPage {
     };
 
     // Medium windows: the queue no longer fits beside the content and the
-    // sidebar, so it slides in over the content. (With several breakpoints the
-    // last one that matches wins: the narrow one below comes after this.)
+    // sidebar, so it slides in over the content (setup_queue, for these and all
+    // narrower ones). (With several breakpoints the last one that matches wins:
+    // the narrow one below comes after this.)
     Adw.Breakpoint {
       condition ("max-width: 1000sp")
-
-      setters {
-        queue_split.collapsed: true;
-      }
     }
 
     // Narrow windows: the sidebar hides and slides in over the content.
@@ -489,7 +486,6 @@ template $VumiMainView: Adw.NavigationPage {
 
       setters {
         split.collapsed: true;
-        queue_split.collapsed: true;
       }
     }
 
@@ -501,7 +497,6 @@ template $VumiMainView: Adw.NavigationPage {
 
       setters {
         split.collapsed: true;
-        queue_split.collapsed: true;
         queue_split.sidebar-width-unit: px;
         queue_split.min-sidebar-width: 360;
       }

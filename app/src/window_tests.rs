@@ -67,6 +67,10 @@ const SCENARIOS: &[Scenario] = &[
         the_card_has_the_colours_of_the_cover,
     ),
     (
+        "a closed queue leaves the content as it is in a narrower window",
+        a_closed_queue_leaves_the_content_as_it_is,
+    ),
+    (
         "an open playlist shows a song added elsewhere",
         an_open_playlist_shows_a_song_added_elsewhere,
     ),
@@ -695,6 +699,47 @@ fn the_card_has_the_colours_of_the_cover() -> Outcome {
     let wanted =
         [player.card, player.played, player.button].map(|(r, g, b)| (r as u8, g as u8, b as u8));
     check(drawn == wanted, format!("{drawn:?}, not {wanted:?}"))
+}
+
+fn a_closed_queue_leaves_the_content_as_it_is() -> Outcome {
+    let music = Music::start(&[]);
+    let (window, main) = synced_view(&music)?;
+    let split = main.imp().queue_split.get();
+    let resize = |width: i32| {
+        window.set_default_size(width, 800);
+        let there = run_until(LONG, || window.width() == width);
+        run_until(Duration::from_millis(500), || false);
+        check(there, format!("no window of {width}"))
+    };
+    let is = |step: &str, collapsed: bool, shown: bool| {
+        let now = (split.is_collapsed(), split.shows_sidebar());
+        check(
+            now == (collapsed, shown),
+            format!("{step}: (collapsed, shown) {now:?}"),
+        )
+    };
+    resize(900)?;
+    is("closed, narrower", false, false)?;
+    main.toggle_queue();
+    is("opened over the content", true, true)?;
+    main.toggle_queue();
+    resize(1100)?;
+    is("closed, wide again", false, false)?;
+    resize(900)?;
+    split.set_show_sidebar(true);
+    is("swiped in", true, true)?;
+    resize(1100)?;
+    is("open beside the content", false, true)?;
+    resize(900)?;
+    is("hidden, narrower", true, false)?;
+    resize(600)?;
+    is("closed, the sidebar over the content too", true, false)?;
+    resize(900)?;
+    is("closed, the sidebar beside again", false, false)?;
+    resize(1100)?;
+    is("back as it was open", false, true)?;
+    window.destroy();
+    Ok(())
 }
 
 fn an_open_playlist_shows_a_song_added_elsewhere() -> Outcome {

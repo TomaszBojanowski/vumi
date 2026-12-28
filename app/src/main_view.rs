@@ -172,6 +172,8 @@ mod imp {
         #[template_child]
         pub mini_slot: gtk::TemplateChild<adw::Bin>,
         #[template_child]
+        pub window_bin: gtk::TemplateChild<adw::BreakpointBin>,
+        #[template_child]
         pub split: gtk::TemplateChild<adw::OverlaySplitView>,
         #[template_child]
         pub queue_split: gtk::TemplateChild<adw::OverlaySplitView>,
@@ -2718,7 +2720,14 @@ impl MainView {
     /// Shows or hides the queue panel on the right.
     pub(crate) fn toggle_queue(&self) {
         let split = &self.imp().queue_split;
+        // First, so that the focus goes into a queue over the content.
+        split.set_collapsed(self.is_narrow());
         split.set_show_sidebar(!split.shows_sidebar());
+    }
+
+    /// Whether the queue has no room beside the content (main_view.blp).
+    fn is_narrow(&self) -> bool {
+        self.imp().window_bin.current_breakpoint().is_some()
     }
 
     /// The sidebar: choosing the section already shown goes back to its main
@@ -2816,6 +2825,15 @@ impl MainView {
                 }
             });
         }
+        // Opened by a swipe, which only a touchscreen has.
+        let view = self.downgrade();
+        split.connect_show_sidebar_notify(move |split| {
+            if let Some(view) = view.upgrade()
+                && split.shows_sidebar()
+            {
+                split.set_collapsed(view.is_narrow());
+            }
+        });
         // The content beside the queue is laid out once per slide, at the
         // width the slide will leave it (steady_bin.rs).
         if let Some(content) = split.content() {
@@ -2863,13 +2881,29 @@ impl MainView {
                 });
             });
         }
+        // Collapsing the split view gives the whole content a new style, one
+        // frame of 70 ms and more: a closed queue waits with it until it opens,
+        // unless the sidebar collapses, which costs the same anyway.
         let was_open = Cell::new(false);
-        split.connect_collapsed_notify(move |split| {
-            if split.is_collapsed() {
-                was_open.set(split.shows_sidebar());
+        let was_narrow = Cell::new(false);
+        let view = self.downgrade();
+        let window_bin = &self.imp().window_bin;
+        window_bin.connect_current_breakpoint_notify(move |_| {
+            let Some(view) = view.upgrade() else {
+                return;
+            };
+            let split = &view.imp().queue_split;
+            let narrow = view.is_narrow();
+            let open = split.shows_sidebar();
+            split.set_collapsed(narrow && (open || view.imp().split.is_collapsed()));
+            if narrow == was_narrow.replace(narrow) {
+                return;
+            }
+            if narrow {
+                was_open.set(open);
                 split.set_show_sidebar(false);
             } else {
-                split.set_show_sidebar(was_open.get() || split.shows_sidebar());
+                split.set_show_sidebar(was_open.get() || open);
             }
         });
     }
