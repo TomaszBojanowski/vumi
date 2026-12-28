@@ -2832,6 +2832,9 @@ impl MainView {
                 && split.shows_sidebar()
             {
                 split.set_collapsed(view.is_narrow());
+                if let Some(queue) = split.sidebar() {
+                    queue.set_visible(true);
+                }
             }
         });
         // The content beside the queue is laid out once per slide, at the
@@ -2896,6 +2899,11 @@ impl MainView {
             let narrow = view.is_narrow();
             let open = split.shows_sidebar();
             split.set_collapsed(narrow && (open || view.imp().split.is_collapsed()));
+            // Not collapsed, a closed queue is still laid out in the room
+            // beside the content, here less than it needs.
+            if let Some(queue) = split.sidebar() {
+                queue.set_visible(!narrow || split.is_collapsed());
+            }
             if narrow == was_narrow.replace(narrow) {
                 return;
             }

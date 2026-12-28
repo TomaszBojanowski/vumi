@@ -728,9 +728,22 @@ fn a_closed_queue_leaves_the_content_as_it_is() -> Outcome {
             format!("{step}: (collapsed, shown) {now:?}"),
         )
     };
+    let queue = split.sidebar().ok_or("no queue")?;
+    let has_room = |step: &str| {
+        let (minimum, ..) = queue.measure(gtk::Orientation::Horizontal, -1);
+        let width = queue.parent().map_or(0, |pane| pane.width());
+        check(
+            width >= minimum,
+            format!("{step}: the queue needs {minimum} px and gets {width}"),
+        )
+    };
+    resize(720)?;
+    has_room("closed, the least room beside the content")?;
     resize(900)?;
     is("closed, narrower", false, false)?;
     main.toggle_queue();
+    has_room("opened over the content")?;
+    check(queue.is_mapped(), "the opened queue is not there")?;
     is("opened over the content", true, true)?;
     main.toggle_queue();
     resize(1100)?;
@@ -738,6 +751,7 @@ fn a_closed_queue_leaves_the_content_as_it_is() -> Outcome {
     resize(900)?;
     split.set_show_sidebar(true);
     is("swiped in", true, true)?;
+    check(queue.is_mapped(), "the queue swiped in is not there")?;
     resize(1100)?;
     is("open beside the content", false, true)?;
     resize(900)?;
