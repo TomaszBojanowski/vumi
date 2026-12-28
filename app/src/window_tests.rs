@@ -427,11 +427,17 @@ fn answer(mut stream: TcpStream, state: &Mutex<State>) {
             r#","playlists":{{"playlist":[{{"id":"p","name":"Evening","owner":"user","songCount":{}}}]}}"#,
             state.playlist.len()
         ),
-        "getAlbum" => format!(
-            r#","album":{{{},"song":[{}]}}"#,
-            album("al"),
-            songs_json(&["s1".into(), "s2".into()])
-        ),
+        "getAlbum" => {
+            let (id, songs) = match all("id").first().map(String::as_str) {
+                Some("al2") => ("al2", ["t1", "t2"]),
+                _ => ("al", ["s1", "s2"]),
+            };
+            format!(
+                r#","album":{{{},"song":[{}]}}"#,
+                album(id),
+                songs_json(&songs.map(String::from))
+            )
+        }
         "getArtist" => format!(
             r#","artist":{{"id":"ar","name":"Artist","albumCount":1,"album":[{{{}}}]}}"#,
             album("al")
@@ -2001,6 +2007,7 @@ fn what_needs_the_server_waits_for_the_connection() -> Outcome {
     crate::reconnect::set_offline(false);
     server_buttons_are(&main, &page, true).map_err(|e| format!("back: {e}"))?;
     let account = music.client().server_key();
+    run_until(LONG, || player.queue_to_save().is_some());
     let (_, queue) = player.queue_to_save().ok_or("no queue")?;
     crate::library::save_queue(&account, &queue).map_err(|e| e.to_string())?;
     player.reset();
