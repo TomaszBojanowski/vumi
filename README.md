@@ -62,8 +62,8 @@ Website: [vumi.bojanowski.me](https://vumi.bojanowski.me/)
 - **Gapless playback**, repeat (queue or song), optional ReplayGain normalization.
 - **The queue comes back** after a restart, paused where you left it.
 - **Lower quality**, about 1 MB per minute, for streaming or downloads. On metered connections
-  streaming uses it by default; you can turn that off in Preferences. Seeking does not have to
-  wait for the whole song if the server has the `transcodeOffset` extension, as Navidrome does.
+  streaming uses it by default; you can turn that off in Preferences. Seeking doesn't wait for
+  the whole song if the server supports the `transcodeOffset` extension, as Navidrome does.
 - **AudioMuse-AI through Navidrome:** similar songs, endless radio, album radio.
 - **Scrobbling** and a live "now playing" status (OpenSubsonic, Navidrome 0.62+), both optional.
 

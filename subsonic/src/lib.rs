@@ -218,8 +218,8 @@ pub struct Response {
 #[serde(rename_all = "camelCase")]
 pub struct ScanStatus {
     pub scanning: bool,
-    /// When the last scan ended, as the server writes it (Navidrome, an
-    /// OpenSubsonic field). Unchanged means the library is as it was: tracks,
+    /// When the last scan ended, as the server writes it (a field of
+    /// Navidrome's own). Unchanged means the library is as it was: tracks,
     /// albums and tags change only through a scan. None on servers that do
     /// not tell.
     pub last_scan: Option<String>,

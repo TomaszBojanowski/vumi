@@ -1,7 +1,8 @@
 # OpenSubsonic support
 
 This page describes Vumi 0.7. Vumi uses the Subsonic API 1.16.1 and the OpenSubsonic additions below. It
-also works with servers that have none of them, except where noted.
+is developed and tested with Navidrome. Other servers have not been tested; they need to return all songs for
+an empty `search3` query.
 
 ## What Vumi uses
 
@@ -10,8 +11,8 @@ also works with servers that have none of them, except where noted.
 | `getOpenSubsonicExtensions` | To find out whether the server supports the extensions below. |
 | `playbackReport` extension | Tells the server with `reportPlayback` what is playing, whether it is paused and at what position. Always sent with `ignoreScrobble=true`; finished listens are sent with `scrobble`. Without the extension, Vumi sends a "now playing" `scrobble` instead. Off when Share Listening Activity is off in Preferences. |
 | `formPost` extension | Sends the list of songs in a POST body when you create a playlist or change its order, so that long lists do not make the URL too long. |
-| `transcodeOffset` extension | When you seek in lower quality, or continue a song from the middle, asks for a `stream` that begins there (`timeOffset`). Without the extension, Vumi waits until the server has the whole song in lower quality. |
-| `sonicSimilarity` extension | Asks for similar songs with `getSonicSimilarTracks`, for radio, similar songs and similar albums. Without the extension, or if the answer is an error or has no songs, Vumi uses `getSimilarSongs`. |
+| `transcodeOffset` extension | Asks for a stream that begins at the chosen position (`timeOffset`) when you seek in lower quality or continue a song from the middle. Without the extension, Vumi waits until the server has prepared the whole song. Navidrome has it since 0.51. |
+| `sonicSimilarity` extension | Asks for similar songs with `getSonicSimilarTracks`, for radio, similar songs and similar albums. If the extension is missing, or the answer is an error or empty, Vumi uses `getSimilarSongs`. |
 | Empty query in `search3` | Reads all songs for the local library. Vumi needs this: without it, search and Favorites show no songs. |
 | `type`, `serverVersion` | Shows the name and version of the server. |
 | `displayComposer` | Shows composers on album pages and in Song Information, and finds songs by composer. |
