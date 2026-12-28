@@ -1,34 +1,10 @@
 //! Tints from the dominant colour of an album cover: the colour itself
-//! (dominant_color), the colours the pages and cards draw themselves
-//! (page_stops, card_color; tint_layer.rs), and the now-playing card's style
-//! rule (Dynamic). The rule is written for the style the app shows, light or
-//! dark, and written again when that changes (reload).
+//! (dominant_color) and what it becomes on the pages and cards that draw it
+//! (page_stops, card_color, player; tint_layer.rs), in the light and the dark
+//! style.
 
 use gtk::gdk;
 use gtk::prelude::*;
-use std::cell::{Cell, OnceCell, RefCell};
-use std::collections::BTreeMap;
-
-thread_local! {
-    /// One app-wide stylesheet holding the rules of all tinted widgets alive now.
-    static PROVIDER: OnceCell<gtk::CssProvider> = const { OnceCell::new() };
-    static RULES: RefCell<BTreeMap<u64, Rule>> = const { RefCell::new(BTreeMap::new()) };
-    static NEXT_ID: Cell<u64> = const { Cell::new(0) };
-}
-
-/// The cover colour of one tinted widget and the style class it is drawn for.
-struct Rule {
-    class: String,
-    color: (u8, u8, u8),
-}
-
-fn next_id() -> u64 {
-    NEXT_ID.with(|next| {
-        let id = next.get();
-        next.set(id + 1);
-        id
-    })
-}
 
 /// The colour of the cover: the hue most of its colourful pixels share.
 /// Pixels are sorted by hue into bins, weighted by saturation and brightness
@@ -118,7 +94,7 @@ struct Style {
     alpha: f64,
 }
 
-type Rgb = (f64, f64, f64);
+pub(crate) type Rgb = (f64, f64, f64);
 
 const LIGHT: Style = Style {
     window: (250.0, 250.0, 251.0),
@@ -143,8 +119,8 @@ const BUTTON: f64 = 1.3;
 
 /// The opacity of secondary text on a cover's colour (style.css: .on-cover).
 const FAINT: f64 = 0.75;
-/// The unplayed part of the progress line (style.css: .now-playing-progress).
-const TROUGH: f64 = 0.15;
+/// The unplayed part of the progress line, in the text colour.
+pub(crate) const TROUGH: f64 = 0.15;
 
 /// The Tuner's year (style.css: .tuner-year).
 fn year_color(dark: bool) -> Rgb {
@@ -246,16 +222,17 @@ pub(crate) fn page_stops(color: (u8, u8, u8), dark: bool) -> [Stop; 3] {
 }
 
 /// The colours of the now-playing card.
-struct Player {
-    card: Rgb,
+pub(crate) struct Player {
+    pub(crate) card: Rgb,
     /// The played part of the progress line, against the card and the rest
     /// of the line.
-    played: Rgb,
+    pub(crate) played: Rgb,
     /// The play button's background, under its icon and against the card.
-    button: Rgb,
+    pub(crate) button: Rgb,
 }
 
-fn player(color: Rgb, dark: bool) -> Player {
+pub(crate) fn player(color: (u8, u8, u8), dark: bool) -> Player {
+    let color = rgb(color);
     let card = mix(color, surface_share(color, 30, dark), style(dark).window);
     let trough = text_on(card, TROUGH, dark);
     let text = style(dark).text;
@@ -281,20 +258,6 @@ fn player(color: Rgb, dark: bool) -> Player {
     }
 }
 
-/// The now-playing card in the cover's colour.
-fn card_rule(class: &str, color: (u8, u8, u8), dark: bool) -> String {
-    let player = player(rgb(color), dark);
-    let css = |(r, g, b): Rgb| format!("rgb({r:.0} {g:.0} {b:.0})");
-    let (card, played, button) = (css(player.card), css(player.played), css(player.button));
-    // Two classes, so these win over the plain .now-playing-card rules.
-    [
-        format!(".now-playing-card.{class} {{ background-color: {card}; }}"),
-        format!(".now-playing-card.{class} .now-playing-progress highlight {{ background-color: {played}; }}"),
-        format!(".now-playing-card.{class} .now-playing-play {{ background-color: {button}; }}"),
-    ]
-    .join("\n")
-}
-
 /// The flat colour of a card (the Tuner on the Start page), under secondary
 /// text and the orange year; red, green, blue and alpha from 0 to 1.
 pub(crate) fn card_color(color: (u8, u8, u8), dark: bool) -> [f32; 4] {
@@ -310,72 +273,6 @@ pub(crate) fn card_color(color: (u8, u8, u8), dark: bool) -> [f32; 4] {
 /// "Cover Colors" in Preferences.
 pub(crate) fn enabled() -> bool {
     crate::settings().boolean("cover-colors")
-}
-
-/// Loads the rules, or none when cover colours are off. The rules are kept
-/// either way, so turning the option back on shows them again at once.
-pub(crate) fn reload() {
-    let dark = adw::StyleManager::default().is_dark();
-    let css = if enabled() {
-        RULES.with(|rules| {
-            rules
-                .borrow()
-                .values()
-                .map(|rule| card_rule(&rule.class, rule.color, dark))
-                .collect::<Vec<_>>()
-                .join("\n")
-        })
-    } else {
-        String::new()
-    };
-    PROVIDER.with(|cell| {
-        let provider = cell.get_or_init(|| {
-            let provider = gtk::CssProvider::new();
-            if let Some(display) = gdk::Display::default() {
-                gtk::style_context_add_provider_for_display(
-                    &display,
-                    &provider,
-                    gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
-                );
-            }
-            provider
-        });
-        provider.load_from_string(&css);
-    });
-}
-
-/// A style class whose colour can change over time (the now-playing card): the
-/// widget keeps one class and its rule is rewritten.
-pub struct Dynamic {
-    id: u64,
-    class: String,
-}
-
-impl Dynamic {
-    pub(crate) fn new() -> Self {
-        let id = next_id();
-        Self {
-            id,
-            class: format!("dynamic-tint-{id}"),
-        }
-    }
-
-    pub(crate) fn class(&self) -> &str {
-        &self.class
-    }
-
-    /// The now-playing card in the cover's colour (card_rule).
-    pub(crate) fn set_solid(&self, color: (u8, u8, u8)) {
-        let class = self.class.clone();
-        RULES.with(|rules| rules.borrow_mut().insert(self.id, Rule { class, color }));
-        reload();
-    }
-
-    /// Back to the default colours (no cover).
-    pub(crate) fn clear(&self) {
-        RULES.with(|rules| rules.borrow_mut().remove(&self.id));
-        reload();
-    }
 }
 
 #[cfg(test)]
@@ -445,7 +342,7 @@ mod tests {
                 card,
                 played,
                 button,
-            } = player(rgb(cover), dark);
+            } = player(cover, dark);
             assert!(text_reads(card, dark), "player: {case}");
             assert!(contrast(played, card) >= PART, "played on the card: {case}");
             let trough = text_on(card, TROUGH, dark);
@@ -492,7 +389,7 @@ mod tests {
             let white = (255.0, 255.0, 255.0);
             let row = blend(white, if dark { 0.08 } else { 1.0 }, style(dark).window);
             for (place, surface) in [
-                ("player", player(rgb(cover), dark).card),
+                ("player", player(cover, dark).card),
                 ("page", page),
                 ("row", row),
             ] {
@@ -510,17 +407,14 @@ mod tests {
         let red = (231, 52, 41);
         assert_eq!(page_stops(red, true)[0].rgba[3], 0.6);
         assert_eq!(page_stops(red, false)[0].rgba[3], 0.35);
-        assert_eq!(
-            player(rgb(red), false).card,
-            mix(rgb(red), 30, LIGHT.window)
-        );
-        assert_eq!(player(rgb(red), true).card, mix(rgb(red), 30, DARK.window));
+        assert_eq!(player(red, false).card, mix(rgb(red), 30, LIGHT.window));
+        assert_eq!(player(red, true).card, mix(rgb(red), 30, DARK.window));
     }
 
     #[test]
     fn a_play_button_seen_on_the_card_stays_as_it_is() {
         for (dark, cover) in [(true, (231, 52, 41)), (false, (25, 108, 37))] {
-            let Player { card, button, .. } = player(rgb(cover), dark);
+            let Player { card, button, .. } = player(cover, dark);
             assert_eq!(button, mix(rgb(cover), 45, card));
         }
     }
@@ -528,10 +422,10 @@ mod tests {
     #[test]
     fn a_play_button_lost_on_the_card_moves_away_from_it() {
         // An almost black cover in the dark style, a light one in the light.
-        let Player { card, button, .. } = player(rgb((11, 44, 8)), true);
+        let Player { card, button, .. } = player((11, 44, 8), true);
         assert!(luminance(button) > luminance(card));
         assert!(button.1 > button.0 && button.1 > button.2, "still green");
-        let Player { card, button, .. } = player(rgb((83, 219, 218)), false);
+        let Player { card, button, .. } = player((83, 219, 218), false);
         assert!(luminance(button) < luminance(card));
         assert!(button.0 < button.1 && button.0 < button.2, "still cyan");
     }

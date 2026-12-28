@@ -63,6 +63,10 @@ const SCENARIOS: &[Scenario] = &[
         the_arrow_keys_move_the_position_slider,
     ),
     (
+        "the now-playing card has the colours of the cover",
+        the_card_has_the_colours_of_the_cover,
+    ),
+    (
         "an open playlist shows a song added elsewhere",
         an_open_playlist_shows_a_song_added_elsewhere,
     ),
@@ -645,6 +649,52 @@ fn the_arrow_keys_move_the_position_slider() -> Outcome {
     )?;
     // GTK takes the wheel's step from the page.
     check(position.page_increment() == 0.0, "the wheel would seek")
+}
+
+/// The colours are drawn where GTK puts the parts of the progress line.
+fn the_card_has_the_colours_of_the_cover() -> Outcome {
+    let card = crate::now_playing::NowPlaying::new();
+    let window = window(&card);
+    let imp = card.imp();
+    imp.revealer
+        .set_transition_type(gtk::RevealerTransitionType::None);
+    imp.revealer.set_reveal_child(true);
+    imp.progress.adjustment().set_upper(240.0);
+    imp.progress.adjustment().set_value(100.0);
+    let cover = (231, 52, 41);
+    imp.card.set_color(Some(cover));
+    run_until(LONG, || imp.card.has_css_class("tint-drawn"));
+
+    let image = gtk::WidgetPaintable::new(Some(&*imp.card));
+    let snapshot = gtk::Snapshot::new();
+    let (width, height) = (image.intrinsic_width(), image.intrinsic_height());
+    image.snapshot(&snapshot, width.into(), height.into());
+    let picture = snapshot
+        .to_node()
+        .zip(window.renderer())
+        .map(|(node, renderer)| renderer.render_texture(&node, None))
+        .ok_or("nothing is drawn")?;
+    let stride = picture.width() as usize * 4;
+    let mut pixels = vec![0; stride * picture.height() as usize];
+    picture.download(&mut pixels, stride);
+    let at = |x: f32, y: f32| {
+        let i = y as usize * stride + x as usize * 4;
+        (pixels[i + 2], pixels[i + 1], pixels[i])
+    };
+    let part = |widget: &gtk::Widget| widget.compute_bounds(&*imp.card).ok_or("not laid out");
+    let trough = imp.progress.first_child().ok_or("no trough")?;
+    let line = part(&trough)?;
+    let play = part(imp.play_pause.upcast_ref())?;
+    let drawn = [
+        at(line.x() + 10.0, line.y() - 3.0),
+        at(line.x() + 10.0, line.y() + line.height() / 2.0),
+        at(play.x() + play.width() / 2.0, play.y() + 4.0),
+    ];
+    let dark = adw::StyleManager::default().is_dark();
+    let player = crate::tint::player(cover, dark);
+    let wanted =
+        [player.card, player.played, player.button].map(|(r, g, b)| (r as u8, g as u8, b as u8));
+    check(drawn == wanted, format!("{drawn:?}, not {wanted:?}"))
 }
 
 fn an_open_playlist_shows_a_song_added_elsewhere() -> Outcome {

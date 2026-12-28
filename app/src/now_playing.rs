@@ -6,7 +6,7 @@ use adw::subclass::prelude::*;
 use gettextrs::gettext;
 use gtk::glib;
 use gtk::prelude::*;
-use std::cell::{OnceCell, RefCell};
+use std::cell::RefCell;
 use std::time::Duration;
 
 use crate::main_view::MainView;
@@ -21,7 +21,7 @@ mod imp {
         #[template_child]
         pub revealer: gtk::TemplateChild<gtk::Revealer>,
         #[template_child]
-        pub card: gtk::TemplateChild<gtk::Box>,
+        pub card: gtk::TemplateChild<crate::tint_layer::TintPlayer>,
         #[template_child]
         pub progress: gtk::TemplateChild<gtk::Scale>,
         #[template_child]
@@ -69,8 +69,6 @@ mod imp {
         /// The progress timer; it exists only while music plays and the card
         /// is on screen.
         pub timer: RefCell<Option<glib::SourceId>>,
-        /// The card's own colour class, rewritten for every new cover.
-        pub(crate) tint: OnceCell<tint::Dynamic>,
     }
 
     #[glib::object_subclass]
@@ -82,6 +80,7 @@ mod imp {
 
         fn class_init(klass: &mut Self::Class) {
             crate::cover_image::Square::static_type();
+            crate::tint_layer::TintPlayer::static_type();
             klass.bind_template();
         }
 
@@ -110,12 +109,7 @@ impl NowPlaying {
         let bar: Self = glib::Object::new();
         let imp = bar.imp();
 
-        let tint = tint::Dynamic::new();
-        imp.card.add_css_class(tint.class());
-        let _ = imp.tint.set(tint);
-        // GTK (4.24) keeps the old style of a widget whose rules changed while it
-        // was hidden, as the card is until the first track: loaded as it shows.
-        imp.card.connect_map(|_| tint::reload());
+        imp.card.set_parts(&imp.progress, &imp.play_pause);
 
         imp.play_pause
             .connect_clicked(|_| player::get().toggle_pause());
@@ -352,9 +346,7 @@ impl NowPlaying {
                 }
                 _ => {
                     covers::show(&imp.cover, None);
-                    if let Some(tint) = imp.tint.get() {
-                        tint.clear();
-                    }
+                    imp.card.set_color(None);
                 }
             }
         }
@@ -380,12 +372,8 @@ impl NowPlaying {
                 return;
             }
             covers::show(&imp.cover, texture.as_ref());
-            if let Some(tint) = imp.tint.get() {
-                match texture.as_ref().and_then(tint::dominant_color) {
-                    Some(color) => tint.set_solid(color),
-                    None => tint.clear(),
-                }
-            }
+            imp.card
+                .set_color(texture.as_ref().and_then(tint::dominant_color));
             // The cover is in: a card that waited for it slides in now.
             imp.revealer.set_reveal_child(true);
         });

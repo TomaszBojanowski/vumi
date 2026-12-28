@@ -187,13 +187,13 @@ toggle-group.vertical > toggle {
   text-decoration: underline;
 }
 
-/* The now-playing card at the bottom of the sidebar; its colour comes from
-   the cover (tint.rs). */
+/* The now-playing card at the bottom of the sidebar. Its colour, the line of
+   its edge, the progress line and the play button's background are drawn by the
+   card (tint_layer.rs, TintPlayer). */
 .now-playing-card {
   border-radius: 12px;
-  border: 1px solid alpha(currentColor, 0.08);
+  border: 1px solid transparent;
   background-color: var(--headerbar-bg-color);
-  transition: background-color 400ms ease, color 400ms ease;
 }
 
 .now-playing-cover {
@@ -214,7 +214,7 @@ button.cover-button:active {
 }
 
 .now-playing-play {
-  background-color: alpha(currentColor, 0.15);
+  background-color: transparent;
 }
 
 /* Progress: a 4 px line, 6 px with a knob on hover. */
@@ -227,16 +227,13 @@ button.cover-button:active {
 .now-playing-progress highlight {
   min-height: 4px;
   border-radius: 3px;
-}
-
-.now-playing-progress trough {
-  background-color: alpha(currentColor, 0.15);
+  background-color: transparent;
+  box-shadow: none;
 }
 
 /* Adwaita gives this part the accent's white text colour. */
 .now-playing-progress highlight {
   color: inherit;
-  background-color: currentColor;
 }
 
 .now-playing-progress slider {

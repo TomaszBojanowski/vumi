@@ -333,10 +333,6 @@ fn follow_settings() {
     };
     apply(&settings);
     settings.connect_changed(Some("color-scheme"), move |settings, _| apply(settings));
-    // Cover Colors (Preferences): on and off at once, on every open page.
-    settings.connect_changed(Some("cover-colors"), |_, _| crate::tint::reload());
-    // The player's colours are worked out for the style shown.
-    adw::StyleManager::default().connect_dark_notify(|_| crate::tint::reload());
     for key in ["lower-quality-streaming", "lower-quality-metered"] {
         settings.connect_changed(Some(key), |_, _| crate::player::get().prepare_next());
     }
