@@ -71,6 +71,10 @@ const SCENARIOS: &[Scenario] = &[
         a_closed_queue_leaves_the_content_as_it_is,
     ),
     (
+        "a long album gets its rows a few a frame",
+        a_long_album_gets_its_rows_a_few_a_frame,
+    ),
+    (
         "an open playlist shows a song added elsewhere",
         an_open_playlist_shows_a_song_added_elsewhere,
     ),
@@ -740,6 +744,34 @@ fn a_closed_queue_leaves_the_content_as_it_is() -> Outcome {
     is("back as it was open", false, true)?;
     window.destroy();
     Ok(())
+}
+
+fn a_long_album_gets_its_rows_a_few_a_frame() -> Outcome {
+    let songs = (0..100)
+        .map(|n| subsonic::Song {
+            id: format!("long{n}"),
+            title: format!("Song {n}"),
+            ..Default::default()
+        })
+        .collect();
+    let page = crate::album_page::AlbumPage::new(&album(), None, songs);
+    let nav = adw::NavigationView::new();
+    let window = window(&nav);
+    let rows = Rc::new(RefCell::new(Vec::new()));
+    let (seen, of) = (rows.clone(), page.downgrade());
+    let clock = window.frame_clock().ok_or("no frame clock")?;
+    let paint = clock.connect_paint(move |_| {
+        if let Some(page) = of.upgrade() {
+            seen.borrow_mut().push(page.imp().rows.borrow().len());
+        }
+    });
+    nav.push(&page);
+    let all = run_until(LONG, || rows.borrow().last() == Some(&100));
+    clock.disconnect(paint);
+    window.destroy();
+    let rows = rows.take();
+    let most = rows.windows(2).map(|pair| pair[1] - pair[0]).max();
+    check(all && most == Some(5), format!("rows by frame: {rows:?}"))
 }
 
 fn an_open_playlist_shows_a_song_added_elsewhere() -> Outcome {
