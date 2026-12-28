@@ -97,7 +97,29 @@ fn keep_failures(failures: &[String]) {
         text.push_str(failure);
         text.push('\n');
     }
-    let _ = std::fs::write(dir.join(format!("{now}-{}.txt", std::process::id())), text);
+    if let Some(mut file) = new_file(&dir, &now) {
+        let _ = file.write_all(text.as_bytes());
+    }
+}
+
+/// A file of its own in `dir`, whatever is there: runs in separate sandboxes
+/// may have the same second and the same process number.
+fn new_file(dir: &std::path::Path, name: &str) -> Option<std::fs::File> {
+    (1..1000).find_map(|n| std::fs::File::create_new(dir.join(format!("{name}-{n}.txt"))).ok())
+}
+
+#[test]
+fn failures_of_the_same_second_stay_in_files_of_their_own() {
+    let dir = std::env::temp_dir().join(format!("vumi-failures-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).expect("no directory");
+    for text in ["first", "second"] {
+        let mut file = new_file(&dir, "20260101-120000").expect("no file");
+        file.write_all(text.as_bytes()).expect("not written");
+    }
+    let read = |n: u32| std::fs::read_to_string(dir.join(format!("20260101-120000-{n}.txt")));
+    let kept = (read(1).ok(), read(2).ok());
+    let _ = std::fs::remove_dir_all(&dir);
+    assert_eq!(kept, (Some("first".into()), Some("second".into())));
 }
 
 /// `seconds` of silence: 8 kHz, mono, 16 bit (16 000 bytes a second).
