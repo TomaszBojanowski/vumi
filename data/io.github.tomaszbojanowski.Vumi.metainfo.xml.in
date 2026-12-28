@@ -114,6 +114,7 @@
           <li>Seeking in lower quality is much faster. Vumi no longer waits for the server to prepare the whole song.</li>
           <li>With AudioMuse-AI, radio and similar songs no longer take several seconds to load for some songs.</li>
           <li>Fewer stutters when you resize the window, open a long album or the song changes.</li>
+          <li>Endless Radio no longer pauses while it looks for more songs.</li>
         </ul>
       </description>
     </release>
