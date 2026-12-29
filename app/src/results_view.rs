@@ -15,6 +15,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use crate::album_card::AlbumCard;
+use crate::list_fill;
 use crate::main_view::MainView;
 use crate::player;
 use crate::playlist_edit::Edit;
@@ -261,8 +262,7 @@ impl ResultsView {
             }
         });
 
-        imp.songs_list
-            .set_model(Some(&gtk::NoSelection::new(Some(entries.clone()))));
+        list_fill::attach_list(&imp.songs_list, &entries);
         imp.songs_list.set_factory(Some(&factory));
         // Connected after the list's own handler (through the selection
         // model): by then the items know their new places.
@@ -644,9 +644,9 @@ impl ResultsView {
 
     /// Puts the keyboard focus on the song at `index` (after a move).
     pub(crate) fn focus_song(&self, index: usize) {
-        self.imp()
-            .songs_list
-            .scroll_to(index as u32 + 1, gtk::ListScrollFlags::FOCUS, None);
+        let list = &self.imp().songs_list;
+        list_fill::reach(list.upcast_ref(), index as u32 + 1);
+        list.scroll_to(index as u32 + 1, gtk::ListScrollFlags::FOCUS, None);
     }
 
     /// What the empty page says (search and favourites differ).
@@ -769,7 +769,13 @@ impl ResultsView {
                 .drain(top as usize..new.len() - bottom)
                 .map(glib::BoxedAnyObject::new)
                 .collect();
-            entries.splice(top, old - top - bottom as u32, &changed);
+            list_fill::splice(
+                &imp.songs_list,
+                entries,
+                top,
+                old - top - bottom as u32,
+                &changed,
+            );
         }
         let header = imp.header_item.borrow().as_ref().and_then(|h| h.upgrade());
         if let Some(header) = header {

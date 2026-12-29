@@ -16,7 +16,7 @@ use crate::album_page::AlbumPage;
 use crate::artist_card::ArtistCard;
 use crate::artist_page::{ArtistPage, LocalArtist};
 use crate::download_store::{Entry, Kind};
-use crate::{APP_NAME, covers, error_message, grid_fill, library, runtime, since_start};
+use crate::{APP_NAME, covers, error_message, library, list_fill, runtime, since_start};
 
 /// One artist in the Artists grid.
 pub(crate) struct ArtistItem {
@@ -453,7 +453,7 @@ impl MainView {
         // them it makes cards (and loads covers) for a few hundred albums even
         // while hidden, which cost the start about 40 ms of work and frames of
         // up to 50 ms. Then they come in parts, as in the Artists grid.
-        grid_fill::attach(&imp.grid, &albums, 48, 12);
+        list_fill::attach(imp.grid.upcast_ref(), &albums, 48, 12);
         imp.grid.set_factory(Some(&factory));
         let _ = imp.albums.set(albums);
     }
@@ -526,7 +526,7 @@ impl MainView {
         // even while hidden, and many never open this section. Then they come
         // in parts: about a screen of cards at once, then 7 a frame (measured:
         // a card on screen takes about 0.9 ms, one below it about 0.3 ms).
-        grid_fill::attach(&imp.artists_grid, &artists, 36, 7);
+        list_fill::attach(imp.artists_grid.upcast_ref(), &artists, 36, 7);
         imp.artists_grid.set_factory(Some(&factory));
         let _ = imp.artist_items.set(artists);
     }
@@ -1361,7 +1361,7 @@ impl MainView {
             let imp = view.imp();
             imp.sort.replace(mode);
             // Emptied, the grid gets its albums in parts, as when first shown
-            // (grid_fill).
+            // (list_fill).
             if let Some(store) = imp.albums.get() {
                 store.remove_all();
             }
@@ -1650,7 +1650,7 @@ impl MainView {
         let grid = &self.imp().artists_grid;
         // While the grid is still filling, all the artists first; the jump
         // needs their rows laid out, which the next frame does.
-        if grid_fill::finish(grid) {
+        if list_fill::finish(grid.upcast_ref()) {
             let view = self.downgrade();
             let frames = Cell::new(0);
             grid.add_tick_callback(move |_, _| {

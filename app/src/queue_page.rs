@@ -17,6 +17,7 @@ use std::rc::Rc;
 
 use crate::favorites::{self, Favorite};
 use crate::format;
+use crate::list_fill;
 use crate::player;
 use crate::song_row::SongRow;
 
@@ -251,8 +252,7 @@ impl QueuePage {
             }
         });
 
-        imp.list
-            .set_model(Some(&gtk::NoSelection::new(Some(tracks.clone()))));
+        list_fill::attach_list(&imp.list, &tracks);
         imp.list.set_factory(Some(&factory));
         let _ = imp.tracks.set(tracks);
     }
@@ -544,7 +544,7 @@ impl QueuePage {
             .collect();
         if removed > 0 || !added.is_empty() {
             // One change notification for the whole stretch, not one per track.
-            tracks.splice(start as u32, removed as u32, &added);
+            list_fill::splice(&imp.list, tracks, start as u32, removed as u32, &added);
         }
     }
 
