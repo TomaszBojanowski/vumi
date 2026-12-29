@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: vumi\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-28 20:07+0100\n"
+"POT-Creation-Date: 2026-12-29 01:29+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -123,8 +123,8 @@ msgstr ""
 
 #: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:116
 msgid ""
-"Fewer stutters when you resize the window, open a long album or the song "
-"changes."
+"Fewer stutters when you resize the window, open a long album, sort albums or "
+"the song changes."
 msgstr ""
 
 #: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:117
@@ -700,30 +700,30 @@ msgstr ""
 msgid "Check…"
 msgstr ""
 
-#: app/src/main_view.rs:1842
+#: app/src/main_view.rs:1866
 msgid "Recently Starred"
 msgstr ""
 
-#: app/src/main_view.rs:1843 app/src/song_menu.rs:506
+#: app/src/main_view.rs:1867 app/src/song_menu.rs:506
 msgid "Title"
 msgstr ""
 
-#: app/src/main_view.rs:1844 app/src/main_view.blp:517 app/src/song_menu.rs:507
+#: app/src/main_view.rs:1868 app/src/main_view.blp:517 app/src/song_menu.rs:507
 #: app/src/search_provider.rs:253
 msgid "Artist"
 msgstr ""
 
-#: app/src/main_view.rs:2078 app/src/album_page.rs:1200
+#: app/src/main_view.rs:2102 app/src/album_page.rs:1200
 #: app/src/now_playing.rs:328 app/src/mini_player.rs:140
 #: app/src/playlist_page.blp:118
 msgid "Play"
 msgstr ""
 
-#: app/src/main_view.rs:2186 app/src/song_menu.rs:584
+#: app/src/main_view.rs:2210 app/src/song_menu.rs:584
 msgid "Something went wrong"
 msgstr ""
 
-#: app/src/main_view.rs:2200 app/src/playlist_page.rs:168
+#: app/src/main_view.rs:2224 app/src/playlist_page.rs:168
 msgid "This playlist is empty"
 msgstr ""
 
