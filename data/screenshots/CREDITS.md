@@ -5,7 +5,7 @@ The screenshots of Vumi (`data/screenshots/` and their copies on the website) sh
 their authors and are used under the licenses below. Vumi's own license (GPL-3.0-or-later) does not apply to
 them, and their authors do not endorse Vumi.
 
-## Vumi 0.7.0, 0.6.2, 0.6.1, 0.6.0, 0.5.0, 0.4.0, 0.3.2, 0.3.1, 0.3.0 and 0.2.1
+## Vumi 0.7.1, 0.7.0, 0.6.2, 0.6.1, 0.6.0, 0.5.0, 0.4.0, 0.3.2, 0.3.1, 0.3.0 and 0.2.1
 
 **Changes to the covers:** in the screenshots they are scaled down, and most have rounded corners. A cover
 marked *part* is also cut off by the edge of the window or by a panel.
