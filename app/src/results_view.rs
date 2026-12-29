@@ -719,12 +719,27 @@ impl ResultsView {
         // A card straight in its cell, as in the album grid: the cell is
         // what lights up and takes the focus; a click or Enter on it opens
         // the album (setup_list).
-        imp.albums_box.remove_all();
-        for album in &albums {
-            let card = AlbumCard::new();
-            card.set_cover_grows(true);
+        // The cards there are get the new albums (a search at every key), but
+        // for another account's, whose covers may go by the same ids.
+        if !same_account {
+            imp.albums_box.remove_all();
+        }
+        for (index, album) in (0..).zip(&albums) {
+            let shown = imp
+                .albums_box
+                .child_at_index(index)
+                .and_then(|cell| cell.child())
+                .and_downcast::<AlbumCard>();
+            let card = shown.unwrap_or_else(|| {
+                let card = AlbumCard::new();
+                card.set_cover_grows(true);
+                imp.albums_box.append(&card);
+                card
+            });
             card.set_album(album, client.clone());
-            imp.albums_box.append(&card);
+        }
+        while let Some(cell) = imp.albums_box.child_at_index(albums.len() as i32) {
+            imp.albums_box.remove(&cell);
         }
         imp.albums_section.set_visible(!albums.is_empty());
         imp.songs_title.set_visible(!songs.is_empty());

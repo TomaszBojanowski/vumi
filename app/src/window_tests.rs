@@ -15,10 +15,13 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use crate::album_card::AlbumCard;
+use crate::artist_card::ArtistCard;
+use crate::artist_page::ArtistPage;
 use crate::main_view::MainView;
 use crate::playbin_tests::{ONE_AT_A_TIME, run_until, settings_in_memory};
 use crate::playlist_page::PlaylistPage;
 use crate::queue_page::QueuePage;
+use crate::search_page::SearchPage;
 use crate::song_row::SongRow;
 
 const LONG: Duration = Duration::from_secs(10);
@@ -112,6 +115,14 @@ const SCENARIOS: &[Scenario] = &[
     (
         "a playlist closed while it is filling is gone",
         a_playlist_closed_while_filling_is_gone,
+    ),
+    (
+        "album cards of a search are used again, never with the cover before",
+        search_uses_its_album_cards_again,
+    ),
+    (
+        "artist cards of a search are used again and open who they show",
+        search_uses_its_artist_cards_again,
     ),
     (
         "an open playlist shows a song added elsewhere",
@@ -1456,6 +1467,164 @@ fn a_playlist_closed_while_filling_is_gone() -> Outcome {
     window.destroy();
     check(filling, "the list came whole")?;
     check(gone, "the closed page stays alive")
+}
+
+/// Some picture, for what shows a cover or an artist.
+fn picture() -> gdk::Texture {
+    let pixels = glib::Bytes::from_static(&[255; 4]);
+    gdk::MemoryTexture::new(1, 1, gdk::MemoryFormat::B8g8r8a8Premultiplied, &pixels, 4).upcast()
+}
+
+fn search_uses_its_album_cards_again() -> Outcome {
+    let music = Music::start(&[]);
+    let page = SearchPage::new();
+    let window = window(&page);
+    let found = |ids: &[&str], client: subsonic::Client| {
+        let albums: Vec<_> = ids
+            .iter()
+            .map(|id| {
+                Arc::new(subsonic::Album {
+                    id: id.to_string(),
+                    name: format!("Album {id}"),
+                    cover_art: Some(format!("cover {id}")),
+                    ..Default::default()
+                })
+            })
+            .collect();
+        page.show(&[], &albums, Vec::new(), Some(client));
+    };
+    let cards = || -> Vec<AlbumCard> {
+        all(&page, &|widget| widget.is::<AlbumCard>())
+            .into_iter()
+            .filter_map(|card| card.downcast().ok())
+            .collect()
+    };
+    let titles = || cards().iter().map(title).collect::<Vec<_>>();
+    let covered = || -> Vec<bool> {
+        let covers = cards().into_iter();
+        covers
+            .map(|card| card.imp().cover.paintable().is_some())
+            .collect()
+    };
+    let result = (|| {
+        found(&["a", "b", "c"], music.client());
+        let before = cards();
+        check(before.len() == 3, format!("the cards: {:?}", titles()))?;
+        // The server has no covers: they are put there once it has said so.
+        run_until(Duration::from_millis(300), || false);
+        for card in &before {
+            crate::covers::show(&card.imp().cover, Some(&picture()));
+        }
+        frames(&page, 2);
+        let cell = before[1].parent().ok_or("no cell")?;
+        check(cell.grab_focus(), "the cell takes no focus")?;
+
+        found(&["a", "x"], music.client());
+        check(
+            cards() == before[..2] && titles() == ["Album a", "Album x"],
+            format!("the cards after a letter: {:?}", titles()),
+        )?;
+        check(
+            covered() == [true, false],
+            format!("the covers after a letter: {:?}", covered()),
+        )?;
+        check(
+            focus(&window) == Some(cell),
+            format!("the focus is on {:?}", focus(&window)),
+        )?;
+        // The answer for the cover before comes only now.
+        run_until(Duration::from_millis(300), || false);
+        check(covered() == [true, false], "an old cover came late")?;
+
+        found(&["a", "x", "y"], music.client());
+        check(
+            titles() == ["Album a", "Album x", "Album y"],
+            format!("the cards after another letter: {:?}", titles()),
+        )?;
+        // Another account: its covers may go by the same ids.
+        let other = subsonic::Client::new(&music.url, "other", "password");
+        found(&["a"], other);
+        check(covered() == [false], "a cover of the account before")
+    })();
+    window.destroy();
+    result
+}
+
+fn search_uses_its_artist_cards_again() -> Outcome {
+    let music = Music::start(&[]);
+    let (window, main) = synced_view(&music)?;
+    let albums: Vec<_> = ["Ann", "Bob", "Cid"]
+        .iter()
+        .map(|name| {
+            Arc::new(subsonic::Album {
+                id: format!("al {name}"),
+                name: format!("Album of {name}"),
+                artist: Some(name.to_string()),
+                artist_id: Some(format!("ar {name}")),
+                ..Default::default()
+            })
+        })
+        .collect();
+    main.imp().artists.replace(Default::default());
+    main.show_albums(albums);
+    let artists: Vec<glib::BoxedAnyObject> = main
+        .imp()
+        .artist_items
+        .get()
+        .ok_or("no artists")?
+        .iter()
+        .flatten()
+        .collect();
+    let page = SearchPage::new();
+    main.imp().views.set_visible_child_name("library");
+    main.imp().library_nav.push(&page);
+    let found = |artists: &[glib::BoxedAnyObject]| {
+        page.show(artists, &[], Vec::new(), Some(music.client()));
+    };
+    let cards = || -> Vec<ArtistCard> {
+        all(&page.imp().artists_row.get(), &|widget| {
+            widget.is::<ArtistCard>()
+        })
+        .into_iter()
+        .filter_map(|card| card.downcast().ok())
+        .collect()
+    };
+    let names = || -> Vec<String> {
+        let cards = cards().into_iter();
+        cards.map(|card| card.imp().name.label().into()).collect()
+    };
+    let result = (|| {
+        check(artists.len() == 3, format!("{} artists", artists.len()))?;
+        found(&artists);
+        let before = cards();
+        check(names() == ["Ann", "Bob", "Cid"], format!("{:?}", names()))?;
+        for card in &before {
+            card.imp().avatar.set_picture(Some(&picture()));
+        }
+        found(&[artists[0].clone(), artists[2].clone()]);
+        check(
+            cards() == before[..2] && names() == ["Ann", "Cid"],
+            format!("the cards after a letter: {:?}", names()),
+        )?;
+        let pictured = |card: &ArtistCard| card.imp().avatar.imp().picture.borrow().is_some();
+        check(
+            pictured(&before[0]) && !pictured(&before[1]),
+            "the picture of the artist before",
+        )?;
+        let button = before[1].parent().and_downcast::<gtk::Button>();
+        button.ok_or("no button")?.emit_clicked();
+        let opened = || {
+            let page = main.imp().library_nav.visible_page();
+            page.and_downcast::<ArtistPage>()
+                .map(|page| page.artist_id())
+        };
+        check(
+            run_until(LONG, || opened().as_deref() == Some("ar Cid")),
+            format!("it opened {:?}", opened()),
+        )
+    })();
+    window.destroy();
+    result
 }
 
 fn an_open_playlist_shows_a_song_added_elsewhere() -> Outcome {

@@ -14,8 +14,9 @@ use crate::main_view::{ArtistItem, MainView};
 use crate::results_view::ResultsView;
 use crate::shelf::{add_arrows, connect_arrows, connect_drag, connect_wheel};
 
-/// An artist in the row as shown: the id, the number of albums, the picture.
-type ShownArtist = (String, u32, Option<String>);
+/// An artist in the row as shown: the id, the name, the number of albums, the
+/// picture.
+type ShownArtist = (String, String, u32, Option<String>);
 
 mod imp {
     use super::*;
@@ -141,51 +142,68 @@ impl SearchPage {
             .iter()
             .map(|artist| {
                 let artist = artist.borrow::<ArtistItem>();
-                (artist.id.clone(), artist.albums, artist.picture.clone())
+                (
+                    artist.id.clone(),
+                    artist.name.clone(),
+                    artist.albums,
+                    artist.picture.clone(),
+                )
             })
             .collect();
         let shown = (shown, client.is_some());
         if *imp.artists_shown.borrow() == shown {
             return;
         }
-        imp.artists_shown.replace(shown);
+        let before = imp.artists_shown.replace(shown);
 
-        while let Some(card) = imp.artists_row.first_child() {
-            imp.artists_row.remove(&card);
+        // The buttons there are get the new artists (a search at every key).
+        let mut next = imp.artists_row.first_child();
+        for (index, artist) in imp.artists_shown.borrow().0.iter().enumerate() {
+            let button = next.unwrap_or_else(|| {
+                let button = self.artist_button(index);
+                imp.artists_row.append(&button);
+                button.upcast()
+            });
+            next = button.next_sibling();
+            let same = before.1 == client.is_some() && before.0.get(index) == Some(artist);
+            if let Some(card) = button
+                .first_child()
+                .and_downcast::<ArtistCard>()
+                .filter(|_| !same)
+            {
+                let (_, name, albums, picture) = artist;
+                card.set_artist(name, *albums, picture.clone(), None, client.clone());
+            }
         }
-        for artist in artists {
-            imp.artists_row
-                .append(&artist_button(&artist.borrow(), client.clone()));
+        while let Some(button) = next {
+            next = button.next_sibling();
+            imp.artists_row.remove(&button);
         }
         imp.artists_scroll.hadjustment().set_value(0.0);
         imp.artists_section.set_visible(!artists.is_empty());
     }
-}
 
-/// One artist card in a flat button; a click opens the artist's page.
-fn artist_button(artist: &ArtistItem, client: Option<subsonic::Client>) -> gtk::Button {
-    let card = ArtistCard::new();
-    card.set_artist(
-        &artist.name,
-        artist.albums,
-        artist.picture.clone(),
-        None,
-        client,
-    );
-    let button = gtk::Button::builder()
-        .child(&card)
-        // The picture and the room around it: the cards are as wide whatever
-        // the name.
-        .width_request(144)
-        .css_classes(["flat", "shelf-card"])
-        .build();
-    let (id, name) = (artist.id.clone(), artist.name.clone());
-    button.connect_clicked(move |button| {
-        if let Some(main) = MainView::of(button) {
-            // Offline too: the page shows the albums in the library.
-            let client = main.imp().client.borrow().clone();
-            main.open_artist_from(button, &id, &name, client);
-        }
-    });
-    button
+    /// An artist card in a flat button; a click opens the page of the artist
+    /// who is at `index` in the row then.
+    fn artist_button(&self, index: usize) -> gtk::Button {
+        let button = gtk::Button::builder()
+            .child(&ArtistCard::new())
+            // The picture and the room around it: the cards are as wide whatever
+            // the name.
+            .width_request(144)
+            .css_classes(["flat", "shelf-card"])
+            .build();
+        let page = self.downgrade();
+        button.connect_clicked(move |button| {
+            let artist = page
+                .upgrade()
+                .and_then(|page| page.imp().artists_shown.borrow().0.get(index).cloned());
+            if let (Some((id, name, ..)), Some(main)) = (artist, MainView::of(button)) {
+                // Offline too: the page shows the albums in the library.
+                let client = main.imp().client.borrow().clone();
+                main.open_artist_from(button, &id, &name, client);
+            }
+        });
+        button
+    }
 }
