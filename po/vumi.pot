@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: vumi\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-29 22:25+0100\n"
+"POT-Creation-Date: 2026-12-29 23:07+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -111,8 +111,10 @@ msgstr ""
 
 #: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:114
 msgid ""
-"Updated the library that handles your saved password. This fixes a known "
-"vulnerability (GHSA-v9rf-3vmw-55xv)."
+"Updated zbus, a library Vumi uses to communicate with the system, for "
+"example when it reads or saves your password. This fixes a known "
+"vulnerability (GHSA-v9rf-3vmw-55xv) that let another program on the same "
+"computer break that connection."
 msgstr ""
 
 #: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:121

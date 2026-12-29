@@ -111,7 +111,7 @@
     <release version="0.7.1" date="2026-12-29">
       <description>
         <ul>
-          <li>Updated the library that handles your saved password. This fixes a known vulnerability (GHSA-v9rf-3vmw-55xv).</li>
+          <li>Updated zbus, a library Vumi uses to communicate with the system, for example when it reads or saves your password. This fixes a known vulnerability (GHSA-v9rf-3vmw-55xv) that let another program on the same computer break that connection.</li>
         </ul>
       </description>
     </release>
