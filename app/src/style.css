@@ -263,13 +263,8 @@ button.cover-button:active {
 
 /* The Artists grid: room around the cards, and below the last row as above. */
 .artists-grid {
+  background: none;
   padding: 12px 12px 24px;
-}
-
-/* The grid is no wider than its clamp: the margins beside it take the grid's
-   own background, so the section is one surface, as Albums is. */
-.artists-list {
-  background-color: var(--view-bg-color);
 }
 
 /* The letter over an artist's circle, in the corner beside it. With large text
