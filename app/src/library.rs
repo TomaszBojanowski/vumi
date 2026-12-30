@@ -291,7 +291,8 @@ fn migrate(conn: &mut Connection) -> rusqlite::Result<()> {
     }
     if version < 13 {
         // Version 13: the genres of every song. The last scan is forgotten, as
-        // in version 9: the next sync is a full one and brings them.
+        // in version 9: the next sync is a full one and brings them. An older
+        // Vumi opens this database too: its full sync sets with_genres back to 0.
         let tx = conn.transaction()?;
         tx.execute_batch(
             "CREATE TABLE song_genres (
@@ -301,6 +302,7 @@ fn migrate(conn: &mut Connection) -> rusqlite::Result<()> {
                  name    TEXT NOT NULL,
                  PRIMARY KEY (server, key, song_id)
              ) WITHOUT ROWID;
+             ALTER TABLE sync_state ADD COLUMN with_genres INTEGER NOT NULL DEFAULT 0;
              UPDATE sync_state SET last_scan = NULL;
              PRAGMA user_version = 13;",
         )?;
@@ -315,8 +317,8 @@ fn migrate(conn: &mut Connection) -> rusqlite::Result<()> {
 pub(crate) fn mark_synced(server: &str, last_scan: Option<&str>) -> rusqlite::Result<()> {
     with_connection(|conn| {
         conn.execute(
-            "INSERT OR REPLACE INTO sync_state (server, synced_at, last_scan)
-             VALUES (?1, CAST(strftime('%s', 'now') AS INTEGER), ?2)",
+            "INSERT OR REPLACE INTO sync_state (server, synced_at, last_scan, with_genres)
+             VALUES (?1, CAST(strftime('%s', 'now') AS INTEGER), ?2, 1)",
             params![server, last_scan],
         )?;
         Ok(())
@@ -324,11 +326,11 @@ pub(crate) fn mark_synced(server: &str, last_scan: Option<&str>) -> rusqlite::Re
 }
 
 /// The end of the server's last scan as stored with the last full sync of
-/// `server` (scan_to_store), if any.
+/// `server` (scan_to_store), if any that brought the genres too.
 pub(crate) fn last_scan(server: &str) -> rusqlite::Result<Option<String>> {
     with_connection(|conn| {
         let stored = conn.query_row(
-            "SELECT last_scan FROM sync_state WHERE server = ?1",
+            "SELECT last_scan FROM sync_state WHERE server = ?1 AND with_genres",
             params![server],
             |row| row.get(0),
         );
@@ -1557,7 +1559,11 @@ pub(crate) mod tests {
         save_songs(SERVER, &[song("a1", "One", "a", 1, 1)]).unwrap();
         mark_synced(SERVER, Some("2026-10-31T21:26:55Z")).unwrap();
         with_connection(|conn| {
-            conn.execute_batch("DROP TABLE song_genres; PRAGMA user_version = 12;")?;
+            conn.execute_batch(
+                "DROP TABLE song_genres;
+                 ALTER TABLE sync_state DROP COLUMN with_genres;
+                 PRAGMA user_version = 12;",
+            )?;
             migrate(conn)
         })
         .unwrap();
@@ -1647,6 +1653,7 @@ pub(crate) mod tests {
             conn.execute_batch(
                 "DROP TABLE play_queue; DROP TABLE downloads; DROP TABLE downloaded_songs;
                  DROP TABLE song_genres;
+                 ALTER TABLE sync_state DROP COLUMN with_genres;
                  PRAGMA user_version = 9;",
             )?;
             migrate(conn)
@@ -1701,6 +1708,25 @@ pub(crate) mod tests {
         let starred = load_starred(SERVER).unwrap();
         assert_eq!(starred.album_ids, ["b"]);
         assert_eq!(ids(&starred.songs), ["s1"]);
+    }
+
+    #[test]
+    fn a_full_sync_by_an_older_vumi_leaves_the_genres_to_read() {
+        let _temporary = Temporary::new("older-sync");
+        mark_synced(SERVER, Some("now")).unwrap();
+        assert_eq!(last_scan(SERVER).unwrap().as_deref(), Some("now"));
+        // As 0.7.1 does after its full sync, without the genres.
+        with_connection(|conn| {
+            conn.execute(
+                "INSERT OR REPLACE INTO sync_state (server, synced_at, last_scan)
+                 VALUES (?1, 1, 'later')",
+                params![SERVER],
+            )
+        })
+        .unwrap();
+        assert_eq!(last_scan(SERVER).unwrap(), None);
+        mark_synced(SERVER, Some("later")).unwrap();
+        assert_eq!(last_scan(SERVER).unwrap().as_deref(), Some("later"));
     }
 
     #[test]
