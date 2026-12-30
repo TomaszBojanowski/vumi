@@ -258,6 +258,8 @@ mod imp {
         #[template_child]
         pub favorites_upright: gtk::TemplateChild<adw::Breakpoint>,
         #[template_child]
+        pub favorites_bar: gtk::TemplateChild<adw::HeaderBar>,
+        #[template_child]
         pub favorites_toolbar: gtk::TemplateChild<adw::ToolbarView>,
         /// The colour behind the header of the Favorites page.
         pub favorites_layer: OnceCell<crate::tint_layer::TintLayer>,
@@ -1897,6 +1899,13 @@ impl MainView {
         let imp = self.imp();
         let header = crate::favorites_header::FavoritesHeader::new();
         imp.favorites.set_header_top(&header);
+        let list = imp.favorites.imp();
+        crate::page_title::follow(
+            &imp.favorites_bar,
+            &list.scroller,
+            &*list.header,
+            &header.imp().name,
+        );
         imp.favorites.show_counts();
         // Recently starred, title or artist: the songs are sorted again
         // right away (show_favorites).

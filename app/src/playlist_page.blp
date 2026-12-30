@@ -14,7 +14,10 @@ template $VumiPlaylistPage: Adw.NavigationPage {
 
     child: Adw.ToolbarView {
       [top]
-      Adw.HeaderBar {}
+      Adw.HeaderBar {
+        // The name is below, in large letters, and does not scroll away.
+        show-title: false;
+      }
 
       content: Box {
         orientation: vertical;

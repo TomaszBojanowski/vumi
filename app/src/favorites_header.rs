@@ -42,6 +42,8 @@ mod imp {
         #[template_child]
         pub collage: gtk::TemplateChild<gtk::Grid>,
         #[template_child]
+        pub name: gtk::TemplateChild<gtk::Label>,
+        #[template_child]
         pub summary: gtk::TemplateChild<gtk::Label>,
         #[template_child]
         pub play_button: gtk::TemplateChild<gtk::Button>,

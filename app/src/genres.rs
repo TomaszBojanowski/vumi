@@ -12,6 +12,9 @@ use crate::genre_page::GenrePage;
 use crate::main_view::{MainView, back_to};
 use crate::{library, list_fill, runtime};
 
+/// Fewer genres than this are all in sight soon enough without letters.
+const LETTERS_FROM: usize = 30;
+
 /// One genre in the grid.
 #[derive(Clone, PartialEq)]
 pub(crate) struct GenreItem {
@@ -110,13 +113,20 @@ impl MainView {
         });
     }
 
-    fn show_genres(&self, genres: Vec<GenreItem>) {
+    pub(crate) fn show_genres(&self, genres: Vec<GenreItem>) {
         let imp = self.imp();
         let Some(store) = imp.genre_items.get() else {
             return;
         };
         let keys = genres.iter().map(|genre| library::fold(&genre.name));
         self.show_letters(&imp.genres_letters, &imp.genres_grid, keys);
+        let letters = genres.len() >= LETTERS_FROM;
+        imp.genres_letters.set_visible(letters);
+        if letters {
+            imp.genres_grid.remove_css_class("no-letters");
+        } else {
+            imp.genres_grid.add_css_class("no-letters");
+        }
         let objects: Vec<_> = genres
             .iter()
             .map(|genre| glib::BoxedAnyObject::new(genre.clone()))

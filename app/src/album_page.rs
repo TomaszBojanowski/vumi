@@ -27,6 +27,12 @@ mod imp {
     #[template(file = "src/album_page.blp")]
     pub struct AlbumPage {
         #[template_child]
+        pub bar: gtk::TemplateChild<adw::HeaderBar>,
+        #[template_child]
+        pub scroller: gtk::TemplateChild<gtk::ScrolledWindow>,
+        #[template_child]
+        pub content: gtk::TemplateChild<gtk::Box>,
+        #[template_child]
         pub cover: gtk::TemplateChild<gtk::Picture>,
         #[template_child]
         pub toolbar: gtk::TemplateChild<adw::ToolbarView>,
@@ -179,6 +185,7 @@ impl AlbumPage {
         });
         page.after_shown(Self::show_more_by);
         imp.title.set_label(&album.name);
+        crate::page_title::follow(&imp.bar, &imp.scroller, &*imp.content, &imp.title);
         imp.artist.set_label(album.artist.as_deref().unwrap_or(""));
         imp.details
             .set_label(&album.year.map(|y| y.to_string()).unwrap_or_default());

@@ -335,11 +335,8 @@ template $VumiMainView: Adw.NavigationPage {
                   content: Box {
                     orientation: vertical;
 
-                    styles [
-                      "artists-list",
-                    ]
-
-                    // A button per first letter; it scrolls the grid there.
+                    // A button per first letter, where there are many genres; it
+                    // scrolls the grid there.
                     Adw.Clamp {
                       maximum-size: 760;
 
@@ -402,7 +399,7 @@ template $VumiMainView: Adw.NavigationPage {
                 // album page takes its cover's (main_view.rs).
                 child: Adw.ToolbarView favorites_toolbar {
               [top]
-              Adw.HeaderBar {
+              Adw.HeaderBar favorites_bar {
                 [start]
                 ToggleButton {
                   icon-name: "sidebar-show-symbolic";

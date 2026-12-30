@@ -86,6 +86,8 @@ mod imp {
         /// page wants any (when the song was starred, say).
         pub note: RefCell<Option<Note>>,
         #[template_child]
+        pub scroller: gtk::TemplateChild<gtk::ScrolledWindow>,
+        #[template_child]
         pub songs_list: gtk::TemplateChild<gtk::ListView>,
         #[template_child]
         pub empty_page: gtk::TemplateChild<adw::StatusPage>,

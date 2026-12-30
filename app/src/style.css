@@ -292,10 +292,16 @@ button.artists-letter {
   background: none;
 }
 
-/* The Genres grid: 12 px between the cards, each in a cell of its own. The card
-   lights up, not the cell around it. */
+/* The Genres grid, on the page itself: 12 px between the cards, each in a cell
+   of its own. The card lights up, not the cell around it. */
 .genres-grid {
+  background: none;
   padding: 6px 18px 18px;
+}
+
+/* Without letters above: the room the letters would leave. */
+.genres-grid.no-letters {
+  padding-top: 18px;
 }
 
 .genres-grid > child {

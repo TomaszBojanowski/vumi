@@ -338,6 +338,22 @@ const SCENARIOS: &[Scenario] = &[
         an_artists_name_is_said_once,
     ),
     (
+        "an album's name is in the bar once the large one is scrolled away",
+        an_albums_name_is_said_once,
+    ),
+    (
+        "a playlist's name is not in the bar: the large one stays on screen",
+        a_playlists_name_is_said_once,
+    ),
+    (
+        "Favorites is in the bar without favorites, or once the large one is scrolled away",
+        favorites_name_is_said_once,
+    ),
+    (
+        "the genres have letters from 30 genres on",
+        letters_come_with_thirty_genres,
+    ),
+    (
         "a change of downloads leaves the next account alone",
         crate::downloads::tests::a_change_leaves_the_next_account_alone,
     ),
@@ -4334,6 +4350,104 @@ fn an_artists_name_is_said_once() -> Outcome {
     check(imp.bar.shows_title(), "the name is nowhere")?;
     place.set_value(0.0);
     check(!imp.bar.shows_title(), "the name stays in the bar")?;
+    window.destroy();
+    Ok(())
+}
+
+/// The bar over what `page` shows.
+fn bar_of(page: &impl IsA<gtk::Widget>) -> Result<adw::HeaderBar, String> {
+    let bars = all(page, &|widget| widget.is::<adw::HeaderBar>());
+    let bar = bars.into_iter().next().and_downcast();
+    bar.ok_or("no bar".into())
+}
+
+fn an_albums_name_is_said_once() -> Outcome {
+    let music = Music::start(&[]);
+    let (window, main) = synced_view(&music)?;
+    window.set_default_size(400, 400);
+    let page = open_album(&main, "al")?;
+    run_until(Duration::from_millis(500), || false);
+    let bar = bar_of(&page)?;
+    let title: gtk::Widget = page.imp().title.get().upcast();
+    let scroller = title.ancestor(gtk::ScrolledWindow::static_type());
+    let scroller = scroller
+        .and_downcast::<gtk::ScrolledWindow>()
+        .ok_or("no scroller")?;
+    let place = scroller.vadjustment();
+    check(!bar.shows_title(), "the name is there twice")?;
+    let bounds = title.compute_bounds(&scroller).ok_or("no title")?;
+    place.set_value(f64::from(bounds.y() + bounds.height() - 4.0));
+    check(!bar.shows_title(), "the large name is still on screen")?;
+    place.set_value(f64::from(bounds.y() + bounds.height() + 4.0));
+    check(bar.shows_title(), "the name is nowhere")?;
+    place.set_value(0.0);
+    check(!bar.shows_title(), "the name stays in the bar")?;
+    window.destroy();
+    Ok(())
+}
+
+fn a_playlists_name_is_said_once() -> Outcome {
+    let music = Music::start(&["s1"]);
+    let (window, main) = main_view(&music);
+    let page = open_playlist(&main, &music)?;
+    run_until(Duration::from_millis(300), || false);
+    let shown = page.imp().name.is_mapped() && !bar_of(&page)?.shows_title();
+    window.destroy();
+    check(shown, "the name is there twice")
+}
+
+fn favorites_name_is_said_once() -> Outcome {
+    let music = Music::start(&[]);
+    let (window, main) = synced_view(&music)?;
+    main.imp().views.set_visible_child_name("favorites");
+    main.refresh_favorites();
+    run_until(Duration::from_millis(500), || false);
+    let results = main.imp().favorites.get();
+    let bar = bar_of(&main.imp().favorites_toolbar.get())?;
+    check(bar.shows_title(), "without favorites the name is nowhere")?;
+
+    let songs: Vec<subsonic::Song> = (0..100)
+        .map(|n| subsonic::Song {
+            id: format!("f{n}"),
+            title: format!("Song {n}"),
+            starred: Some("2026-01-01T00:00:00Z".into()),
+            ..Default::default()
+        })
+        .collect();
+    crate::library::save_songs(&music.client().server_key(), &songs).map_err(|e| e.to_string())?;
+    main.refresh_favorites();
+    let there = run_until(LONG, || results.songs().is_some_and(|s| s.len() == 100));
+    check(there, "no favorites")?;
+    run_until(Duration::from_millis(300), || false);
+    check(!bar.shows_title(), "the name is there twice")?;
+    let place = results.imp().songs_list.vadjustment();
+    let place = place.ok_or("the list does not scroll")?;
+    for far in [400.0, 4000.0] {
+        place.set_value(far);
+        run_until(Duration::from_millis(300), || false);
+        check(bar.shows_title(), format!("the name is nowhere at {far}"))?;
+    }
+    place.set_value(0.0);
+    run_until(Duration::from_millis(300), || false);
+    check(!bar.shows_title(), "the name stays in the bar")?;
+    window.destroy();
+    Ok(())
+}
+
+fn letters_come_with_thirty_genres() -> Outcome {
+    let (window, main, albums) = albums_grid(1)?;
+    let letters = main.imp().genres_letters.get();
+    for (count, wanted) in [(29, false), (30, true), (29, false)] {
+        let genres = (0..count).map(|n| crate::genres::GenreItem {
+            name: format!("Genre {n:02}"),
+            albums: albums.clone(),
+        });
+        main.show_genres(genres.collect());
+        check(
+            letters.is_visible() == wanted,
+            format!("letters with {count} genres: {}", !wanted),
+        )?;
+    }
     window.destroy();
     Ok(())
 }
