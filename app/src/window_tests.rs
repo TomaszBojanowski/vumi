@@ -4047,14 +4047,10 @@ fn two_genres(song: &str) -> &'static [&'static str] {
 }
 
 fn genre_names(main: &MainView) -> Vec<(String, usize)> {
-    let genres = main.imp().genre_items.get().expect("the genres");
+    let genres = main.imp().genres.borrow();
+    let genres = genres.iter();
     genres
-        .iter::<glib::BoxedAnyObject>()
-        .flatten()
-        .map(|object| {
-            let genre = object.borrow::<crate::genres::GenreItem>();
-            (genre.name.clone(), genre.albums.len())
-        })
+        .map(|genre| (genre.name.clone(), genre.albums.len()))
         .collect()
 }
 

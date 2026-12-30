@@ -205,7 +205,8 @@ mod imp {
         pub genres_grid: gtk::TemplateChild<gtk::GridView>,
         #[template_child]
         pub genres_letters: gtk::TemplateChild<adw::WrapBox>,
-        /// The genres in the grid, in the order shown.
+        /// The genres in the order shown, and the same as items of the grid.
+        pub(crate) genres: RefCell<Arc<Vec<crate::genres::GenreItem>>>,
         pub genre_items: OnceCell<gio::ListStore>,
         /// Bumped by every read of the genres; an older one is dropped.
         pub genres_read: Cell<u32>,

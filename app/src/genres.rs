@@ -69,21 +69,23 @@ impl MainView {
         let _ = imp.genre_items.set(genres);
     }
 
-    /// Reads the genres of the library and whether it has songs, in the
-    /// background, and shows them.
+    /// Reads the genres of the library and whether it has songs, and puts them
+    /// together with their albums, all in the background: a large library has
+    /// tens of thousands of pairs of a genre and an album.
     pub(crate) fn refresh_genres(&self) {
         let imp = self.imp();
         let read = imp.genres_read.get() + 1;
         imp.genres_read.set(read);
         let server = self.server_key();
+        let albums = imp.current.borrow().clone();
+        let shown = imp.genres.borrow().clone();
         let view = self.downgrade();
         glib::spawn_future_local(async move {
             let found = runtime()
                 .spawn_blocking(move || {
-                    Ok((
-                        library::genres(&server)?,
-                        library::stats(&server)?.songs > 0,
-                    ))
+                    let genres = with_albums(library::genres(&server)?, albums);
+                    let any_songs = library::stats(&server)?.songs > 0;
+                    Ok(((genres != *shown).then_some(genres), any_songs))
                 })
                 .await;
             let (Some(view), Some((genres, any_songs))) = (view.upgrade(), library::or_log(found))
@@ -91,70 +93,46 @@ impl MainView {
                 return;
             };
             // Read again meanwhile, or logged out.
-            if view.imp().genres_read.get() == read {
-                view.imp().any_songs.set(any_songs);
-                view.show_random_usable();
+            if view.imp().genres_read.get() != read {
+                return;
+            }
+            view.imp().any_songs.set(any_songs);
+            view.show_random_usable();
+            if let Some(genres) = genres {
                 view.show_genres(genres);
+            }
+            for page in view.open_pages() {
+                if let Some(page) = page.downcast_ref::<GenrePage>() {
+                    let genre = view.genre(&page.genre());
+                    page.update(genre.as_ref().map_or(&[], |genre| &genre.albums));
+                }
             }
         });
     }
 
-    fn show_genres(&self, genres: Vec<library::Genre>) {
+    fn show_genres(&self, genres: Vec<GenreItem>) {
         let imp = self.imp();
-        let mut genres: Vec<GenreItem> = {
-            let current = imp.current.borrow();
-            let albums: HashMap<&str, &Arc<subsonic::Album>> =
-                current.iter().map(|a| (a.id.as_str(), a)).collect();
-            let with_albums = genres.into_iter().map(|genre| {
-                let ids = genre.album_ids.iter();
-                let mut found: Vec<_> = ids
-                    .filter_map(|id| albums.get(id.as_str()).map(|a| (*a).clone()))
-                    .collect();
-                crate::tuner::sort_by_artist(&mut found);
-                GenreItem {
-                    name: genre.name,
-                    albums: found,
-                }
-            });
-            with_albums
-                .filter(|genre| !genre.albums.is_empty())
-                .collect()
-        };
-        genres.sort_by_cached_key(|genre| (library::fold(&genre.name), genre.name.to_lowercase()));
-
-        for page in self.open_pages() {
-            if let Some(page) = page.downcast_ref::<GenrePage>() {
-                let key = library::genre_key(&page.genre());
-                let genre = genres.iter().find(|g| library::genre_key(&g.name) == key);
-                page.update(genre.map_or(&[], |genre| &genre.albums));
-            }
-        }
         let Some(store) = imp.genre_items.get() else {
             return;
         };
-        let shown = store.iter::<glib::BoxedAnyObject>().flatten();
-        let shown = shown.map(|object| object.borrow::<GenreItem>().clone());
-        if shown.eq(genres.iter().cloned()) {
-            return;
-        }
         let keys = genres.iter().map(|genre| library::fold(&genre.name));
         self.show_letters(&imp.genres_letters, &imp.genres_grid, keys);
-        let count = genres.len() as u32;
-        let objects: Vec<_> = genres.into_iter().map(glib::BoxedAnyObject::new).collect();
+        let objects: Vec<_> = genres
+            .iter()
+            .map(|genre| glib::BoxedAnyObject::new(genre.clone()))
+            .collect();
         store.splice(0, store.n_items(), &objects);
-        imp.genres_page.set_badge_number(count);
-        imp.genres_page.set_visible(count > 0);
+        imp.genres_page.set_badge_number(genres.len() as u32);
+        imp.genres_page.set_visible(!genres.is_empty());
+        imp.genres.replace(Arc::new(genres));
     }
 
     /// The genre called `name`, in any case, if the library has it.
     pub(crate) fn genre(&self, name: &str) -> Option<GenreItem> {
         let key = library::genre_key(name.trim());
-        let genres = self.imp().genre_items.get()?;
-        genres
-            .iter::<glib::BoxedAnyObject>()
-            .flatten()
-            .map(|object| object.borrow::<GenreItem>().clone())
-            .find(|genre| library::genre_key(&genre.name) == key)
+        let genres = self.imp().genres.borrow();
+        let genre = genres.iter().find(|g| library::genre_key(&g.name) == key);
+        genre.cloned()
     }
 
     /// Opens a genre page in the section `from` belongs to, so that Back
@@ -169,4 +147,34 @@ impl MainView {
             nav.push(&GenrePage::new(&genre.name, &genre.albums, &server, client));
         }
     }
+}
+
+/// The genres that have some of `albums`, by name.
+fn with_albums(
+    genres: Vec<library::Genre>,
+    mut albums: Vec<Arc<subsonic::Album>>,
+) -> Vec<GenreItem> {
+    crate::tuner::sort_by_artist(&mut albums);
+    let places: HashMap<&str, usize> = albums
+        .iter()
+        .enumerate()
+        .map(|(place, album)| (album.id.as_str(), place))
+        .collect();
+    let mut found: Vec<GenreItem> = genres
+        .into_iter()
+        .map(|genre| {
+            let ids = genre.album_ids.iter();
+            let mut of_genre: Vec<usize> = ids
+                .filter_map(|id| places.get(id.as_str()).copied())
+                .collect();
+            of_genre.sort_unstable();
+            GenreItem {
+                name: genre.name,
+                albums: of_genre.iter().map(|&at| albums[at].clone()).collect(),
+            }
+        })
+        .filter(|genre| !genre.albums.is_empty())
+        .collect();
+    found.sort_by_cached_key(|genre| (library::fold(&genre.name), genre.name.to_lowercase()));
+    found
 }
