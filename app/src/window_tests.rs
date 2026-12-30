@@ -109,6 +109,18 @@ const SCENARIOS: &[Scenario] = &[
         a_queue_closed_while_filling_goes_on_later,
     ),
     (
+        "the queue opens at the current track, and a few rows a frame",
+        the_queue_opens_at_the_current_track,
+    ),
+    (
+        "the queue opened at a far track can be changed while it is filling",
+        a_queue_opened_far_down_changes_while_it_fills,
+    ),
+    (
+        "the queue stays where it was scrolled when the track changes",
+        the_queue_stays_where_it_was_scrolled,
+    ),
+    (
         "a long playlist comes a few rows a frame and can be changed meanwhile",
         a_long_playlist_changes_while_it_fills,
     ),
@@ -1077,12 +1089,16 @@ fn in_parts(seen: &[usize]) -> Outcome {
     )
 }
 
+fn place_in_queue(page: &QueuePage, item: &gtk::ListItem) -> usize {
+    crate::list_fill::place(&page.imp().list, item.position()) as usize
+}
+
 /// The row of the queue at `place`, while there is one.
 fn queue_row(page: &QueuePage, place: usize) -> Option<SongRow> {
     let rows = page.imp().rows.borrow();
     rows.iter()
         .filter_map(|(row, item)| Some((row.upgrade()?, item.upgrade()?)))
-        .find(|(row, item)| item.position() as usize == place && row.song().is_some())
+        .find(|(row, item)| place_in_queue(page, item) == place && row.song().is_some())
         .map(|(row, _)| row)
 }
 
@@ -1095,7 +1111,7 @@ fn rows_match_the_queue(page: &QueuePage) -> Outcome {
         let (Some(row), Some(item)) = (row.upgrade(), item.upgrade()) else {
             continue;
         };
-        let (Some(song), place) = (row.song(), item.position() as usize) else {
+        let (Some(song), place) = (row.song(), place_in_queue(page, &item)) else {
             continue;
         };
         check(
@@ -1112,18 +1128,18 @@ fn rows_match_the_queue(page: &QueuePage) -> Outcome {
 
 fn a_long_queue_comes_a_few_rows_a_frame() -> Outcome {
     let music = Music::start(&[]);
-    let (window, page) = long_queue(&music, 600, 60);
+    let (window, page) = long_queue(&music, 600, 20);
     let list = page.imp().list.get();
     let result = (|| {
         // The first rows came while the window opened; another queue starts over.
         check(run_until(LONG, || given(&list) == 600), "it did not fill")?;
         rows_match_the_queue(&page)?;
         check(
-            queue_row(&page, 60).is_some_and(|row| row.has_css_class("playing")),
+            queue_row(&page, 20).is_some_and(|row| row.has_css_class("playing")),
             "the current track is not marked",
         )?;
         let seen = given_by_frame(&list, 600, || crate::player::get().shuffle_rest())?;
-        // All up to the current track stays: 61 rows, and two steps.
+        // What is on screen stays, and a screen more.
         in_parts(&seen)?;
         rows_match_the_queue(&page)
     })();
@@ -1131,29 +1147,31 @@ fn a_long_queue_comes_a_few_rows_a_frame() -> Outcome {
     result
 }
 
+/// Drags the track at `from` and drops it on the one at `to`.
+fn drop_on(page: &QueuePage, from: usize, to: usize) -> Outcome {
+    let controller = |place: usize, kind: glib::Type| {
+        let row = queue_row(page, place)?;
+        let controllers = row.observe_controllers();
+        controllers
+            .iter::<glib::Object>()
+            .flatten()
+            .find(|controller| controller.type_() == kind)
+    };
+    let source = controller(from, gtk::DragSource::static_type()).ok_or("no row to drag")?;
+    source.emit_by_name::<Option<gdk::ContentProvider>>("prepare", &[&0.0, &0.0]);
+    // The list grows between the two.
+    frames(page, 2);
+    let target = controller(to, gtk::DropTarget::static_type()).ok_or("no row to drop on")?;
+    let index = glib::BoxedValue((from as i32).to_value());
+    let dropped = target.emit_by_name::<bool>("drop", &[&index, &0.0, &0.0]);
+    check(dropped, "the drop was refused")
+}
+
 fn the_queue_changes_while_it_fills() -> Outcome {
     let music = Music::start(&[]);
     let (window, page) = long_queue(&music, 600, 0);
     let list = page.imp().list.get();
     let player = crate::player::get();
-    let drop_on = |from: usize, to: usize| -> Outcome {
-        let controller = |place: usize, kind: glib::Type| {
-            let row = queue_row(&page, place)?;
-            let controllers = row.observe_controllers();
-            controllers
-                .iter::<glib::Object>()
-                .flatten()
-                .find(|controller| controller.type_() == kind)
-        };
-        let source = controller(from, gtk::DragSource::static_type()).ok_or("no row to drag")?;
-        source.emit_by_name::<Option<gdk::ContentProvider>>("prepare", &[&0.0, &0.0]);
-        // The list grows between the two.
-        frames(&list, 2);
-        let target = controller(to, gtk::DropTarget::static_type()).ok_or("no row to drop on")?;
-        let index = glib::BoxedValue((from as i32).to_value());
-        let dropped = target.emit_by_name::<bool>("drop", &[&index, &0.0, &0.0]);
-        check(dropped, "the drop was refused")
-    };
     let song = |id: &str| subsonic::Song {
         id: id.into(),
         ..Default::default()
@@ -1175,7 +1193,7 @@ fn the_queue_changes_while_it_fills() -> Outcome {
             0,
             Box::new(|| {
                 let moved = id_at(2);
-                drop_on(2, 9)?;
+                drop_on(&page, 2, 9)?;
                 check(id_at(9) == moved, "the track did not move")
             }),
         ),
@@ -1354,6 +1372,199 @@ fn a_queue_closed_while_filling_goes_on_later() -> Outcome {
         check(run_until(LONG, || given(&list) == 600), "it did not go on")?;
         frames(&list, 2);
         rows_match_the_queue(&page)
+    })();
+    window.destroy();
+    result
+}
+
+/// Whether `row` is on screen as a whole. One scrolled off is not mapped, and
+/// keeps the place it had.
+fn shows(list: &gtk::ListView, row: &SongRow) -> bool {
+    row.is_mapped()
+        && row
+            .compute_bounds(list)
+            .is_some_and(|row| row.y() >= 0.0 && row.y() + row.height() <= list.height() as f32)
+}
+
+fn queue_shows(page: &QueuePage, place: usize) -> bool {
+    queue_row(page, place).is_some_and(|row| shows(&page.imp().list, &row))
+}
+
+fn the_queue_opens_at_the_current_track() -> Outcome {
+    let music = Music::start(&[]);
+    let player = crate::player::get();
+    let (window, page) = long_queue(&music, 1000, 500);
+    let list = page.imp().list.get();
+    let whole = || given(&list) == 1000;
+    let result = [500, 990, 999, 20, 1, 0].into_iter().try_for_each(|place| {
+        let named = |failure: &str| format!("track {place}: {failure}");
+        check(run_until(LONG, whole), named("it did not fill"))?;
+        page.set_visible(false);
+        player.play_index(place);
+        let seen = given_by_frame(&list, 1000, || page.set_visible(true))?;
+        // The first frame may come before the rows.
+        let first = seen.iter().position(|rows| *rows > 0).unwrap_or(0);
+        in_parts(&seen[first..]).map_err(|failure| named(&failure))?;
+        frames(&list, 2);
+        rows_match_the_queue(&page).map_err(|failure| named(&failure))?;
+        check(queue_shows(&page, place), named("it is not on screen"))?;
+        check(
+            place == 0 || queue_shows(&page, place - 1),
+            named("the track before it is not on screen"),
+        )?;
+
+        // On screen from the first frame, not only at the end.
+        page.set_visible(false);
+        page.set_visible(true);
+        for frame in 1..=20 {
+            frames(&list, 1);
+            check(
+                frame == 1 || queue_shows(&page, place),
+                named(&format!("it is not on screen at frame {frame}")),
+            )?;
+            rows_match_the_queue(&page).map_err(|failure| named(&failure))?;
+        }
+        Ok(())
+    });
+    window.destroy();
+    result
+}
+
+fn a_queue_opened_far_down_changes_while_it_fills() -> Outcome {
+    let music = Music::start(&[]);
+    let player = crate::player::get();
+    let (window, page) = long_queue(&music, 600, 400);
+    let list = page.imp().list.get();
+    let whole = || given(&list) == player.queue().len();
+    let song = |id: &str| subsonic::Song {
+        id: id.into(),
+        ..Default::default()
+    };
+    type Change<'a> = (&'a str, Box<dyn Fn() -> Outcome + 'a>);
+    let changes: [Change; 8] = [
+        (
+            "dragging",
+            Box::new(|| {
+                let moved = player.queue()[403].id.clone();
+                drop_on(&page, 403, 408)?;
+                check(player.queue()[408].id == moved, "another track moved")
+            }),
+        ),
+        (
+            "removing above",
+            Box::new(|| {
+                player.remove(3);
+                Ok(())
+            }),
+        ),
+        (
+            "a click",
+            Box::new(|| {
+                let place = 402;
+                let id = player.queue()[place].id.clone();
+                let row = queue_row(&page, place).ok_or("no row")?;
+                let item = row.imp().item.borrow().as_ref().and_then(|i| i.upgrade());
+                let position = item.ok_or("no item")?.position();
+                list.emit_by_name::<()>("activate", &[&position]);
+                check(player.position() == place, "it plays another track")?;
+                check(player.queue()[place].id == id, "the queue changed")
+            }),
+        ),
+        (
+            "Add to Queue",
+            Box::new(|| {
+                player.enqueue(music.client(), song("last"));
+                Ok(())
+            }),
+        ),
+        (
+            "Play Next",
+            Box::new(|| {
+                player.play_next(music.client(), song("next"));
+                Ok(())
+            }),
+        ),
+        (
+            "shuffling",
+            Box::new(|| {
+                player.shuffle_rest();
+                Ok(())
+            }),
+        ),
+        (
+            "the keyboard",
+            Box::new(|| {
+                window.set_focus_visible(true);
+                list.child_focus(gtk::DirectionType::TabForward);
+                check(whole(), "the rest did not come")
+            }),
+        ),
+        (
+            "clearing",
+            Box::new(|| {
+                player.clear_rest();
+                Ok(())
+            }),
+        ),
+    ];
+    let result = changes.iter().try_for_each(|(name, change)| {
+        let named = |failure: String| format!("{name}: {failure}");
+        check(run_until(LONG, whole), named("it did not fill".into()))?;
+        page.set_visible(false);
+        player.play_index(400);
+        page.set_visible(true);
+        gtk::prelude::GtkWindowExt::set_focus(&window, gtk::Widget::NONE);
+        frames(&list, 3);
+        check(!whole(), named("the list is whole".into()))?;
+        change().map_err(named)?;
+        frames(&list, 1);
+        rows_match_the_queue(&page).map_err(named)?;
+        check(run_until(LONG, whole), named("it did not go on".into()))?;
+        frames(&list, 2);
+        rows_match_the_queue(&page).map_err(named)?;
+        check(
+            queue_shows(&page, player.position()),
+            named("the current track is not on screen".into()),
+        )
+    });
+    window.destroy();
+    result
+}
+
+fn the_queue_stays_where_it_was_scrolled() -> Outcome {
+    let music = Music::start(&[]);
+    let player = crate::player::get();
+    let (window, page) = long_queue(&music, 1000, 500);
+    let list = page.imp().list.get();
+    let result = (|| {
+        let place = list.vadjustment().ok_or("the list does not scroll")?;
+        for (filling, by) in [(true, 700.0), (false, 700.0), (false, -9000.0)] {
+            page.set_visible(false);
+            player.play_index(500);
+            page.set_visible(true);
+            frames(&list, 3);
+            let whole = || given(&list) == 1000;
+            check(filling || run_until(LONG, whole), "it did not fill")?;
+            place.set_value(place.value() + by);
+            frames(&list, 2);
+            let shown = |page: &QueuePage| -> Vec<usize> {
+                (0..1000)
+                    .filter(|place| queue_shows(page, *place))
+                    .collect()
+            };
+            let before = shown(&page);
+            check(!before.contains(&500), "it did not scroll")?;
+            player.play_index(501);
+            player.play_index(520);
+            check(run_until(LONG, whole), "it did not go on")?;
+            frames(&list, 3);
+            let after = shown(&page);
+            check(
+                before == after,
+                format!("filling {filling}: {before:?}, then {after:?}"),
+            )?;
+        }
+        Ok(())
     })();
     window.destroy();
     result

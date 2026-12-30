@@ -2,8 +2,9 @@
 //! item within about 32 rows of what a grid shows, and for 200 of a list, all in
 //! one frame: with a few hundred artists or a long playlist that is one frame of
 //! about 100 ms. Here a view gets its items once it is first on screen: the first
-//! screen at once, then a few rows a frame. What it has is always the start of the
-//! whole, so an item's place is the same all along.
+//! screen at once, then a few rows a frame. What it has is the start of the whole,
+//! so an item's place is the same all along; only the queue opens further down
+//! (attach_list_at), and gets what is above last.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -47,6 +48,8 @@ struct Fill {
     store: gio::ListStore,
     /// What the view shows: the first items of `store`.
     slice: gtk::SliceListModel,
+    /// The item to open at.
+    open_at: Box<dyn Fn() -> u32>,
     first: u32,
     step: u32,
     tick: RefCell<Option<gtk::TickCallbackId>>,
@@ -54,10 +57,41 @@ struct Fill {
 
 impl Fill {
     fn done(&self) -> bool {
-        self.slice.size() == u32::MAX
+        self.slice.size() == u32::MAX && self.slice.offset() == 0
+    }
+
+    /// The first items, from the one to open at (from sooner near the end).
+    fn open(&self, view: &gtk::Widget) {
+        let total = self.store.n_items();
+        let at = (self.open_at)();
+        let offset = at.min(total.saturating_sub(self.first));
+        self.slice.set_offset(offset);
+        let size = next_size(0, total - offset, self.first, self.step, u32::MAX);
+        self.slice.set_size(size);
+        if let Some(list) = view.downcast_ref::<gtk::ListView>().filter(|_| at > 0) {
+            // None of the rows is laid out yet: this puts it at the top.
+            list.scroll_to(at - offset, gtk::ListScrollFlags::NONE, None);
+        }
+    }
+
+    /// The items above, once those below are there. The view stays in place.
+    fn grow_up(&self) {
+        let offset = self.slice.offset();
+        self.slice
+            .set_offset(if self.slice.n_items() < KEPT_LIST_ROWS {
+                offset.saturating_sub(self.step)
+            } else {
+                0
+            });
     }
 
     fn grow(&self, view: &gtk::Widget) {
+        if self.slice.size() == 0 {
+            return self.open(view);
+        }
+        if self.slice.size() == u32::MAX {
+            return self.grow_up();
+        }
         let limit = match view.downcast_ref::<gtk::GridView>() {
             Some(grid) => grid.max_columns().saturating_mul(KEPT_ROWS),
             None => shown_end(view) + KEPT_LIST_ROWS,
@@ -67,7 +101,7 @@ impl Fill {
         } else {
             next_size(
                 self.slice.size(),
-                self.store.n_items(),
+                self.store.n_items() - self.slice.offset(),
                 self.first,
                 self.step,
                 limit,
@@ -140,9 +174,20 @@ fn at_end(view: &gtk::Widget) -> bool {
 /// starts over. All come at once when the view is scrolled to the end of what
 /// it has.
 pub(crate) fn attach(view: &gtk::Widget, store: &gio::ListStore, first: u32, step: u32) {
+    attach_at(view, store, first, step, || 0);
+}
+
+fn attach_at(
+    view: &gtk::Widget,
+    store: &gio::ListStore,
+    first: u32,
+    step: u32,
+    open_at: impl Fn() -> u32 + 'static,
+) {
     let fill = Rc::new(Fill {
         store: store.clone(),
         slice: gtk::SliceListModel::new(Some(store.clone()), 0, 0),
+        open_at: Box::new(open_at),
         first,
         step,
         tick: RefCell::default(),
@@ -164,10 +209,13 @@ pub(crate) fn attach(view: &gtk::Widget, store: &gio::ListStore, first: u32, ste
         let (Some(fill), Some(view)) = (f.upgrade(), v.upgrade()) else {
             return;
         };
-        if store.n_items() == 0 {
+        if fill.slice.n_items() == 0 {
+            // Nothing is left of what it has: an empty store, or a queue
+            // cleared while its start is still to come.
             fill.stop();
             fill.slice.set_size(0);
-        } else if view.is_mapped() {
+        }
+        if store.n_items() > 0 && view.is_mapped() {
             fill.start(&view);
         }
     });
@@ -176,7 +224,18 @@ pub(crate) fn attach(view: &gtk::Widget, store: &gio::ListStore, first: u32, ste
 /// attach() for a list of songs. The keyboard can go anywhere from inside it
 /// (End, Page Down), so with the keyboard all the songs come at once.
 pub(crate) fn attach_list(list: &gtk::ListView, store: &gio::ListStore) {
-    attach(list.upcast_ref(), store, LIST_FIRST, LIST_STEP);
+    attach_list_at(list, store, || 0);
+}
+
+/// attach_list() for a list that opens at the item `open_at` gives, at the top.
+/// Until the items above are there a row's position is not its place in the
+/// store: see place().
+pub(crate) fn attach_list_at(
+    list: &gtk::ListView,
+    store: &gio::ListStore,
+    open_at: impl Fn() -> u32 + 'static,
+) {
+    attach_at(list.upcast_ref(), store, LIST_FIRST, LIST_STEP, open_at);
     let focus = gtk::EventControllerFocus::new();
     focus.connect_enter(|focus| {
         if let Some(list) = focus.widget() {
@@ -184,6 +243,22 @@ pub(crate) fn attach_list(list: &gtk::ListView, store: &gio::ListStore) {
         }
     });
     list.add_controller(focus);
+}
+
+/// The place in the store of the row at `position` in `list`.
+pub(crate) fn place(list: &gtk::ListView, position: u32) -> u32 {
+    position + slice(list.upcast_ref()).map_or(0, |slice| slice.offset())
+}
+
+/// Before `list` comes on screen again: it opens anew, not where it was left.
+pub(crate) fn reopen(list: &gtk::ListView) {
+    if let Some(slice) = slice(list.upcast_ref()) {
+        slice.set_size(0);
+        if let Some(place) = adjustment(list.upcast_ref()) {
+            // Else it would count as scrolled to the end until it is laid out.
+            place.set_value(0.0);
+        }
+    }
 }
 
 /// Changes `store` as its own splice does. Where that would make many new rows
@@ -199,9 +274,11 @@ pub(crate) fn splice(
     let count = added.len() as u32;
     let focused = list.state_flags().contains(gtk::StateFlags::FOCUS_WITHIN);
     if let Some(slice) = slice(list.upcast_ref()).filter(|_| count > LIST_FIRST && !focused) {
-        let stays = position.max(shown_end(list.upcast_ref()) + LIST_FIRST);
-        if stays < slice.size().min(store.n_items() - removed + count) {
-            slice.set_size(stays);
+        let offset = slice.offset();
+        let stays = position.max(offset + shown_end(list.upcast_ref()) + LIST_FIRST);
+        let end = slice.size().saturating_add(offset);
+        if stays < end.min(store.n_items() - removed + count) {
+            slice.set_size(stays - offset);
         }
     }
     store.splice(position, removed, added);
@@ -218,8 +295,9 @@ fn slice(view: &gtk::Widget) -> Option<gtk::SliceListModel> {
 /// True if some were still to come: they are laid out in the next frame.
 pub(crate) fn finish(view: &gtk::Widget) -> bool {
     match slice(view) {
-        Some(slice) if slice.size() != u32::MAX => {
+        Some(slice) if slice.size() != u32::MAX || slice.offset() > 0 => {
             slice.set_size(u32::MAX);
+            slice.set_offset(0);
             true
         }
         _ => false,

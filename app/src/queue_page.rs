@@ -4,7 +4,8 @@
 //! while scrolling. The model changes only when the queue itself does (a new
 //! album, radio, a track added or moved), not on every track change, and then
 //! only where the queue changed: a track added at the end is one new row. And
-//! only while the panel is on screen: opening it brings it up to date.
+//! only while the panel is on screen: opening it brings it up to date. It opens
+//! at the current track, and after that only the user scrolls it.
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
@@ -108,8 +109,6 @@ mod imp {
                     page.update();
                 }
             });
-            // What changed while the panel was closed is shown as it opens.
-            self.obj().connect_map(|page| page.update());
             // The time left moves on while a track plays, and jumps with a
             // seek. Minutes are shown, so a look every few seconds will do,
             // and only while the panel is on screen.
@@ -133,6 +132,15 @@ mod imp {
         }
     }
     impl WidgetImpl for QueuePage {
+        // What changed while the panel was closed is shown as it opens: first,
+        // so that the list inside opens at the current track of this queue.
+        fn map(&self) {
+            list_fill::reopen(&self.list);
+            self.obj().update();
+            self.obj().show_queue();
+            self.parent_map();
+        }
+
         fn measure(&self, orientation: gtk::Orientation, for_size: i32) -> (i32, i32, i32, i32) {
             match self.obj().child() {
                 Some(child) => child.measure(orientation, for_size),
@@ -245,14 +253,20 @@ impl QueuePage {
 
         // A click jumps to the track; on the track in progress it pauses or
         // resumes.
-        imp.list.connect_activate(|_, position| {
+        imp.list.connect_activate(|list, position| {
             let player = player::get();
-            if !player.toggle_if_current(player::Clicked::Place(position as usize)) {
-                player.play_index(position as usize);
+            let place = list_fill::place(list, position) as usize;
+            if !player.toggle_if_current(player::Clicked::Place(place)) {
+                player.play_index(place);
             }
         });
 
-        list_fill::attach_list(&imp.list, &tracks);
+        // With the track before it, to see that there is one.
+        list_fill::attach_list_at(&imp.list, &tracks, || {
+            let player = player::get();
+            let current = player.has_place().then(|| player.position());
+            current.unwrap_or(0).saturating_sub(1) as u32
+        });
         imp.list.set_factory(Some(&factory));
         let _ = imp.tracks.set(tracks);
     }
@@ -355,9 +369,16 @@ impl QueuePage {
         imp.clear_button.set_sensitive(queue.len() > 1);
 
         // A closed panel shows nothing: the rows wait until it opens.
-        if !self.is_mapped() {
-            return;
+        if self.is_mapped() {
+            self.show_queue();
         }
+    }
+
+    /// The rows, as the queue is now.
+    fn show_queue(&self) {
+        let imp = self.imp();
+        let player = player::get();
+        let queue = player.queue();
         let same = imp
             .shown
             .borrow()
@@ -564,11 +585,12 @@ impl QueuePage {
 
     fn place_row(&self, row: &SongRow, item: &gtk::ListItem) {
         let count = self.imp().tracks.get().map_or(0, |tracks| tracks.n_items());
-        row.set_ends(item.position() == 0, item.position() + 1 == count);
+        let place = list_fill::place(&self.imp().list, item.position());
+        row.set_ends(place == 0, place + 1 == count);
         let player = player::get();
         let current = player.has_place().then(|| player.position());
         // A row without a track (off screen) is nobody's.
-        let playing = row.song().is_some() && current == Some(item.position() as usize);
+        let playing = row.song().is_some() && current == Some(place as usize);
         row.set_playing(playing, !player.is_playing());
     }
 }
@@ -678,5 +700,6 @@ const CONFIRM_FROM: u32 = 20;
 fn position_of(item: &glib::WeakRef<gtk::ListItem>) -> Option<usize> {
     let item = item.upgrade()?;
     item.item()?;
-    Some(item.position() as usize)
+    let list = item.child()?.ancestor(gtk::ListView::static_type())?;
+    Some(list_fill::place(list.downcast_ref()?, item.position()) as usize)
 }
