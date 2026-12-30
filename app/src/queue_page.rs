@@ -107,6 +107,7 @@ mod imp {
             player::get().connect_changed(move || {
                 if let Some(page) = page.upgrade() {
                     page.update();
+                    page.follow_while_closed();
                 }
             });
             // The time left moves on while a track plays, and jumps with a
@@ -380,10 +381,20 @@ impl QueuePage {
         }
     }
 
+    /// The closed queue moves with the music, so that it opens in place.
+    fn follow_while_closed(&self) {
+        if !self.is_mapped() && self.shows(&player::get().queue()) {
+            list_fill::return_to(&self.imp().list, first_shown());
+        }
+    }
+
     /// Whether the rows are those of `queue`.
     fn shows(&self, queue: &Rc<[subsonic::Song]>) -> bool {
         let shown = self.imp().shown.borrow();
-        shown.as_ref().is_some_and(|shown| Rc::ptr_eq(shown, queue))
+        // Another song of the same playlist makes the same queue again.
+        shown
+            .as_ref()
+            .is_some_and(|shown| Rc::ptr_eq(shown, queue) || shown == queue)
     }
 
     /// The rows, as the queue is now.

@@ -1086,10 +1086,11 @@ fn sorted_albums_come_a_few_a_frame() -> Outcome {
 }
 
 /// The queue panel in a window, with a queue of `count` songs at `position`.
-fn long_queue(music: &Music, count: usize, position: usize) -> (adw::Window, QueuePage) {
+/// Plays a queue of `count` songs named after `playlist`, from `position`.
+fn play_playlist(music: &Music, playlist: &str, count: usize, position: usize) {
     let songs: Vec<_> = (0..count)
         .map(|n| subsonic::Song {
-            id: format!("q{n}"),
+            id: format!("{playlist}{n}"),
             title: format!("Song {n}"),
             duration: Some(60),
             ..Default::default()
@@ -1101,6 +1102,10 @@ fn long_queue(music: &Music, count: usize, position: usize) -> (adw::Window, Que
         position,
         crate::player::QueueOf::Songs,
     );
+}
+
+fn long_queue(music: &Music, count: usize, position: usize) -> (adw::Window, QueuePage) {
+    play_playlist(music, "q", count, position);
     let page = glib::Object::new::<QueuePage>();
     let window = window(&page);
     // Not in the list, which then would keep all its rows.
@@ -1450,18 +1455,17 @@ fn queue_shows(page: &QueuePage, place: usize) -> bool {
 
 fn the_queue_opens_at_the_current_track() -> Outcome {
     let music = Music::start(&[]);
-    let player = crate::player::get();
     let (window, page) = long_queue(&music, 1000, 500);
     let list = page.imp().list.get();
     let whole = || given(&list) == 1000;
-    // Each far from the one before: a near one keeps the rows there are.
-    let result = [990, 500, 20, 999, 1, 500, 0]
+    let result = [500, 990, 20, 999, 1, 500, 0]
         .into_iter()
         .try_for_each(|place| {
             let named = |failure: &str| format!("track {place}: {failure}");
             check(run_until(LONG, whole), named("it did not fill"))?;
             page.set_visible(false);
-            player.play_index(place);
+            // Another queue each time: the same one keeps the rows there are.
+            play_playlist(&music, &format!("before {place}: "), 1000, place);
             let seen = given_by_frame(&list, 1000, || page.set_visible(true))?;
             // The first frame may come before the rows.
             let first = seen.iter().position(|rows| *rows > 0).unwrap_or(0);
@@ -1571,12 +1575,9 @@ fn a_queue_opened_far_down_changes_while_it_fills() -> Outcome {
     let result = changes.iter().try_for_each(|(name, change)| {
         let named = |failure: String| format!("{name}: {failure}");
         check(run_until(LONG, whole), named("it did not fill".into()))?;
-        // Left far from the track it is to open at: near it the rows stay.
-        list.vadjustment()
-            .ok_or("it does not scroll")?
-            .set_value(0.0);
         page.set_visible(false);
-        player.play_index(400);
+        // Another queue each time: the same one keeps the rows there are.
+        play_playlist(&music, name, 600, 400);
         page.set_visible(true);
         gtk::prelude::GtkWindowExt::set_focus(&window, gtk::Widget::NONE);
         frames(&list, 3);
@@ -1604,13 +1605,15 @@ fn the_queue_opens_again_with_the_rows_it_has() -> Outcome {
     let filled = run_until(LONG, || given(&list) == 1000);
     let result = check(filled, "it did not fill").and_then(|()| {
         let place = list.vadjustment().ok_or("the list does not scroll")?;
-        // The same track, scrolled away from it, and other tracks nearby.
+        // The same track, scrolled away from it, and other tracks near and far.
         for (track, by) in [
             (500, 0.0),
             (500, 300.0),
             (501, 0.0),
             (520, 0.0),
             (510, -300.0),
+            (900, 0.0),
+            (3, 0.0),
         ] {
             place.set_value(place.value() + by);
             frames(&list, 2);
