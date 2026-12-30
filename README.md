@@ -111,12 +111,38 @@ First login is timed from the last click, once Vumi has found the server.
 
 ## Install
 
+Vumi is available as a Flatpak.
+
+### From the bojanowski.me repository (recommended)
+
+The repository is signed and shared with the author’s other apps. Updates come
+with `flatpak update` or in GNOME Software; the GNOME runtime comes from Flathub.
+
 ```sh
 flatpak install --user https://flatpak.bojanowski.me/io.github.tomaszbojanowski.Vumi.flatpakref
 ```
 
-The GNOME runtime it needs comes from Flathub. Update with
-`flatpak update` or in GNOME Software.
+Or add the repository once and install from it:
+
+```sh
+flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+flatpak remote-add --user --if-not-exists bojanowski https://flatpak.bojanowski.me/bojanowski.flatpakrepo
+flatpak install --user bojanowski io.github.tomaszbojanowski.Vumi
+```
+
+### From the release file
+
+Download `vumi-X.Y.Z.flatpak` from the
+[latest release on GitHub](https://github.com/TomaszBojanowski/vumi/releases/latest)
+and install it with the command below. The GNOME runtime comes from Flathub. Vumi
+won’t update itself if you install it this way; to update, download and install
+the newer release.
+
+```sh
+flatpak install --user vumi-X.Y.Z.flatpak
+```
+
+### Server
 
 You need a Navidrome server, or another server that speaks the Subsonic or
 OpenSubsonic API (tested with Navidrome 0.66). See [OpenSubsonic support](docs/opensubsonic.md).
@@ -129,11 +155,6 @@ openssl x509 -in /path/to/certificate.pem -noout -fingerprint -sha256
 ```
 
 If they match, choose **Trust and Connect**. Vumi asks again if the certificate changes.
-
-To install without the repository, download `vumi-X.Y.Z.flatpak` from
-[Releases](https://github.com/TomaszBojanowski/vumi/releases) and install it
-with `flatpak install --user vumi-X.Y.Z.flatpak`. A bundle does not
-update itself.
 
 ## Building
 

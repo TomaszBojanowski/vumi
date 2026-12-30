@@ -33,11 +33,11 @@
     <p class="summary">Play music from your own server</p>
     <p class="lead">A GNOME music player for Navidrome and other Subsonic or OpenSubsonic servers.</p>
     <p class="actions">
-      <a class="button install" href="https://flatpak.bojanowski.me/io.github.tomaszbojanowski.Vumi.flatpakref" data-licz="instalacja">Install</a>
+      <a class="button install" href="https://flatpak.bojanowski.me/io.github.tomaszbojanowski.Vumi.flatpakref" data-licz="instalacja">Install with Flatpak</a>
       <a class="button source" href="https://github.com/TomaszBojanowski/vumi" data-licz="github">Source on GitHub</a>
     </p>
-    <p class="hint">The Install button downloads a file that opens in GNOME Software. You can also install from a terminal:</p>
     <pre class="command" tabindex="0" data-licz="instalacja"><code>flatpak install --user https://flatpak.bojanowski.me/io.github.tomaszbojanowski.Vumi.flatpakref</code></pre>
+    <p class="hint">From the bojanowski.me <a href="https://flatpak.bojanowski.me/" data-licz="instalacja-repozytorium">Flatpak repository</a>. Updates come with <code>flatpak update</code> or in GNOME Software.</p>
   </div>
 </header>
 
@@ -219,11 +219,26 @@
         <span class="chip"><svg viewBox="0 0 16 16" width="20" height="20" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="1.5" y="2" width="13" height="9" rx="1.5"/><path d="M8 11v3M5.5 14h5"/></svg></span>
         <div>
           <h3>System</h3>
-          <p>Linux with Flatpak. The GNOME runtime that Vumi needs comes from Flathub.</p>
+          <p>Linux with Flatpak.</p>
         </div>
       </li>
     </ul>
-    <p class="note">Update with <code>flatpak update</code> or in GNOME Software. To install without the repository, download the <code>.flatpak</code> bundle from <a href="https://github.com/TomaszBojanowski/vumi/releases" data-licz="wydanie">Releases</a>. A bundle does not update itself.</p>
+  </section>
+
+  <section id="install" aria-labelledby="install-title" data-sekcja="sekcja-instalacja">
+    <h2 id="install-title">Install</h2>
+    <p>Vumi is available as a Flatpak.</p>
+    <h3>From the bojanowski.me repository (recommended)</h3>
+    <p>The repository is signed and shared with the author’s other apps. Updates come with <code>flatpak update</code> or in GNOME Software; the GNOME runtime comes from Flathub.</p>
+    <p>“Install with Flatpak” at the top of this page downloads a file that opens in GNOME Software. If you prefer the terminal:</p>
+    <pre class="command" tabindex="0" data-licz="instalacja"><code>flatpak install --user https://flatpak.bojanowski.me/io.github.tomaszbojanowski.Vumi.flatpakref</code></pre>
+    <p>Or add the repository once and install from it:</p>
+    <pre class="command" tabindex="0" data-licz="instalacja-repozytorium"><code>flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+flatpak remote-add --user --if-not-exists bojanowski https://flatpak.bojanowski.me/bojanowski.flatpakrepo
+flatpak install --user bojanowski io.github.tomaszbojanowski.Vumi</code></pre>
+    <h3>From the release file</h3>
+    <p>Download <code>vumi-X.Y.Z.flatpak</code> from the <a href="https://github.com/TomaszBojanowski/vumi/releases/latest" data-licz="wydanie">latest release on GitHub</a> and install it with the command below. The GNOME runtime comes from Flathub. Vumi won’t update itself if you install it this way; to update, download and install the newer release.</p>
+    <pre class="command" tabindex="0"><code>flatpak install --user vumi-X.Y.Z.flatpak</code></pre>
   </section>
 </main>
 

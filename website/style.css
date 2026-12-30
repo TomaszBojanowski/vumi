@@ -158,7 +158,7 @@ code, pre {
 .install:hover, .source:hover { filter: brightness(1.12); }
 
 .hint {
-  margin: 22px 0 8px;
+  margin: 12px 0 0;
   font-size: 0.92rem;
   color: var(--hero-dim);
 }
@@ -168,7 +168,7 @@ code, pre {
 .command {
   width: fit-content;
   max-width: 100%;
-  margin: 0 auto;
+  margin: 22px auto 0;
   padding: 12px 16px;
   border-radius: 12px;
   background: var(--command-bg);
@@ -433,6 +433,21 @@ figcaption {
   margin: 14px 0 0;
   font-size: 0.92rem;
   color: var(--dim);
+}
+
+#install h3 {
+  margin: 28px 0 8px;
+  font-size: 1.1rem;
+}
+
+#install p {
+  max-width: 46rem;
+  margin: 0 0 12px;
+}
+
+#install .command {
+  margin: 0 0 18px;
+  color: var(--fg);
 }
 
 footer {
