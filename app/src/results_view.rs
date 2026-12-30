@@ -647,6 +647,16 @@ impl ResultsView {
         let list = &self.imp().songs_list;
         list_fill::reach(list.upcast_ref(), index as u32 + 1);
         list.scroll_to(index as u32 + 1, gtk::ListScrollFlags::FOCUS, None);
+        // A song moved far has a new row, which has no height yet: the list
+        // stops short of it. Again once it is laid out, in the next frame.
+        let laid_out = Cell::new(false);
+        list.add_tick_callback(move |list, _| {
+            if !laid_out.replace(true) {
+                return glib::ControlFlow::Continue;
+            }
+            list.scroll_to(index as u32 + 1, gtk::ListScrollFlags::NONE, None);
+            glib::ControlFlow::Break
+        });
     }
 
     /// What the empty page says (search and favourites differ).

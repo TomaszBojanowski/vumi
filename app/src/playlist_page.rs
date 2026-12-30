@@ -561,6 +561,8 @@ impl PlaylistPage {
         }
         let imp = self.imp();
         imp.results.focus_song(to);
+        // Dragged with the mouse, the keyboard was not in the list.
+        imp.results.imp().songs_list.grab_focus();
         let total = self.shown().map_or(0, |songs| songs.len());
         let text = gettext("Position {n} of {total}")
             .replace("{n}", &(to + 1).to_string())

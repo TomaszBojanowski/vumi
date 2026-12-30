@@ -121,6 +121,10 @@ const SCENARIOS: &[Scenario] = &[
         the_queue_stays_where_it_was_scrolled,
     ),
     (
+        "a song moved far in a playlist keeps the keyboard focus",
+        a_song_moved_far_keeps_the_keyboard_focus,
+    ),
+    (
         "a long playlist comes a few rows a frame and can be changed meanwhile",
         a_long_playlist_changes_while_it_fills,
     ),
@@ -1562,6 +1566,67 @@ fn the_queue_stays_where_it_was_scrolled() -> Outcome {
             check(
                 before == after,
                 format!("filling {filling}: {before:?}, then {after:?}"),
+            )?;
+        }
+        Ok(())
+    })();
+    window.destroy();
+    result
+}
+
+fn a_song_moved_far_keeps_the_keyboard_focus() -> Outcome {
+    let music = many_songs();
+    let (window, page, list) = long_playlist(&music);
+    let results = page.imp().results.get();
+    let result = (|| {
+        check(run_until(LONG, || given(&list) == 601), "it did not fill")?;
+        let editing = results.imp().editing.borrow().clone();
+        let editing = editing.ok_or("the playlist cannot be changed")?;
+        window.set_focus_visible(true);
+        let row_of = |id: &str| {
+            let rows = results.imp().rows.borrow();
+            rows.iter()
+                .filter_map(|row| row.upgrade())
+                .find(|row| row.song().is_some_and(|song| song.id == id))
+        };
+        // The keyboard in the row, on its button (the menu's Move Down), in
+        // another row, and nowhere (dragged with the mouse alone).
+        for (from, to, at) in [
+            (3, 500, Some("row")),
+            (500, 2, Some("button")),
+            (2, 590, Some("another")),
+            (590, 300, None),
+        ] {
+            let named = |failure: String| format!("{from} to {to}, {at:?}: {failure}");
+            let id = songs_of(&page)[from].clone();
+            let row = row_of(&id).ok_or_else(|| named("no row".into()))?;
+            let near = songs_of(&page)[from + 1].clone();
+            let had = match at {
+                Some("row") => row.parent().is_some_and(|item| item.grab_focus()),
+                Some("button") => button(&row, "More")?.grab_focus(),
+                Some(_) => row_of(&near)
+                    .and_then(|row| row.parent())
+                    .is_some_and(|item| item.grab_focus()),
+                None => {
+                    gtk::prelude::GtkWindowExt::set_focus(&window, gtk::Widget::NONE);
+                    focus(&window).is_none()
+                }
+            };
+            check(had, named("the focus is elsewhere".into()))?;
+            (editing.move_to)(from, to);
+            frames(&list, 3);
+            run_until(Duration::from_millis(200), || false);
+            let focus = focus(&window);
+            let row = row_of(&id).ok_or_else(|| named("no row after it".into()))?;
+            check(
+                focus.as_ref().is_some_and(|focus| {
+                    row.is_ancestor(focus) || focus.is_ancestor(&row) || *focus == row
+                }),
+                named(format!("the focus is on {focus:?}")),
+            )?;
+            check(
+                shows(&list, &row),
+                named("the song is not on screen".into()),
             )?;
         }
         Ok(())
