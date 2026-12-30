@@ -354,6 +354,10 @@ const SCENARIOS: &[Scenario] = &[
         letters_come_with_thirty_genres,
     ),
     (
+        "a letter takes the keyboard to its first card",
+        a_letter_takes_the_keyboard_to_its_first_card,
+    ),
+    (
         "a change of downloads leaves the next account alone",
         crate::downloads::tests::a_change_leaves_the_next_account_alone,
     ),
@@ -4446,6 +4450,105 @@ fn letters_come_with_thirty_genres() -> Outcome {
         check(
             letters.is_visible() == wanted,
             format!("letters with {count} genres: {}", !wanted),
+        )?;
+    }
+    window.destroy();
+    Ok(())
+}
+
+/// What the grid's card with the keyboard says first, and its place.
+fn card_in_use(window: &adw::Window, grid: &gtk::GridView) -> Option<(String, f32)> {
+    let cell = focus(window).filter(|cell| cell.parent().as_ref() == Some(grid.upcast_ref()))?;
+    let labels = all(&cell, &|widget| {
+        widget.is_mapped()
+            && widget
+                .downcast_ref::<gtk::Label>()
+                .is_some_and(|label| label.label().contains(' '))
+    });
+    let label = labels.first()?.downcast_ref::<gtk::Label>()?.label();
+    Some((label.into(), cell.compute_bounds(grid)?.y()))
+}
+
+fn a_letter_takes_the_keyboard_to_its_first_card() -> Outcome {
+    let main = MainView::new();
+    let window = window(&main);
+    // 26 letters, eight cards each: M is far below the first screen.
+    let names = || ('A'..='Z').flat_map(|letter| (0..8).map(move |n| format!("{letter} {n}")));
+    let album = |name: String| {
+        Arc::new(subsonic::Album {
+            id: name.clone(),
+            artist_id: Some(format!("ar-{name}")),
+            artist: Some(name.clone()),
+            name,
+            ..Default::default()
+        })
+    };
+    let albums: Vec<_> = names().map(album).collect();
+    main.show_albums(albums.clone());
+    let genres = names()
+        .zip(&albums)
+        .map(|(name, album)| crate::genres::GenreItem {
+            name,
+            albums: vec![album.clone()],
+        });
+    main.show_genres(genres.collect());
+
+    let imp = main.imp();
+    let sections = [
+        ("artists", imp.artists_grid.get(), imp.artists_letters.get()),
+        ("genres", imp.genres_grid.get(), imp.genres_letters.get()),
+    ];
+    for (section, grid, letters) in sections {
+        imp.views.set_visible_child_name(section);
+        run_until(Duration::from_millis(500), || false);
+        let button = |letter: &str| {
+            let found = all(&letters, &|widget| {
+                widget
+                    .downcast_ref::<gtk::Button>()
+                    .is_some_and(|button| button.label().as_deref() == Some(letter))
+            });
+            found
+                .into_iter()
+                .next()
+                .ok_or(format!("{section}: no {letter}"))
+        };
+        for (letter, key) in [("M", gdk::Key::Return), ("C", gdk::Key::space)] {
+            let button = button(letter)?;
+            button.grab_focus();
+            window.set_focus_visible(true);
+            press(key);
+            let first = format!("{letter} 0");
+            run_until(Duration::from_secs(2), || {
+                card_in_use(&window, &grid).is_some_and(|(name, _)| name == first)
+            });
+            run_until(Duration::from_millis(200), || false);
+            let card = card_in_use(&window, &grid);
+            check(
+                card.as_ref()
+                    .is_some_and(|(name, y)| *name == first && (0.0..40.0).contains(y)),
+                format!("{section}: after {letter} the keyboard is at {card:?}"),
+            )?;
+            press(gdk::Key::Right);
+            let next = card_in_use(&window, &grid).map(|(name, _)| name);
+            check(
+                next == Some(format!("{letter} 1")),
+                format!("{section}: Right goes to {next:?}"),
+            )?;
+            press(gdk::Key::Tab);
+            let next = card_in_use(&window, &grid).map(|(name, _)| name);
+            check(
+                next == Some(format!("{letter} 2")),
+                format!("{section}: Tab goes to {next:?}"),
+            )?;
+        }
+        // The mouse leaves the keyboard where it is.
+        let button = button("T")?;
+        button.grab_focus();
+        button.emit_by_name::<()>("clicked", &[]);
+        run_until(Duration::from_millis(500), || false);
+        check(
+            button.has_focus(),
+            format!("{section}: a click took the keyboard"),
         )?;
     }
     window.destroy();

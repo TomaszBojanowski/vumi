@@ -1677,8 +1677,8 @@ impl MainView {
     }
 
     /// Scrolls the grid of a section with letters so that the card at
-    /// `position` is in its first row, and moves the keyboard focus there.
-    fn scroll_to_card(grid: &gtk::GridView, position: u32) {
+    /// `position` is in its first row, and with `focus` gives it the keyboard.
+    fn scroll_to_card(grid: &gtk::GridView, position: u32, focus: bool) {
         // While the grid is still filling, all the cards first; the jump
         // needs their rows laid out, which the next frame does.
         if list_fill::finish(grid.upcast_ref()) {
@@ -1688,7 +1688,7 @@ impl MainView {
                 if frames.get() < 2 {
                     return glib::ControlFlow::Continue;
                 }
-                Self::scroll_to_card(grid, position);
+                Self::scroll_to_card(grid, position, focus);
                 glib::ControlFlow::Break
             });
             return;
@@ -1714,6 +1714,9 @@ impl MainView {
             adjustment.set_value(top.min(adjustment.upper() - adjustment.page_size()));
         }
         grid.scroll_to(position, gtk::ListScrollFlags::FOCUS, None);
+        if focus {
+            grid.grab_focus();
+        }
     }
 
     /// Fills `bar` with a button for each letter that the cards of `grid`,
@@ -1743,10 +1746,15 @@ impl MainView {
                     .label(&letter)
                     .css_classes(["flat", "artists-letter"])
                     .build();
+                // A key activates the button, which then clicks it; the mouse
+                // only clicks, and leaves the keyboard where it is.
+                let by_key = Rc::new(Cell::new(false));
+                let key = by_key.clone();
+                button.connect_activate(move |_| key.set(true));
                 let grid = grid.downgrade();
                 button.connect_clicked(move |_| {
                     if let Some(grid) = grid.upgrade() {
-                        Self::scroll_to_card(&grid, position as u32);
+                        Self::scroll_to_card(&grid, position as u32, by_key.take());
                     }
                 });
                 bar.append(&button);
