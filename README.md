@@ -42,7 +42,8 @@ Website: [vumi.bojanowski.me](https://vumi.bojanowski.me/)
 - **Instant start:** after the first login, the library opens from a local SQLite cache
   without waiting for the server.
 - **Local full-text search** (FTS5) for artists, albums and songs, with or without accents.
-- **Albums, artists, playlists and favorites**, with composers on album pages.
+- **Albums, artists, genres, playlists and favorites**, with composers on album pages.
+- **Genres:** see all albums with songs in a genre, or press Shuffle for a random mix of those songs.
 - **Downloads:** save albums, playlists, single songs and your Favorites on this computer and
   play them without a connection. They are kept up to date with the server.
 - **Offline browsing:** without a connection, you can still browse and search the library
@@ -55,6 +56,7 @@ Website: [vumi.bojanowski.me](https://vumi.bojanowski.me/)
 - **Continue Listening:** pick up albums where you left off.
 - **The Tuner:** browse your library by year, or press Play This Year for a random mix
   of that year's songs.
+- **Play Random Songs:** 50 songs from your whole library, different every time.
 - **Recently Added** albums, and albums with songs similar to what you last played.
 
 ### Playback

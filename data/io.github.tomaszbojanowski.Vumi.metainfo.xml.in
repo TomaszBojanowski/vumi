@@ -108,6 +108,18 @@
   </screenshots>
 
   <releases>
+    <release version="0.8.0" date="2026-12-30">
+      <description>
+        <ul>
+          <li>Genres is a new section in the sidebar. A genre's page shows all albums with songs in that genre, and Shuffle plays a random mix of those songs.</li>
+          <li>The genre on an album page is now a link to that genre.</li>
+          <li>Play Random Songs on the Start page plays 50 songs from your whole library, different every time.</li>
+          <li>The play queue opens at the current song.</li>
+          <li>Long lists, the play queue and search open and scroll more smoothly.</li>
+          <li>After the update, Vumi syncs the whole library once to learn the genres of your songs. You can use it as usual in the meantime.</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.7.1" date="2026-12-29">
       <description>
         <ul>

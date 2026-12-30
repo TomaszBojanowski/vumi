@@ -1,6 +1,6 @@
 # OpenSubsonic support
 
-This page describes Vumi 0.7.0. Vumi uses the Subsonic API 1.16.1 and the OpenSubsonic additions below. It
+This page describes Vumi 0.8.0. Vumi uses the Subsonic API 1.16.1 and the OpenSubsonic additions below. It
 is developed and tested with Navidrome. Other servers have not been tested; they need to return all songs for
 an empty `search3` query.
 
@@ -17,6 +17,7 @@ an empty `search3` query.
 | `type`, `serverVersion` | Shows the name and version of the server. |
 | `displayComposer` | Shows composers on album pages and in Song Information, and finds songs by composer. |
 | `bitDepth`, `samplingRate` | Shows the quality on album pages and in Song Information. |
+| `genres` (songs) | Shows all genres of a song in Genres. If a server does not send it, Vumi uses the single `genre`. |
 | `recordLabels` | Shows the first record label on album pages. |
 | `discTitles` | Shows the names of discs on album pages. |
 | `readonly` (playlists) | Turns off removing and reordering songs in playlists that you cannot edit. |
