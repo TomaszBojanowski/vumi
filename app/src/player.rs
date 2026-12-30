@@ -1136,8 +1136,11 @@ impl Player {
             gst::MessageView::AsyncDone(..) => {
                 // A jump by hand has landed too.
                 self.jumped_from.set(None);
-                self.jumping_to.set(None);
-                if self.undo.take().is_some() {
+                let landed = self.jumping_to.take().is_some();
+                // Paused: the place kept is the one asked for, or the one before
+                // the jump, and the music may have gone on from there.
+                let place_unknown = landed && !self.is_playing();
+                if self.undo.take().is_some() || place_unknown {
                     self.notify();
                 }
                 let Some(seconds) = self.pending_seek.get() else {

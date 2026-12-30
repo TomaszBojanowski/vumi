@@ -413,6 +413,21 @@ pub(crate) mod tests {
             failures.push(format!("kept after a pause: {:?}", kept()));
         }
 
+        // Paused before the player has heard that a jump has landed: the music
+        // had gone on from there meanwhile.
+        player.toggle_pause();
+        run_until(long, || player.is_playing());
+        player.seek(5.0);
+        std::thread::sleep(Duration::from_millis(2500));
+        player.toggle_pause();
+        run_until(Duration::from_secs(1), || false);
+        let at = player.position_secs().unwrap_or(0.0) as u32;
+        if at < 7 || kept() != Some(("q1 q2 q3".into(), 1, at)) {
+            failures.push(format!("kept {:?} after a jump, at {at} s", kept()));
+        }
+        player.seek(12.0);
+        run_until(Duration::from_secs(1), || false);
+
         // The next start: the player is new, the queue comes back, and nothing
         // is asked of the server until Play.
         player.reset();
