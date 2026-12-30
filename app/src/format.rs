@@ -125,8 +125,9 @@ pub(crate) fn info_line_with_link(parts: &[String], link: &str) -> String {
         .map(|part| {
             let text = gtk::glib::markup_escape_text(part);
             if part == link {
-                // A tab in the tag: info_line() replaces the spaces.
-                format!("<a\thref=\"\">{text}</a>")
+                // Tabs in the tag: info_line() replaces the spaces. GTK gives a
+                // link no name for a screen reader, only its title.
+                format!("<a\thref=\"\"\ttitle=\"{text}\">{text}</a>")
             } else {
                 text.into()
             }
@@ -160,7 +161,7 @@ mod tests {
         let parts = ["1965", "R&B", "<3"].map(String::from);
         assert_eq!(
             info_line_with_link(&parts, "R&B"),
-            "1965\u{a0}· <a\thref=\"\">R&amp;B</a>\u{a0}· &lt;3"
+            "1965\u{a0}· <a\thref=\"\"\ttitle=\"R&amp;B\">R&amp;B</a>\u{a0}· &lt;3"
         );
     }
 

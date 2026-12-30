@@ -4090,7 +4090,7 @@ fn genres_is_there_while_the_library_has_genres() -> Outcome {
     let album = open_album(&main, "al2")?;
     let details = album.imp().details.get();
     check(
-        details.label().contains("<a\thref=\"\">rock</a>"),
+        details.label().contains("title=\"rock\">rock</a>"),
         format!("no link: {}", details.label()),
     )?;
     details.emit_by_name::<bool>("activate-link", &[&""]);
