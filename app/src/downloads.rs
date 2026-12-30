@@ -1122,7 +1122,10 @@ pub(crate) mod tests {
         };
         let began = run_until(LONG, halfway);
         server.set_up(false);
-        let gone = run_until(LONG, || files_next_to("d1").len() == 1);
+        // A worker thread deletes the part, and only then does this one hear that
+        // the download has ended.
+        let ended = || with(|state| state.running.is_none());
+        let gone = run_until(LONG, || files_next_to("d1").len() == 1 && ended());
         reconnect::set_offline(true);
         let waits = matches!(
             status(&key("b")),
