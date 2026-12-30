@@ -12,7 +12,8 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Duration;
 
-use crate::library::fold;
+use crate::library::{self, fold};
+use crate::random_songs;
 use crate::shelf::LazyRow;
 use crate::year_scale::YearScale;
 
@@ -20,9 +21,6 @@ use crate::year_scale::YearScale;
 /// card's colour follow it: dragging the needle over twenty years, holding
 /// an arrow key or clicking ‹ › again and again builds the row once.
 const ROW_DELAY: Duration = Duration::from_millis(200);
-
-/// How many songs "Play This Year" plays.
-const YEAR_SONGS: usize = 50;
 
 mod imp {
     use super::*;
@@ -382,7 +380,7 @@ impl Tuner {
         imp.card.set_card(color);
     }
 
-    /// "Play This Year": YEAR_SONGS songs at random from the year's albums,
+    /// "Play This Year": songs at random from the year's albums,
     /// picked by the database, as a list of songs (not an album, so the
     /// history of played albums stays as it is).
     fn play_year(&self) {
@@ -395,47 +393,21 @@ impl Tuner {
             return;
         };
         let server = client.server_key();
-        let player = crate::player::get();
-        let command = player.start_request();
-        // One request at a time: the button waits for the answer.
-        let give_focus_back = crate::a11y::keep_focus(&imp.play_button.get());
-        imp.play_button.set_sensitive(false);
         let tuner = self.downgrade();
-        glib::spawn_future_local(async move {
-            let read = crate::runtime()
-                .spawn_blocking(move || {
-                    crate::library::random_songs_of_year(&server, year, YEAR_SONGS)
-                })
-                .await;
-            let songs = read
-                .map_err(|error| error.to_string())
-                .and_then(|songs| songs.map_err(|error| error.to_string()))
-                .unwrap_or_else(|error| {
-                    eprintln!("Could not read the songs of {year}: {error}");
-                    Vec::new()
-                });
-            let Some(tuner) = tuner.upgrade() else {
-                return;
-            };
-            let imp = tuner.imp();
-            imp.play_button.set_sensitive(imp.client.borrow().is_some());
-            give_focus_back();
-            // Something else was started meanwhile: this answer is stale.
-            let player = crate::player::get();
-            if !player.is_current(command) {
-                return;
-            }
-            if songs.is_empty() {
-                crate::toast(&tuner, &gettext("Could not play this year"));
-                return;
-            }
-            player.play(client, songs.into(), 0, crate::player::QueueOf::Songs);
-        });
+        random_songs::play(
+            &imp.play_button,
+            Some(client),
+            move || library::random_songs_of_year(&server, year, random_songs::COUNT),
+            gettext("Could not play this year"),
+            move || {
+                let tuner = tuner.upgrade();
+                tuner.is_some_and(|tuner| tuner.imp().client.borrow().is_some())
+            },
+        );
     }
 }
 
-/// The albums of `year`, by artist and then by title, ignoring case and
-/// accents (as the artists are sorted); albums without an artist come last.
+/// The albums of `year`, by artist.
 pub(crate) fn albums_of_year(
     albums: &[Arc<subsonic::Album>],
     year: i32,
@@ -445,7 +417,14 @@ pub(crate) fn albums_of_year(
         .filter(|album| album.year == Some(year))
         .cloned()
         .collect();
-    of_year.sort_by_cached_key(|album| {
+    sort_by_artist(&mut of_year);
+    of_year
+}
+
+/// By artist and then by title, ignoring case and accents (as the artists are
+/// sorted); albums without an artist come last.
+pub(crate) fn sort_by_artist(albums: &mut [Arc<subsonic::Album>]) {
+    albums.sort_by_cached_key(|album| {
         let artist = album
             .artist
             .as_deref()
@@ -457,7 +436,6 @@ pub(crate) fn albums_of_year(
             album.id.clone(),
         )
     });
-    of_year
 }
 
 #[cfg(test)]

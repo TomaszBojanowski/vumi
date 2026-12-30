@@ -40,6 +40,9 @@ mod imp {
         pub composer: gtk::TemplateChild<gtk::Label>,
         #[template_child]
         pub details: gtk::TemplateChild<gtk::Label>,
+        /// What `details` says, and whether its genre leads to the genre page.
+        pub info: RefCell<Vec<String>>,
+        pub genre_link: Cell<bool>,
         #[template_child]
         pub quality: gtk::TemplateChild<gtk::Label>,
         #[template_child]
@@ -464,7 +467,8 @@ impl AlbumPage {
                 seconds,
             )
         };
-        imp.details.set_label(&format::info_line(&parts));
+        imp.info.replace(parts);
+        self.show_info();
         self.show_quality(songs);
 
         // The list fades in only when it arrives while the page is on screen; the
@@ -723,6 +727,43 @@ fn track_row(
 fn of_the_album(artist: &str, album_artist: Option<&str>) -> bool {
     let album = names_of(album_artist.unwrap_or(""));
     names_of(artist).iter().all(|name| album.contains(name))
+}
+
+impl AlbumPage {
+    fn show_info(&self) {
+        let imp = self.imp();
+        let album = imp.album.borrow();
+        let genre = album.as_ref().and_then(|album| album.genre.as_deref());
+        let info = imp.info.borrow();
+        match genre.filter(|_| imp.genre_link.get()) {
+            Some(genre) => {
+                let line = format::info_line_with_link(&info, genre.trim());
+                imp.details.set_markup(&line);
+            }
+            None => imp.details.set_label(&format::info_line(&info)),
+        }
+    }
+
+    /// The library has the album's genre: its name in the info line leads there.
+    fn link_genre(&self) {
+        self.imp().genre_link.set(true);
+        self.show_info();
+        let page = self.downgrade();
+        self.imp().details.connect_activate_link(move |_, _| {
+            if let Some(page) = page.upgrade()
+                && let Some(main) = crate::main_view::MainView::of(&page)
+                && let Some(genre) = page
+                    .imp()
+                    .album
+                    .borrow()
+                    .as_ref()
+                    .and_then(|a| a.genre.clone())
+            {
+                main.open_genre_from(&page, &genre);
+            }
+            glib::Propagation::Stop
+        });
+    }
 }
 
 /// The parts of the album's info line: the year, the genre, the record
@@ -1434,7 +1475,11 @@ pub(crate) fn open(
         {
             // The connection as it is now: it may have come during the read.
             let client = view.imp().client.borrow().clone();
-            nav.push(&AlbumPage::new(&album, client, local));
+            let page = AlbumPage::new(&album, client, local);
+            if album.genre.is_some_and(|name| view.genre(&name).is_some()) {
+                page.link_genre();
+            }
+            nav.push(&page);
         }
     });
 }

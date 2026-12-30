@@ -16,7 +16,8 @@ use std::time::Duration;
 
 use crate::album_card::AlbumCard;
 use crate::artist_card::ArtistCard;
-use crate::artist_page::ArtistPage;
+use crate::artist_page::{ArtistPage, LocalArtist};
+use crate::genre_page::GenrePage;
 use crate::main_view::MainView;
 use crate::playbin_tests::{ONE_AT_A_TIME, run_until, settings_in_memory};
 use crate::playlist_page::PlaylistPage;
@@ -317,6 +318,26 @@ const SCENARIOS: &[Scenario] = &[
         remove_all_takes_the_music_of_another_account_too,
     ),
     (
+        "Genres is there while the library has genres",
+        genres_is_there_while_the_library_has_genres,
+    ),
+    (
+        "a genre counts and shuffles the songs that have it",
+        a_genre_counts_and_shuffles_its_own_songs,
+    ),
+    (
+        "random songs come from the library, or from what is downloaded",
+        random_songs_come_from_what_can_play,
+    ),
+    (
+        "a genre page keeps its place and scrolls as one page",
+        a_genre_page_scrolls_as_one_page,
+    ),
+    (
+        "an artist's name is in the bar once the large one is scrolled away",
+        an_artists_name_is_said_once,
+    ),
+    (
         "a change of downloads leaves the next account alone",
         crate::downloads::tests::a_change_leaves_the_next_account_alone,
     ),
@@ -351,6 +372,8 @@ struct State {
     covers: u32,
     /// The server gives songs similar to any.
     similar: bool,
+    /// The genres of the songs, by id; the first one is also the album's.
+    genres: fn(&str) -> &'static [&'static str],
 }
 
 impl Music {
@@ -369,6 +392,7 @@ impl Music {
                 scanned: None,
                 covers: 0,
                 similar: false,
+                genres: |_| &[],
             })),
         };
         let state = music.state.clone();
@@ -450,9 +474,13 @@ fn answer(mut stream: TcpStream, state: &Mutex<State>) {
         return;
     }
     let mut state = state.lock().expect("the server's state");
+    let genres = state.genres;
+    let songs_json = |ids: &[String]| songs_json(ids, genres);
     let album = |id: &str| {
+        let first = genres(if id == "al" { "s1" } else { "t1" }).first();
+        let genre = first.map_or(String::new(), |name| format!(r#","genre":"{name}""#));
         format!(
-            r#""id":"{id}","name":"Album {id}","artist":"Artist","artistId":"ar","year":{},"songCount":2"#,
+            r#""id":"{id}","name":"Album {id}","artist":"Artist","artistId":"ar","year":{},"songCount":2{genre}"#,
             if id == "al" { 2001 } else { 2003 }
         )
     };
@@ -549,12 +577,14 @@ fn answer(mut stream: TcpStream, state: &Mutex<State>) {
     );
 }
 
-fn songs_json(ids: &[String]) -> String {
+fn songs_json(ids: &[String], genres: fn(&str) -> &'static [&'static str]) -> String {
     ids.iter()
         .map(|id| {
             let album = if id.starts_with('t') { "al2" } else { "al" };
+            let names = genres(id).iter().map(|name| format!(r#"{{"name":"{name}"}}"#));
+            let genres = names.collect::<Vec<_>>().join(",");
             format!(
-                r#"{{"id":"{id}","title":"Song {id}","album":"Album {album}","albumId":"{album}","artist":"Artist","duration":60}}"#
+                r#"{{"id":"{id}","title":"Song {id}","album":"Album {album}","albumId":"{album}","artist":"Artist","duration":60,"genres":[{genres}]}}"#
             )
         })
         .collect::<Vec<_>>()
@@ -4004,4 +4034,310 @@ fn remove_all_takes_the_music_of_another_account_too() -> Outcome {
         format!("removed {removed}, {size} left"),
     )?;
     check(kept, format!("the focus is on {focus:?}"))
+}
+
+/// "al" has a song of Rock and one of Jazz, "al2" one of "rock".
+fn two_genres(song: &str) -> &'static [&'static str] {
+    match song {
+        "s1" => &["Rock"],
+        "s2" => &["Jazz", "Rock"],
+        "t1" => &["rock"],
+        _ => &[],
+    }
+}
+
+fn genre_names(main: &MainView) -> Vec<(String, usize)> {
+    let genres = main.imp().genre_items.get().expect("the genres");
+    genres
+        .iter::<glib::BoxedAnyObject>()
+        .flatten()
+        .map(|object| {
+            let genre = object.borrow::<crate::genres::GenreItem>();
+            (genre.name.clone(), genre.albums.len())
+        })
+        .collect()
+}
+
+fn open_genre(main: &MainView, name: &str) -> Result<GenrePage, String> {
+    let nav = main
+        .imp()
+        .genres_grid
+        .ancestor(adw::NavigationView::static_type());
+    let nav = nav
+        .and_downcast::<adw::NavigationView>()
+        .ok_or("no section")?;
+    main.imp().views.set_visible_child_name("genres");
+    main.open_genre_from(&main.imp().genres_grid.get(), name);
+    nav.visible_page()
+        .and_downcast()
+        .ok_or_else(|| format!("no page of {name}"))
+}
+
+fn genres_is_there_while_the_library_has_genres() -> Outcome {
+    let music = Music::start(&[]);
+    let (window, main) = synced_view(&music)?;
+    let section = main.imp().genres_page.get();
+    run_until(Duration::from_millis(300), || false);
+    check(!section.is_visible(), "no genres, but the section is there")?;
+    music.set(|state| state.genres = two_genres);
+    main.sync_now();
+    let there = run_until(LONG, || section.is_visible());
+    check(there, "the genres came, but not the section")?;
+    let wanted = [("Jazz".to_string(), 1), ("Rock".to_string(), 2)];
+    check(
+        genre_names(&main) == wanted,
+        format!("{:?}", genre_names(&main)),
+    )?;
+    check(section.badge_number() == 2, "another number beside it")?;
+
+    // The album's genre leads to its page, in the section the album is in.
+    let album = open_album(&main, "al2")?;
+    let details = album.imp().details.get();
+    check(
+        details.label().contains("<a\thref=\"\">rock</a>"),
+        format!("no link: {}", details.label()),
+    )?;
+    details.emit_by_name::<bool>("activate-link", &[&""]);
+    let page = main
+        .imp()
+        .library_nav
+        .visible_page()
+        .and_downcast::<GenrePage>();
+    let genre = page.map(|page| page.genre());
+    check(
+        genre.as_deref() == Some("Rock"),
+        format!("it leads to {genre:?}"),
+    )?;
+
+    let views = main.imp().views.get();
+    views.set_visible_child_name("genres");
+    music.set(|state| state.genres = |_| &[]);
+    main.sync_now();
+    let gone = run_until(LONG, || !section.is_visible());
+    check(gone, "the genres are gone, but not the section")?;
+    let shown = views.visible_child_name();
+    check(
+        shown.as_ref().is_some_and(|name| name != "genres"),
+        format!("{shown:?} is on screen"),
+    )?;
+    window.destroy();
+    Ok(())
+}
+
+fn a_genre_counts_and_shuffles_its_own_songs() -> Outcome {
+    let music = Music::start(&[]);
+    music.set(|state| state.genres = two_genres);
+    let (window, main) = synced_view(&music)?;
+    run_until(LONG, || genre_names(&main).len() == 2);
+    let page = open_genre(&main, "Rock")?;
+    let shuffle = page.imp().shuffle_button.get();
+    check(
+        run_until(LONG, || shuffle.is_sensitive()),
+        "nothing to shuffle",
+    )?;
+    let details = page.imp().details.label();
+    check(
+        details == "2 albums · 3 songs",
+        format!("it says {details}"),
+    )?;
+    let player = crate::player::get();
+    let queued = || {
+        let mut ids: Vec<String> = player.queue().iter().map(|s| s.id.clone()).collect();
+        ids.sort();
+        ids
+    };
+    shuffle.emit_clicked();
+    run_until(LONG, || queued().len() == 3);
+    check(
+        queued() == ["s1", "s2", "t1"],
+        format!("it plays {:?}", queued()),
+    )?;
+
+    crate::reconnect::set_offline(true);
+    check(!shuffle.is_sensitive(), "on with nothing downloaded")?;
+    crate::reconnect::set_offline(false);
+    check(shuffle.is_sensitive(), "off when the server is back")?;
+    download(&open_album(&main, "al2")?)?;
+    crate::reconnect::set_offline(true);
+    check(shuffle.is_sensitive(), "off with a song downloaded")?;
+    main.imp().views.set_visible_child_name("genres");
+    shuffle.emit_clicked();
+    run_until(LONG, || queued().len() == 1);
+    check(
+        queued() == ["t1"],
+        format!("offline it plays {:?}", queued()),
+    )?;
+    let jazz = open_genre(&main, "Jazz")?;
+    run_until(Duration::from_millis(300), || false);
+    let off = !jazz.imp().shuffle_button.is_sensitive();
+    check(off, "on with no song of the genre downloaded")?;
+    crate::reconnect::set_offline(false);
+    player.reset();
+    window.destroy();
+    Ok(())
+}
+
+fn random_songs_come_from_what_can_play() -> Outcome {
+    let music = Music::start(&[]);
+    let (window, main) = main_view(&music);
+    let button = button(&main, "Play Random Songs")?;
+    check(!button.is_sensitive(), "on before there is a song")?;
+    check(run_until(LONG, || button.is_sensitive()), "never on")?;
+    let player = crate::player::get();
+    let queued = || {
+        let mut ids: Vec<String> = player.queue().iter().map(|s| s.id.clone()).collect();
+        ids.sort();
+        ids
+    };
+    main.imp().views.set_visible_child_name("start");
+    button.emit_clicked();
+    run_until(LONG, || queued().len() == 4);
+    check(
+        queued() == ["s1", "s2", "t1", "t2"],
+        format!("it plays {:?}", queued()),
+    )?;
+
+    crate::reconnect::set_offline(true);
+    check(!button.is_sensitive(), "on with nothing downloaded")?;
+    crate::reconnect::set_offline(false);
+    download(&open_album(&main, "al2")?)?;
+    crate::reconnect::set_offline(true);
+    check(button.is_sensitive(), "off with an album downloaded")?;
+    main.imp().views.set_visible_child_name("start");
+    button.emit_clicked();
+    run_until(LONG, || queued().len() == 2);
+    check(
+        queued() == ["t1", "t2"],
+        format!("offline it plays {:?}", queued()),
+    )?;
+    crate::reconnect::set_offline(false);
+    player.reset();
+    window.destroy();
+    Ok(())
+}
+
+fn a_genre_page_scrolls_as_one_page() -> Outcome {
+    let (window, main, albums) = albums_grid(120)?;
+    let page = GenrePage::new("Rock", &albums, "", None);
+    let nav = main.imp().library_nav.get();
+    nav.push(&page);
+    let imp = page.imp();
+    let (place, bar) = (imp.scroller.vadjustment(), imp.bar.get());
+    let settle = || {
+        run_until(Duration::from_millis(400), || false);
+    };
+    let all_there = run_until(LONG, || {
+        imp.grid.model().is_some_and(|m| m.n_items() == 120)
+    });
+    check(all_there, "the grid did not fill")?;
+    settle();
+    let cards = || all(&imp.grid.get(), &|widget| widget.is::<AlbumCard>());
+    let top = |widget: &gtk::Widget| {
+        widget
+            .compute_bounds(&imp.scroller.get())
+            .map(|bounds| bounds.y())
+    };
+    let name_label = imp.name.get();
+    let name: gtk::Widget = name_label.clone().upcast();
+    check(!bar.shows_title(), "the name is there twice")?;
+    let (name_at, card_at) = (top(&name), cards().first().and_then(top));
+
+    // The header and the albums move together, and the bar takes the name.
+    place.set_value(60.0);
+    settle();
+    let moved = |from: Option<f32>, to: Option<f32>| from.zip(to).map(|(from, to)| from - to);
+    let by = (
+        moved(name_at, top(&name)),
+        moved(card_at, cards().first().and_then(top)),
+    );
+    check(
+        by == (Some(60.0), Some(60.0)),
+        format!("they moved by {by:?}"),
+    )?;
+    place.set_value(150.0);
+    settle();
+    check(bar.shows_title(), "the name is nowhere")?;
+
+    // To the very end: the last album is on screen, whole.
+    place.set_value(place.upper());
+    settle();
+    let last = all(&imp.grid.get(), &|widget| {
+        widget
+            .downcast_ref::<AlbumCard>()
+            .is_some_and(|card| title(card) == "Album 119")
+    });
+    let end = last
+        .first()
+        .and_then(|card| card.compute_bounds(&imp.scroller.get()));
+    let end = end.map(|bounds| bounds.y() + bounds.height());
+    let height = imp.scroller.height() as f32;
+    check(
+        end.is_some_and(|end| end <= height && end > height - 60.0),
+        format!("the last album ends at {end:?} of {height}"),
+    )?;
+
+    // Back from an album: where it was.
+    let far = place.value() - 700.0;
+    place.set_value(far);
+    settle();
+    nav.push(&crate::album_page::AlbumPage::new(
+        &album(),
+        None,
+        Vec::new(),
+    ));
+    settle();
+    nav.pop();
+    settle();
+    check(
+        place.value() == far,
+        format!("{far} became {}", place.value()),
+    )?;
+
+    // The keyboard: Home brings the first row and the header back, and what
+    // has the focus is on screen after every key. Under a tall header the grid
+    // takes its rows below the window for visible: it does not move itself.
+    name_label.set_label(&"Rock ".repeat(60));
+    imp.grid.child_focus(gtk::DirectionType::TabForward);
+    press(gdk::Key::End);
+    settle();
+    press(gdk::Key::Home);
+    settle();
+    check(
+        place.value() == 0.0,
+        format!("Home goes to {}", place.value()),
+    )?;
+    for step in 0..6 {
+        press(gdk::Key::Down);
+        settle();
+        let bounds = focus(&window).and_then(|f| f.compute_bounds(&imp.scroller.get()));
+        let seen = bounds.is_some_and(|b| b.y() >= -1.0 && b.y() + b.height() <= height + 1.0);
+        check(
+            seen,
+            format!("after {} keys: {bounds:?} of {height}", step + 1),
+        )?;
+    }
+    window.destroy();
+    Ok(())
+}
+
+fn an_artists_name_is_said_once() -> Outcome {
+    let music = Music::start(&[]);
+    let nav = adw::NavigationView::new();
+    let window = window(&nav);
+    window.set_default_size(400, 400);
+    let page = ArtistPage::new("ar", "Artist", Some(music.client()), LocalArtist::default());
+    nav.push(&page);
+    let imp = page.imp();
+    let place = imp.scroller.vadjustment();
+    let loaded = run_until(LONG, || !imp.album_list.borrow().is_empty());
+    check(loaded, "the artist did not load")?;
+    run_until(Duration::from_millis(300), || false);
+    check(!imp.bar.shows_title(), "the name is there twice")?;
+    place.set_value(place.upper());
+    run_until(Duration::from_millis(300), || false);
+    check(imp.bar.shows_title(), "the name is nowhere")?;
+    place.set_value(0.0);
+    check(!imp.bar.shows_title(), "the name stays in the bar")?;
+    window.destroy();
+    Ok(())
 }

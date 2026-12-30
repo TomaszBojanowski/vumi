@@ -23,6 +23,10 @@ mod imp {
     #[template(file = "src/artist_page.blp")]
     pub struct ArtistPage {
         #[template_child]
+        pub bar: gtk::TemplateChild<adw::HeaderBar>,
+        #[template_child]
+        pub content: gtk::TemplateChild<gtk::Box>,
+        #[template_child]
         pub scroller: gtk::TemplateChild<gtk::ScrolledWindow>,
         #[template_child]
         pub avatar: gtk::TemplateChild<adw::Avatar>,
@@ -127,6 +131,7 @@ impl ArtistPage {
 
         page.set_title(name);
         imp.name.set_label(name);
+        crate::page_title::follow(&imp.bar, &imp.scroller, &*imp.content, &imp.name);
         imp.avatar.set_text(Some(name));
         imp.client.replace(client.clone());
         imp.artist_id.replace(id.to_string());

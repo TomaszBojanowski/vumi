@@ -137,6 +137,13 @@ template $VumiMainView: Adw.NavigationPage {
                   visible: bind split.collapsed;
                   active: bind split.show-sidebar bidirectional;
                 }
+
+                [end]
+                Button random_button {
+                  icon-name: "media-playlist-shuffle-symbolic";
+                  tooltip-text: _("Play Random Songs");
+                  sensitive: false;
+                }
               }
 
               content: $VumiStartPage start_page {};
@@ -293,6 +300,82 @@ template $VumiMainView: Adw.NavigationPage {
                             };
                           };
                         }
+                      };
+                    }
+                  };
+                };
+              }
+            };
+          }
+
+          // There while the library has genres (genres.rs).
+          Adw.ViewStackPage genres_page {
+            name: "genres";
+            title: _("Genres");
+            icon-name: "vumi-tag-symbolic";
+            visible: false;
+
+            // Genre pages open here, on top of the list.
+            child: Adw.NavigationView {
+              Adw.NavigationPage {
+                title: _("Genres");
+
+                child: Adw.ToolbarView {
+                  [top]
+                  Adw.HeaderBar {
+                    [start]
+                    ToggleButton {
+                      icon-name: "sidebar-show-symbolic";
+                      tooltip-text: _("Show Sidebar");
+                      visible: bind split.collapsed;
+                      active: bind split.show-sidebar bidirectional;
+                    }
+                  }
+
+                  content: Box {
+                    orientation: vertical;
+
+                    styles [
+                      "artists-list",
+                    ]
+
+                    // A button per first letter; it scrolls the grid there.
+                    Adw.Clamp {
+                      maximum-size: 760;
+
+                      child: Adw.WrapBox genres_letters {
+                        child-spacing: 2;
+                        line-spacing: 2;
+                        margin-top: 6;
+                        margin-start: 24;
+                        margin-end: 24;
+                        accessible-role: group;
+
+                        accessibility {
+                          label: _("Jump to Letter");
+                        }
+                      };
+                    }
+
+                    ScrolledWindow {
+                      hscrollbar-policy: never;
+                      vexpand: true;
+
+                      // Scrollable itself, so the grid inside still knows
+                      // what is on screen.
+                      child: Adw.ClampScrollable {
+                        maximum-size: 760;
+
+                        // Only visible cards exist; they are reused while scrolling.
+                        child: GridView genres_grid {
+                          min-columns: 1;
+                          max-columns: 2;
+                          single-click-activate: true;
+
+                          styles [
+                            "genres-grid",
+                          ]
+                        };
                       };
                     }
                   };

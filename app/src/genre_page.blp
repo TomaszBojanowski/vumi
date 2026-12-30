@@ -1,0 +1,75 @@
+using Gtk 4.0;
+using Adw 1;
+
+translation-domain "vumi";
+
+template $VumiGenrePage: Adw.NavigationPage {
+  child: Adw.ToolbarView {
+    [top]
+    Adw.HeaderBar bar {
+      // The name is below, in large letters (page_title.rs).
+      show-title: false;
+    }
+
+    content: ScrolledWindow scroller {
+      hscrollbar-policy: never;
+
+      child: $VumiHeadedGrid {
+        Box header {
+          orientation: vertical;
+          spacing: 12;
+          margin-top: 24;
+          margin-bottom: 24;
+          margin-start: 12;
+          margin-end: 12;
+
+          Label name {
+            wrap: true;
+            wrap-mode: word_char;
+            justify: center;
+
+            styles [
+              "title-1",
+            ]
+          }
+
+          Label details {
+            wrap: true;
+            justify: center;
+
+            styles [
+              "dim-label",
+            ]
+          }
+
+          Button shuffle_button {
+            halign: center;
+            sensitive: false;
+
+            styles [
+              "pill",
+              "suggested-action",
+            ]
+
+            child: Adw.ButtonContent {
+              icon-name: "media-playlist-shuffle-symbolic";
+              label: _("Shuffle");
+            };
+          }
+        }
+
+        // Only visible cards exist; they are reused while scrolling.
+        GridView grid {
+          min-columns: 2;
+          max-columns: 12;
+          single-click-activate: true;
+
+          styles [
+            "library-grid",
+            "genre-albums",
+          ]
+        }
+      };
+    };
+  };
+}

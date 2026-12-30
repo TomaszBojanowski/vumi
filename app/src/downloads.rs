@@ -117,6 +117,17 @@ pub(crate) fn any_playable(songs: &[subsonic::Song]) -> bool {
     songs.iter().any(|song| can_play(&song.id))
 }
 
+/// The songs on this computer.
+pub(crate) fn songs_here() -> Vec<subsonic::Song> {
+    with(|state| {
+        let songs = state.contents.songs.values();
+        songs
+            .filter(|saved| saved.size.is_some())
+            .map(|saved| saved.song.clone())
+            .collect()
+    })
+}
+
 /// How a song that can play, or cannot, is drawn in a list.
 pub(crate) fn opacity(can_play: bool) -> f64 {
     if can_play { 1.0 } else { 0.45 }

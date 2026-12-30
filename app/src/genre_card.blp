@@ -1,0 +1,64 @@
+using Gtk 4.0;
+
+template $VumiGenreCard: Box {
+  spacing: 16;
+
+  styles [
+    "card",
+    "genre-card",
+  ]
+
+  // The cover lies over an icon, which gives its place the size.
+  Overlay {
+    overflow: hidden;
+    valign: center;
+
+    styles [
+      "playlist-cover",
+    ]
+
+    child: Image {
+      pixel-size: 64;
+      icon-name: "audio-x-generic-symbolic";
+      accessible-role: presentation;
+    };
+
+    [overlay]
+    $VumiCoverImage cover {}
+  }
+
+  Box {
+    orientation: vertical;
+    spacing: 4;
+    hexpand: true;
+    valign: center;
+
+    // One line: every card is as tall (MainView::scroll_to_card).
+    Label name {
+      xalign: 0;
+      ellipsize: end;
+
+      styles [
+        "title-4",
+      ]
+    }
+
+    Label albums {
+      xalign: 0;
+      ellipsize: end;
+
+      styles [
+        "dim-label",
+      ]
+    }
+  }
+
+  Image {
+    icon-name: "go-next-symbolic";
+    accessible-role: presentation;
+
+    styles [
+      "dim-label",
+    ]
+  }
+}

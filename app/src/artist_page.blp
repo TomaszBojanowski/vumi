@@ -6,7 +6,10 @@ translation-domain "vumi";
 template $VumiArtistPage: Adw.NavigationPage {
   child: Adw.ToolbarView {
     [top]
-    Adw.HeaderBar {}
+    Adw.HeaderBar bar {
+      // The name is below, in large letters (page_title.rs).
+      show-title: false;
+    }
 
     content: ScrolledWindow scroller {
       hscrollbar-policy: never;
@@ -17,7 +20,7 @@ template $VumiArtistPage: Adw.NavigationPage {
         // No side margins here: the album grid uses the whole width, as the
         // Albums grid does (two cards fit a 360 px window); the parts above
         // and below keep 12 px each.
-        child: Box {
+        child: Box content {
           orientation: vertical;
           spacing: 24;
           margin-top: 24;

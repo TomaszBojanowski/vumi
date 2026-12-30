@@ -1,5 +1,5 @@
-//! Main view: the sidebar and the sections (Start, Albums, Artists, Playlists,
-//! Favorites, search), the library sync, and the connection state, which the
+//! Main view: the sidebar and the sections (Start, Albums, Artists, Genres,
+//! Playlists, Favorites, search), the library sync, and the connection state, which the
 //! offline banner of every page shows (offline_banner).
 
 use adw::prelude::*;
@@ -200,6 +200,20 @@ mod imp {
         /// The artists in the grid, in the order shown.
         pub artist_items: OnceCell<gio::ListStore>,
         #[template_child]
+        pub genres_page: gtk::TemplateChild<adw::ViewStackPage>,
+        #[template_child]
+        pub genres_grid: gtk::TemplateChild<gtk::GridView>,
+        #[template_child]
+        pub genres_letters: gtk::TemplateChild<adw::WrapBox>,
+        /// The genres in the grid, in the order shown.
+        pub genre_items: OnceCell<gio::ListStore>,
+        /// Bumped by every read of the genres; an older one is dropped.
+        pub genres_read: Cell<u32>,
+        #[template_child]
+        pub random_button: gtk::TemplateChild<gtk::Button>,
+        /// Whether the library has songs.
+        pub any_songs: Cell<bool>,
+        #[template_child]
         pub playlists_page: gtk::TemplateChild<adw::ViewStackPage>,
         #[template_child]
         pub downloads_page: gtk::TemplateChild<adw::ViewStackPage>,
@@ -372,6 +386,7 @@ impl MainView {
         view.set_title(APP_NAME);
         view.setup_grid();
         view.setup_artists_grid();
+        view.setup_genres();
         view.setup_queue();
         view.setup_overlays();
         view.setup_sections();
@@ -381,6 +396,7 @@ impl MainView {
         view.setup_search();
         view.setup_retry();
         view.setup_downloads();
+        view.setup_random();
         // An empty star, as on the star buttons of songs not yet starred.
         view.imp().favorites.set_empty(
             "vumi-star-outline-symbolic",
@@ -592,6 +608,8 @@ impl MainView {
             } else if let Some(page) = page.downcast_ref::<ArtistPage>() {
                 page.set_client(client.clone());
             } else if let Some(page) = page.downcast_ref::<crate::playlist_page::PlaylistPage>() {
+                page.set_client(client.clone());
+            } else if let Some(page) = page.downcast_ref::<crate::genre_page::GenrePage>() {
                 page.set_client(client.clone());
             }
         }
@@ -1058,6 +1076,7 @@ impl MainView {
         imp.current.replace(albums);
         self.refresh_grid();
         self.refresh_artists();
+        self.refresh_genres();
         self.refresh_start();
         self.refresh_favorites();
         imp.stack.set_visible_child_name("library");
@@ -1160,7 +1179,7 @@ impl MainView {
     /// (a row of the queue panel) has none: its pages go to the Albums
     /// section, which comes to the front, and a queue lying over the content
     /// (narrow windows) gets out of the way.
-    fn section_of(&self, from: &impl IsA<gtk::Widget>) -> adw::NavigationView {
+    pub(crate) fn section_of(&self, from: &impl IsA<gtk::Widget>) -> adw::NavigationView {
         let imp = self.imp();
         let section = from
             .ancestor(adw::NavigationView::static_type())
@@ -1437,8 +1456,8 @@ impl MainView {
                 let fetched = runtime()
                     .spawn(async move { client.all_songs().await })
                     .await;
-                let songs = match fetched {
-                    Ok(Ok(songs)) => songs,
+                let found = match fetched {
+                    Ok(Ok(found)) => found,
                     Ok(Err(e)) => {
                         eprintln!("Could not sync songs: {e}");
                         if e.is_connection() {
@@ -1453,11 +1472,20 @@ impl MainView {
                 if Self::in_sync(&view, generation).is_none() {
                     return;
                 }
-                let count = songs.len();
+                let count = found.len();
                 let saved = runtime()
                     // The songs come last: with them stored, the sync is done.
                     .spawn_blocking(move || {
+                        let genres: Vec<(String, String)> = found
+                            .iter()
+                            .flat_map(|found| {
+                                let id = &found.song.id;
+                                found.genres().map(|name| (id.clone(), name.to_owned()))
+                            })
+                            .collect();
+                        let songs: Vec<_> = found.into_iter().map(|found| found.song).collect();
                         library::save_songs(&server, &songs)?;
+                        library::save_genres(&server, &genres)?;
                         library::keep_stars(&server, since)?;
                         library::mark_synced(&server, last_scan.as_deref())
                     })
@@ -1469,6 +1497,7 @@ impl MainView {
                         // Unless another account was connected meanwhile.
                         if let Some(view) = Self::in_sync(&view, generation) {
                             view.refresh_start();
+                            view.refresh_genres();
                             // The server's stars are stored: the stars this
                             // session changed before the sync follow them.
                             view.read_favorites(Some(view.imp().stars_since.get()));
@@ -1644,28 +1673,24 @@ impl MainView {
         });
     }
 
-    /// Scrolls the Artists grid so that the artist at `position` is in its
-    /// first row, and moves the keyboard focus to that card.
-    fn scroll_to_artist(&self, position: u32) {
-        let grid = &self.imp().artists_grid;
-        // While the grid is still filling, all the artists first; the jump
+    /// Scrolls the grid of a section with letters so that the card at
+    /// `position` is in its first row, and moves the keyboard focus there.
+    fn scroll_to_card(grid: &gtk::GridView, position: u32) {
+        // While the grid is still filling, all the cards first; the jump
         // needs their rows laid out, which the next frame does.
         if list_fill::finish(grid.upcast_ref()) {
-            let view = self.downgrade();
             let frames = Cell::new(0);
-            grid.add_tick_callback(move |_, _| {
+            grid.add_tick_callback(move |grid, _| {
                 frames.set(frames.get() + 1);
                 if frames.get() < 2 {
                     return glib::ControlFlow::Continue;
                 }
-                if let Some(view) = view.upgrade() {
-                    view.scroll_to_artist(position);
-                }
+                Self::scroll_to_card(grid, position);
                 glib::ControlFlow::Break
             });
             return;
         }
-        // scroll_to alone moves only as far as it must, which leaves an artist
+        // scroll_to alone moves only as far as it must, which leaves a card
         // further down in the last row on screen. All rows are as tall, so the
         // place of its row is known from the size of any one card.
         let mut card = None;
@@ -1673,7 +1698,7 @@ impl MainView {
         while let Some(widget) = cell {
             // The whole cell, with the padding the theme gives it.
             card = widget
-                .compute_bounds(&grid.get())
+                .compute_bounds(grid)
                 .filter(|bounds| bounds.width() >= 1.0 && bounds.height() >= 1.0);
             if card.is_some() {
                 break;
@@ -1686,6 +1711,46 @@ impl MainView {
             adjustment.set_value(top.min(adjustment.upper() - adjustment.page_size()));
         }
         grid.scroll_to(position, gtk::ListScrollFlags::FOCUS, None);
+    }
+
+    /// Fills `bar` with a button for each letter that the cards of `grid`,
+    /// whose sort keys are `keys`, begin with: it scrolls the grid there. Gives
+    /// each card the letter it is the first one under, if it is.
+    pub(crate) fn show_letters(
+        &self,
+        bar: &adw::WrapBox,
+        grid: &gtk::GridView,
+        keys: impl Iterator<Item = String>,
+    ) -> Vec<Option<String>> {
+        while let Some(button) = bar.first_child() {
+            bar.remove(&button);
+        }
+        let mut current: Option<String> = None;
+        let mut listed = std::collections::HashSet::new();
+        let mark = |(position, key): (usize, String)| {
+            let letter = artist_letter(&key);
+            if current.as_ref() == Some(&letter) {
+                return None;
+            }
+            current = Some(letter.clone());
+            // A letter can begin twice ("#": digits sort before the letters,
+            // some symbols after them); its button goes to the first place.
+            if listed.insert(letter.clone()) {
+                let button = gtk::Button::builder()
+                    .label(&letter)
+                    .css_classes(["flat", "artists-letter"])
+                    .build();
+                let grid = grid.downgrade();
+                button.connect_clicked(move |_| {
+                    if let Some(grid) = grid.upgrade() {
+                        Self::scroll_to_card(&grid, position as u32);
+                    }
+                });
+                bar.append(&button);
+            }
+            Some(letter)
+        };
+        keys.enumerate().map(mark).collect()
     }
 
     /// The Artists section: the artists by name, each a card in the grid
@@ -1742,43 +1807,18 @@ impl MainView {
         imp.artists_shown.replace(shown);
 
         let count = artists.len();
-        // Where each letter begins: its button above the grid scrolls there,
-        // and the card there shows the letter.
-        while let Some(button) = imp.artists_letters.first_child() {
-            imp.artists_letters.remove(&button);
-        }
-        let mut current: Option<String> = None;
-        let mut listed = std::collections::HashSet::new();
+        let keys = artists.iter().map(|(_, name, _, _)| library::fold(name));
+        let letters = self.show_letters(&imp.artists_letters, &imp.artists_grid, keys);
         let mut objects = Vec::with_capacity(count);
-        for (position, (id, name, albums, picture)) in artists.into_iter().enumerate() {
+        for ((id, name, albums, picture), letter) in artists.into_iter().zip(letters) {
             let key = library::fold(&name);
-            let letter = artist_letter(&key);
-            let first = current.as_deref() != Some(letter.as_str());
-            // A letter can begin twice ("#": digits sort before the letters,
-            // some symbols after them); its button goes to the first place.
-            if first && listed.insert(letter.clone()) {
-                let button = gtk::Button::builder()
-                    .label(&letter)
-                    .css_classes(["flat", "artists-letter"])
-                    .build();
-                let view = self.downgrade();
-                button.connect_clicked(move |_| {
-                    if let Some(view) = view.upgrade() {
-                        view.scroll_to_artist(position as u32);
-                    }
-                });
-                imp.artists_letters.append(&button);
-            }
-            if first {
-                current = Some(letter.clone());
-            }
             objects.push(glib::BoxedAnyObject::new(ArtistItem {
                 id,
                 name,
                 key,
                 albums,
                 picture,
-                letter: first.then_some(letter),
+                letter,
             }));
         }
         if let Some(store) = imp.artist_items.get() {
@@ -2280,6 +2320,59 @@ impl MainView {
         });
     }
 
+    /// The button on the Start page that plays random songs of the library.
+    fn setup_random(&self) {
+        let view = self.downgrade();
+        self.imp().random_button.connect_clicked(move |button| {
+            let Some(view) = view.upgrade() else {
+                return;
+            };
+            let here = crate::reconnect::is_offline().then(|| {
+                let mut songs = crate::downloads::songs_here();
+                fastrand::shuffle(&mut songs);
+                songs.truncate(crate::random_songs::COUNT);
+                songs
+            });
+            let server = view.server_key();
+            let weak = view.downgrade();
+            crate::random_songs::play(
+                button,
+                view.client(),
+                move || match here {
+                    Some(songs) => Ok(songs),
+                    None => library::random_songs(&server, crate::random_songs::COUNT),
+                },
+                gettext("Could not play random songs"),
+                move || weak.upgrade().is_some_and(|view| view.has_random()),
+            );
+        });
+        let view = self.downgrade();
+        crate::downloads::watch(move || {
+            let Some(view) = view.upgrade() else {
+                return false;
+            };
+            view.show_random_usable();
+            true
+        });
+    }
+
+    /// Whether there is a song to pick: offline only what is downloaded plays.
+    fn has_random(&self) -> bool {
+        if crate::reconnect::is_offline() {
+            return !crate::downloads::songs_here().is_empty();
+        }
+        self.imp().any_songs.get()
+    }
+
+    pub(crate) fn show_random_usable(&self) {
+        let button = &self.imp().random_button;
+        let has = self.has_random();
+        if !has {
+            crate::a11y::pass_focus_on(&button.get());
+        }
+        button.set_sensitive(has);
+    }
+
     /// Opens a download, from its row in the Downloads section.
     pub(crate) fn open_download(&self, from: &impl IsA<gtk::Widget>, download: &Entry) {
         match download.key.kind {
@@ -2546,6 +2639,7 @@ impl MainView {
         imp.albums_page.set_badge_number(0);
         self.refresh_grid();
         self.refresh_artists();
+        self.refresh_genres();
         self.refresh_start();
         imp.favorite_content.replace(Default::default());
         if let Some(header) = imp.favorites_header.get() {

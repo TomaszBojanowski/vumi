@@ -287,6 +287,31 @@ button.artists-letter {
   padding: 2px 4px;
 }
 
+/* The albums of a genre stand on the page itself, as the name above them. */
+.genre-albums {
+  background: none;
+}
+
+/* The Genres grid: 12 px between the cards, each in a cell of its own. The card
+   lights up, not the cell around it. */
+.genres-grid {
+  padding: 6px 18px 18px;
+}
+
+.genres-grid > child {
+  padding: 6px;
+  background: none;
+}
+
+.genre-card {
+  padding: 10px 14px 10px 10px;
+  min-width: 280px;
+}
+
+.genres-grid > child:hover > .genre-card {
+  background-image: image(alpha(currentColor, 0.03));
+}
+
 /* The card: a slightly larger title, and play/pause the largest button
    because it is used the most. */
 .now-playing-title {

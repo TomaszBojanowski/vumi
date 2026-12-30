@@ -268,21 +268,28 @@ pub struct Album {
     pub record_label: Option<String>,
 }
 
-/// The first named label of "recordLabels": [{"name": "…"}, …].
+/// The first named label of "recordLabels".
 fn first_label<'de, D: serde::Deserializer<'de>>(
     deserializer: D,
 ) -> std::result::Result<Option<String>, D::Error> {
+    Ok(names(deserializer)?.into_iter().next())
+}
+
+/// The names in a list like [{"name": "…"}, …], without the blank ones.
+fn names<'de, D: serde::Deserializer<'de>>(
+    deserializer: D,
+) -> std::result::Result<Vec<String>, D::Error> {
     #[derive(Deserialize)]
-    struct Label {
+    struct Named {
         #[serde(default)]
         name: String,
     }
-    let labels: Option<Vec<Label>> = Option::deserialize(deserializer)?;
-    Ok(labels
+    let named: Option<Vec<Named>> = Option::deserialize(deserializer)?;
+    let names = named
         .unwrap_or_default()
         .into_iter()
-        .map(|label| label.name)
-        .find(|name| !name.trim().is_empty()))
+        .map(|named| named.name);
+    Ok(names.filter(|name| !name.trim().is_empty()).collect())
 }
 
 #[derive(Deserialize)]
@@ -320,6 +327,28 @@ pub struct Song {
     /// OpenSubsonic: the composer(s) as one display string.
     #[serde(rename = "displayComposer")]
     pub composer: Option<String>,
+}
+
+/// A song in the list of the whole library: with its genres, which only the
+/// library asks about.
+#[derive(Deserialize)]
+pub struct LibrarySong {
+    #[serde(flatten)]
+    pub song: Song,
+    genre: Option<String>,
+    /// OpenSubsonic: all of the song's genres.
+    #[serde(default, deserialize_with = "names")]
+    genres: Vec<String>,
+}
+
+impl LibrarySong {
+    /// The genres of the song, as the server writes them; from a server
+    /// without the list the one it gives.
+    pub fn genres(&self) -> impl Iterator<Item = &str> {
+        let one = self.genre.iter().filter(|_| self.genres.is_empty());
+        let names = self.genres.iter().chain(one).map(|name| name.trim());
+        names.filter(|name| !name.is_empty())
+    }
 }
 
 impl Client {
@@ -559,7 +588,7 @@ impl Client {
 
     /// One page of songs from the whole library: search3 with an empty query
     /// lists everything (Navidrome and other OpenSubsonic servers support this).
-    pub async fn song_page(&self, count: u32, offset: u32) -> Result<Vec<Song>> {
+    pub async fn song_page(&self, count: u32, offset: u32) -> Result<Vec<LibrarySong>> {
         let response = self
             .call(
                 "search3",
@@ -592,7 +621,7 @@ impl Client {
     }
 
     /// Every song on the server, fetched in pages of 500.
-    pub async fn all_songs(&self) -> Result<Vec<Song>> {
+    pub async fn all_songs(&self) -> Result<Vec<LibrarySong>> {
         const PAGE: u32 = 500;
         let mut all = Vec::new();
         loop {
@@ -600,7 +629,7 @@ impl Client {
             let done = page.len() < PAGE as usize;
             all.extend(page);
             if done {
-                return Ok(without_repeats(all, |song| &song.id));
+                return Ok(without_repeats(all, |found| &found.song.id));
             }
         }
     }
@@ -869,7 +898,7 @@ impl Client {
 #[derive(Deserialize)]
 pub struct SearchResult3 {
     #[serde(default)]
-    pub song: Vec<Song>,
+    pub song: Vec<LibrarySong>,
 }
 
 /// Songs that sound like a given song, album or artist (getSimilarSongs).

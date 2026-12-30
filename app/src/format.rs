@@ -118,6 +118,23 @@ pub(crate) fn info_line(parts: &[String]) -> String {
         .join("\u{a0}· ")
 }
 
+/// info_line() as markup, with the part `link` as a link.
+pub(crate) fn info_line_with_link(parts: &[String], link: &str) -> String {
+    let parts: Vec<String> = parts
+        .iter()
+        .map(|part| {
+            let text = gtk::glib::markup_escape_text(part);
+            if part == link {
+                // A tab in the tag: info_line() replaces the spaces.
+                format!("<a\thref=\"\">{text}</a>")
+            } else {
+                text.into()
+            }
+        })
+        .collect();
+    info_line(&parts)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -136,6 +153,15 @@ mod tests {
         // The only ordinary spaces follow the dots.
         assert_eq!(info_line(&parts).matches(' ').count(), 2);
         assert_eq!(info_line(&parts[..1]), "1965");
+    }
+
+    #[test]
+    fn one_part_of_the_info_line_can_be_a_link() {
+        let parts = ["1965", "R&B", "<3"].map(String::from);
+        assert_eq!(
+            info_line_with_link(&parts, "R&B"),
+            "1965\u{a0}· <a\thref=\"\">R&amp;B</a>\u{a0}· &lt;3"
+        );
     }
 
     // No translations in tests: the texts are the English ones.

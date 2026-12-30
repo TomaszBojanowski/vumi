@@ -681,15 +681,15 @@ mod songs {
 
         let songs = client.song_page(100, 200).await.unwrap();
 
-        assert_eq!(ids(&songs, |s| &s.id), ["song-7", "song-8"]);
-        let full = &songs[0];
+        assert_eq!(ids(&songs, |s| &s.song.id), ["song-7", "song-8"]);
+        let full = &songs[0].song;
         assert_eq!(full.title, "Night Ferry");
         assert_eq!(full.album.as_deref(), Some("Night Ferry"));
         assert_eq!(full.suffix.as_deref(), Some("opus"));
         assert_eq!(full.sampling_rate, Some(48000));
         assert_eq!(full.track, Some(3));
         // Only id and title are required.
-        let sparse = &songs[1];
+        let sparse = &songs[1].song;
         assert_eq!(sparse.title, "Untitled Demo");
         assert!(sparse.artist.is_none());
         assert!(sparse.album_id.is_none());
@@ -731,7 +731,44 @@ mod songs {
         let songs = client.all_songs().await.unwrap();
 
         let expected: Vec<String> = (0..501).map(|i| format!("song-{i}")).collect();
-        assert_eq!(ids(&songs, |s| &s.id), expected);
+        assert_eq!(ids(&songs, |s| &s.song.id), expected);
+    }
+
+    #[tokio::test]
+    async fn a_song_has_all_its_genres_or_the_one_an_older_server_gives() {
+        let (server, client) = start().await;
+        let song = |id: &str, genres: Value| {
+            let mut song = json!({ "id": id, "title": id });
+            song.as_object_mut()
+                .unwrap()
+                .extend(genres.as_object().unwrap().clone());
+            song
+        };
+        endpoint("search3")
+            .respond_with(ok_with(json!({ "searchResult3": { "song": [
+                song("all", json!({ "genre": "Jazz", "genres": [{ "name": "Jazz" }, { "name": " Soul " }] })),
+                song("one", json!({ "genre": "Rock" })),
+                song("blank", json!({ "genre": " ", "genres": [{ "name": "" }, {}] })),
+                song("empty", json!({ "genre": "Pop", "genres": [] })),
+                song("null", json!({ "genre": null, "genres": null })),
+            ] } })))
+            .mount(&server)
+            .await;
+
+        let songs = client.all_songs().await.unwrap();
+
+        let genres: Vec<Vec<&str>> = songs.iter().map(|song| song.genres().collect()).collect();
+        let none: Vec<&str> = Vec::new();
+        assert_eq!(
+            genres,
+            [
+                vec!["Jazz", "Soul"],
+                vec!["Rock"],
+                none.clone(),
+                vec!["Pop"],
+                none
+            ]
+        );
     }
 
     #[tokio::test]

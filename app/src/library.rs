@@ -289,6 +289,23 @@ fn migrate(conn: &mut Connection) -> rusqlite::Result<()> {
         )?;
         tx.commit()?;
     }
+    if version < 13 {
+        // Version 13: the genres of every song. The last scan is forgotten, as
+        // in version 9: the next sync is a full one and brings them.
+        let tx = conn.transaction()?;
+        tx.execute_batch(
+            "CREATE TABLE song_genres (
+                 server  TEXT NOT NULL,
+                 key     TEXT NOT NULL,
+                 song_id TEXT NOT NULL,
+                 name    TEXT NOT NULL,
+                 PRIMARY KEY (server, key, song_id)
+             ) WITHOUT ROWID;
+             UPDATE sync_state SET last_scan = NULL;
+             PRAGMA user_version = 13;",
+        )?;
+        tx.commit()?;
+    }
     Ok(())
 }
 
@@ -677,6 +694,97 @@ pub(crate) fn random_songs_of_year(
     })
 }
 
+/// Up to `count` songs picked at random from the whole library, each once.
+pub(crate) fn random_songs(server: &str, count: usize) -> rusqlite::Result<Vec<subsonic::Song>> {
+    with_connection(|conn| {
+        let mut stmt = conn.prepare_cached(
+            "SELECT id, title, artist, track, disc_number, album, album_id, duration,
+                    suffix, bit_rate, cover_art, bit_depth, sampling_rate, starred, artist_id,
+                    composer
+             FROM songs WHERE server = ?1 ORDER BY random() LIMIT ?2",
+        )?;
+        let rows = stmt.query_map(params![server, count as i64], song_from_row)?;
+        rows.collect()
+    })
+}
+
+/// What tells a genre from the others: names that differ only in case are one.
+pub(crate) fn genre_key(name: &str) -> String {
+    name.to_lowercase()
+}
+
+/// Replaces the genres of the songs: pairs of a song's id and a genre's name.
+pub(crate) fn save_genres(server: &str, genres: &[(String, String)]) -> rusqlite::Result<()> {
+    with_connection(|conn| {
+        let tx = conn.transaction()?;
+        tx.execute("DELETE FROM song_genres WHERE server = ?1", params![server])?;
+        {
+            // A song may have "Rock" and "rock": once is enough.
+            let mut insert = tx.prepare(
+                "INSERT OR IGNORE INTO song_genres (server, key, song_id, name)
+                 VALUES (?1, ?2, ?3, ?4)",
+            )?;
+            for (song_id, name) in genres {
+                insert.execute(params![server, genre_key(name), song_id, name])?;
+            }
+        }
+        tx.commit()
+    })
+}
+
+/// A genre as most of its songs write it, and the albums with a song of it.
+pub(crate) struct Genre {
+    pub(crate) name: String,
+    pub(crate) album_ids: Vec<String>,
+}
+
+pub(crate) fn genres(server: &str) -> rusqlite::Result<Vec<Genre>> {
+    with_connection(|conn| {
+        let mut stmt = conn.prepare_cached(
+            "SELECT key, name FROM song_genres WHERE server = ?1
+             GROUP BY key, name ORDER BY key, count(*) DESC, name",
+        )?;
+        let mut genres: Vec<(String, Genre)> = Vec::new();
+        let mut rows = stmt.query(params![server])?;
+        while let Some(row) = rows.next()? {
+            let key: String = row.get(0)?;
+            if genres.last().is_none_or(|(last, _)| *last != key) {
+                let genre = Genre {
+                    name: row.get(1)?,
+                    album_ids: Vec::new(),
+                };
+                genres.push((key, genre));
+            }
+        }
+        let mut stmt = conn.prepare_cached(
+            "SELECT DISTINCT g.key, s.album_id
+             FROM song_genres g JOIN songs s ON s.server = g.server AND s.id = g.song_id
+             WHERE g.server = ?1 AND s.album_id IS NOT NULL",
+        )?;
+        let mut rows = stmt.query(params![server])?;
+        while let Some(row) = rows.next()? {
+            let key: String = row.get(0)?;
+            if let Ok(place) = genres.binary_search_by(|(other, _)| other.cmp(&key)) {
+                genres[place].1.album_ids.push(row.get(1)?);
+            }
+        }
+        Ok(genres.into_iter().map(|(_, genre)| genre).collect())
+    })
+}
+
+/// The songs that have the genre `name` themselves.
+pub(crate) fn genre_song_ids(server: &str, name: &str) -> rusqlite::Result<Vec<String>> {
+    with_connection(|conn| {
+        let mut stmt = conn.prepare_cached(
+            "SELECT g.song_id
+             FROM song_genres g JOIN songs s ON s.server = g.server AND s.id = g.song_id
+             WHERE g.server = ?1 AND g.key = ?2",
+        )?;
+        let rows = stmt.query_map(params![server, genre_key(name)], |row| row.get(0))?;
+        rows.collect()
+    })
+}
+
 /// Songs to ask the server about (similar.rs): `first` if the library has
 /// it, then others at random, `count` in all.
 pub(crate) fn probe_songs(
@@ -795,6 +903,18 @@ pub(crate) fn load_queue(server: &str) -> rusqlite::Result<Option<SavedQueue<sub
             seconds,
             album_id,
         }))
+    })
+}
+
+/// The songs with these ids, in this order, without those the library lacks.
+pub(crate) fn load_songs(server: &str, ids: &[String]) -> rusqlite::Result<Vec<subsonic::Song>> {
+    with_connection(|conn| {
+        let mut stmt = conn.prepare_cached(SONG)?;
+        let songs = ids.iter().map(|id| {
+            stmt.query_row(params![server, id], song_from_row)
+                .optional()
+        });
+        songs.filter_map(Result::transpose).collect()
     })
 }
 
@@ -1088,7 +1208,7 @@ pub(crate) mod tests {
         assert_eq!(albums[0].created, None);
         with_connection(|conn| {
             let version: i64 = conn.query_row("PRAGMA user_version", [], |row| row.get(0))?;
-            assert_eq!(version, 12);
+            assert_eq!(version, 13);
             let mode: String = conn.query_row("PRAGMA journal_mode", [], |row| row.get(0))?;
             assert_eq!(mode, "wal");
             Ok(())
@@ -1344,6 +1464,116 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn random_songs_are_different_and_of_this_account_only() {
+        let _temporary = Temporary::new("random");
+        let songs = |prefix: &str| -> Vec<_> {
+            (0..80)
+                .map(|n| song(&format!("{prefix}{n}"), "S", "a", 1, n))
+                .collect()
+        };
+        save_songs(SERVER, &songs("a")).unwrap();
+        save_songs("other@http://server", &songs("b")).unwrap();
+        let picked = random_songs(SERVER, 50).unwrap();
+        let unique: std::collections::HashSet<_> = picked.iter().map(|s| &s.id).collect();
+        assert_eq!(unique.len(), 50);
+        assert!(picked.iter().all(|song| song.id.starts_with('a')));
+        // Not the same ones, nor the same order, each time.
+        assert_ne!(ids(&picked), ids(&random_songs(SERVER, 50).unwrap()));
+        assert_eq!(random_songs(SERVER, 100).unwrap().len(), 80);
+        assert!(random_songs("nobody", 50).unwrap().is_empty());
+    }
+
+    fn genres_of(server: &str) -> Vec<(String, Vec<String>)> {
+        let genres = genres(server).unwrap().into_iter();
+        genres
+            .map(|mut genre| {
+                genre.album_ids.sort();
+                (genre.name, genre.album_ids)
+            })
+            .collect()
+    }
+
+    fn pairs(genres: &[(&str, &str)]) -> Vec<(String, String)> {
+        let genres = genres.iter();
+        genres
+            .map(|(id, name)| (id.to_string(), name.to_string()))
+            .collect()
+    }
+
+    #[test]
+    fn a_genre_has_the_songs_that_have_it_themselves_and_their_albums() {
+        let _temporary = Temporary::new("genres");
+        save_songs(
+            SERVER,
+            &[
+                song("a1", "One", "a", 1, 1),
+                song("a2", "Two", "a", 1, 2),
+                song("b1", "Three", "b", 1, 1),
+                song("c1", "Four", "c", 1, 1),
+            ],
+        )
+        .unwrap();
+        // "a" is of two genres; "rock" is "Rock", as most songs write it; the
+        // accents stay. The song "gone" is not in the library.
+        let stored = pairs(&[
+            ("a1", "Rock"),
+            ("a1", "rock"),
+            ("a2", "Jazz"),
+            ("b1", "Rock"),
+            ("c1", "ROCK"),
+            ("c1", "Éthio-jazz"),
+            ("gone", "Jazz"),
+        ]);
+        save_genres(SERVER, &stored).unwrap();
+        save_genres("other@http://server", &pairs(&[("a1", "Pop")])).unwrap();
+        let is = |name: &str, albums: &[&str]| {
+            let albums = albums.iter().map(|id| id.to_string()).collect();
+            (name.to_string(), albums)
+        };
+        assert_eq!(
+            genres_of(SERVER),
+            [
+                is("Jazz", &["a"]),
+                is("Rock", &["a", "b", "c"]),
+                is("Éthio-jazz", &["c"])
+            ]
+        );
+        assert_eq!(genre_song_ids(SERVER, "Jazz").unwrap(), ["a2"]);
+        let mut rock = genre_song_ids(SERVER, "rocK").unwrap();
+        rock.sort();
+        assert_eq!(rock, ["a1", "b1", "c1"]);
+        assert_eq!(
+            ids(&load_songs(SERVER, &["c1", "gone", "a1"].map(String::from)).unwrap()),
+            ["c1", "a1"]
+        );
+        // Saving again replaces.
+        save_genres(SERVER, &pairs(&[("b1", "Soul")])).unwrap();
+        assert_eq!(genres_of(SERVER), [is("Soul", &["b"])]);
+    }
+
+    #[test]
+    fn version_13_asks_for_one_full_sync_that_brings_the_genres() {
+        let _temporary = Temporary::new("genres-sync");
+        save_songs(SERVER, &[song("a1", "One", "a", 1, 1)]).unwrap();
+        mark_synced(SERVER, Some("2026-10-31T21:26:55Z")).unwrap();
+        with_connection(|conn| {
+            conn.execute_batch("DROP TABLE song_genres; PRAGMA user_version = 12;")?;
+            migrate(conn)
+        })
+        .unwrap();
+        // The library is all there; until that sync has ended, every start asks again.
+        assert_eq!(ids(&load_album_songs(SERVER, "a").unwrap()), ["a1"]);
+        assert!(genres_of(SERVER).is_empty());
+        assert_eq!(last_scan(SERVER).unwrap(), None);
+        save_genres(SERVER, &pairs(&[("a1", "Rock")])).unwrap();
+        assert_eq!(last_scan(SERVER).unwrap(), None);
+        mark_synced(SERVER, Some("2026-10-31T21:26:55Z")).unwrap();
+        with_connection(migrate).unwrap();
+        assert!(last_scan(SERVER).unwrap().is_some());
+        assert_eq!(genres_of(SERVER).len(), 1);
+    }
+
+    #[test]
     fn search_ignores_every_accent() {
         let _temporary = Temporary::new("accents");
         save_albums(
@@ -1416,6 +1646,7 @@ pub(crate) mod tests {
         with_connection(|conn| {
             conn.execute_batch(
                 "DROP TABLE play_queue; DROP TABLE downloads; DROP TABLE downloaded_songs;
+                 DROP TABLE song_genres;
                  PRAGMA user_version = 9;",
             )?;
             migrate(conn)
