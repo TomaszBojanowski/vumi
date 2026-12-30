@@ -114,6 +114,10 @@ const SCENARIOS: &[Scenario] = &[
         the_queue_opens_at_the_current_track,
     ),
     (
+        "the queue opens again with the rows it has",
+        the_queue_opens_again_with_the_rows_it_has,
+    ),
+    (
         "the queue opened at a far track can be changed while it is filling",
         a_queue_opened_far_down_changes_while_it_fills,
     ),
@@ -1450,36 +1454,39 @@ fn the_queue_opens_at_the_current_track() -> Outcome {
     let (window, page) = long_queue(&music, 1000, 500);
     let list = page.imp().list.get();
     let whole = || given(&list) == 1000;
-    let result = [500, 990, 999, 20, 1, 0].into_iter().try_for_each(|place| {
-        let named = |failure: &str| format!("track {place}: {failure}");
-        check(run_until(LONG, whole), named("it did not fill"))?;
-        page.set_visible(false);
-        player.play_index(place);
-        let seen = given_by_frame(&list, 1000, || page.set_visible(true))?;
-        // The first frame may come before the rows.
-        let first = seen.iter().position(|rows| *rows > 0).unwrap_or(0);
-        in_parts(&seen[first..]).map_err(|failure| named(&failure))?;
-        frames(&list, 2);
-        rows_match_the_queue(&page).map_err(|failure| named(&failure))?;
-        check(queue_shows(&page, place), named("it is not on screen"))?;
-        check(
-            place == 0 || queue_shows(&page, place - 1),
-            named("the track before it is not on screen"),
-        )?;
-
-        // On screen from the first frame, not only at the end.
-        page.set_visible(false);
-        page.set_visible(true);
-        for frame in 1..=20 {
-            frames(&list, 1);
-            check(
-                frame == 1 || queue_shows(&page, place),
-                named(&format!("it is not on screen at frame {frame}")),
-            )?;
+    // Each far from the one before: a near one keeps the rows there are.
+    let result = [990, 500, 20, 999, 1, 500, 0]
+        .into_iter()
+        .try_for_each(|place| {
+            let named = |failure: &str| format!("track {place}: {failure}");
+            check(run_until(LONG, whole), named("it did not fill"))?;
+            page.set_visible(false);
+            player.play_index(place);
+            let seen = given_by_frame(&list, 1000, || page.set_visible(true))?;
+            // The first frame may come before the rows.
+            let first = seen.iter().position(|rows| *rows > 0).unwrap_or(0);
+            in_parts(&seen[first..]).map_err(|failure| named(&failure))?;
+            frames(&list, 2);
             rows_match_the_queue(&page).map_err(|failure| named(&failure))?;
-        }
-        Ok(())
-    });
+            check(queue_shows(&page, place), named("it is not on screen"))?;
+            check(
+                place == 0 || queue_shows(&page, place - 1),
+                named("the track before it is not on screen"),
+            )?;
+
+            // On screen from the first frame, not only at the end.
+            page.set_visible(false);
+            page.set_visible(true);
+            for frame in 1..=20 {
+                frames(&list, 1);
+                check(
+                    frame == 1 || queue_shows(&page, place),
+                    named(&format!("it is not on screen at frame {frame}")),
+                )?;
+                rows_match_the_queue(&page).map_err(|failure| named(&failure))?;
+            }
+            Ok(())
+        });
     window.destroy();
     result
 }
@@ -1564,6 +1571,10 @@ fn a_queue_opened_far_down_changes_while_it_fills() -> Outcome {
     let result = changes.iter().try_for_each(|(name, change)| {
         let named = |failure: String| format!("{name}: {failure}");
         check(run_until(LONG, whole), named("it did not fill".into()))?;
+        // Left far from the track it is to open at: near it the rows stay.
+        list.vadjustment()
+            .ok_or("it does not scroll")?
+            .set_value(0.0);
         page.set_visible(false);
         player.play_index(400);
         page.set_visible(true);
@@ -1580,6 +1591,44 @@ fn a_queue_opened_far_down_changes_while_it_fills() -> Outcome {
             queue_shows(&page, player.position()),
             named("the current track is not on screen".into()),
         )
+    });
+    window.destroy();
+    result
+}
+
+fn the_queue_opens_again_with_the_rows_it_has() -> Outcome {
+    let music = Music::start(&[]);
+    let player = crate::player::get();
+    let (window, page) = long_queue(&music, 1000, 500);
+    let list = page.imp().list.get();
+    let filled = run_until(LONG, || given(&list) == 1000);
+    let result = check(filled, "it did not fill").and_then(|()| {
+        let place = list.vadjustment().ok_or("the list does not scroll")?;
+        // The same track, scrolled away from it, and other tracks nearby.
+        for (track, by) in [
+            (500, 0.0),
+            (500, 300.0),
+            (501, 0.0),
+            (520, 0.0),
+            (510, -300.0),
+        ] {
+            place.set_value(place.value() + by);
+            frames(&list, 2);
+            page.set_visible(false);
+            player.play_index(track);
+            page.set_visible(true);
+            let named = |failure: &str| format!("track {track}, {by}: {failure}");
+            check(given(&list) == 1000, named("its rows are made anew"))?;
+            frames(&list, 2);
+            rows_match_the_queue(&page).map_err(|failure| named(&failure))?;
+            let before = queue_row(&page, track - 1).and_then(|row| row.compute_bounds(&list));
+            let top = before.map(|row| row.y());
+            check(
+                top.is_some_and(|top| (0.0..20.0).contains(&top)),
+                named(&format!("the track before it is at {top:?}")),
+            )?;
+        }
+        Ok(())
     });
     window.destroy();
     result

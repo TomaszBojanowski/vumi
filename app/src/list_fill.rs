@@ -250,6 +250,25 @@ pub(crate) fn place(list: &gtk::ListView, position: u32) -> u32 {
     position + slice(list.upcast_ref()).map_or(0, |slice| slice.offset())
 }
 
+/// Before `list`, whose items are the same and whose rows are equally tall,
+/// comes on screen again: puts the item at `position` at the top. False if that
+/// would make more than a screen of new rows, or some are still to come:
+/// reopen() is quicker then.
+pub(crate) fn return_to(list: &gtk::ListView, position: u32) -> bool {
+    let whole = slice(list.upcast_ref())
+        .filter(|slice| slice.size() == u32::MAX && slice.offset() == 0 && slice.n_items() > 0);
+    let (Some(slice), Some(place)) = (whole, adjustment(list.upcast_ref())) else {
+        return false;
+    };
+    let row = place.upper() / f64::from(slice.n_items());
+    let top = f64::from(position) * row;
+    let near = (top - place.value()).abs() < f64::from(LIST_FIRST) * row;
+    if near {
+        place.set_value(top);
+    }
+    near
+}
+
 /// Before `list` comes on screen again: it opens anew, not where it was left.
 pub(crate) fn reopen(list: &gtk::ListView) {
     if let Some(slice) = slice(list.upcast_ref()) {

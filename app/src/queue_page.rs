@@ -135,7 +135,10 @@ mod imp {
         // What changed while the panel was closed is shown as it opens: first,
         // so that the list inside opens at the current track of this queue.
         fn map(&self) {
-            list_fill::reopen(&self.list);
+            let same = self.obj().shows(&player::get().queue());
+            if !same || !list_fill::return_to(&self.list, first_shown()) {
+                list_fill::reopen(&self.list);
+            }
             self.obj().update();
             self.obj().show_queue();
             self.parent_map();
@@ -167,6 +170,14 @@ glib::wrapper! {
     pub struct QueuePage(ObjectSubclass<imp::QueuePage>)
         @extends adw::Bin, gtk::Widget,
         @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget;
+}
+
+/// The place at the top as the queue opens: the track before the current one,
+/// to see that there is one.
+fn first_shown() -> u32 {
+    let player = player::get();
+    let current = player.has_place().then(|| player.position());
+    current.unwrap_or(0).saturating_sub(1) as u32
 }
 
 impl QueuePage {
@@ -261,12 +272,7 @@ impl QueuePage {
             }
         });
 
-        // With the track before it, to see that there is one.
-        list_fill::attach_list_at(&imp.list, &tracks, || {
-            let player = player::get();
-            let current = player.has_place().then(|| player.position());
-            current.unwrap_or(0).saturating_sub(1) as u32
-        });
+        list_fill::attach_list_at(&imp.list, &tracks, first_shown);
         imp.list.set_factory(Some(&factory));
         let _ = imp.tracks.set(tracks);
     }
@@ -374,16 +380,18 @@ impl QueuePage {
         }
     }
 
+    /// Whether the rows are those of `queue`.
+    fn shows(&self, queue: &Rc<[subsonic::Song]>) -> bool {
+        let shown = self.imp().shown.borrow();
+        shown.as_ref().is_some_and(|shown| Rc::ptr_eq(shown, queue))
+    }
+
     /// The rows, as the queue is now.
     fn show_queue(&self) {
         let imp = self.imp();
         let player = player::get();
         let queue = player.queue();
-        let same = imp
-            .shown
-            .borrow()
-            .as_ref()
-            .is_some_and(|shown| Rc::ptr_eq(shown, &queue));
+        let same = self.shows(&queue);
         if !same {
             self.fill(&queue);
             imp.shown.replace(Some(queue));
