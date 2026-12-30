@@ -865,7 +865,7 @@ msgstr "Ta lista odtwarzania jest pusta"
 
 #: app/src/main_view.rs:2345 app/src/genre_page.rs:219
 msgid "Could not play random songs"
-msgstr "Nie można odtworzyć losowych utworów"
+msgstr "Nie można wylosować utworów"
 
 #: app/src/main_view.blp:36
 msgid "Hide Sidebar"
