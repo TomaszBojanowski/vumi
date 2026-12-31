@@ -77,26 +77,8 @@ impl LoginPage {
         let imp = page.imp();
 
         // Pre-filled with the last server that connected successfully.
-        let saved_url = settings.string("server-url").to_string();
-        let saved_user = settings.string("username").to_string();
-        imp.url_row.set_text(&saved_url);
-        imp.user_row.set_text(&saved_user);
-
-        // Fill in the saved password in the background; the window never waits for it.
-        if !saved_url.is_empty() && !saved_user.is_empty() {
-            let password_row = imp.password_row.get();
-            glib::spawn_future_local(async move {
-                let result = runtime()
-                    .spawn(async move { secrets::load_password(&saved_url, &saved_user).await })
-                    .await;
-                match result {
-                    Ok(Ok(Some(password))) => password_row.set_text(&password),
-                    Ok(Ok(None)) => {}
-                    Ok(Err(e)) => eprintln!("Could not read the keyring: {e}"),
-                    Err(_) => {}
-                }
-            });
-        }
+        imp.url_row.set_text(&settings.string("server-url"));
+        imp.user_row.set_text(&settings.string("username"));
 
         // A weak reference, so the button does not keep its own page alive forever.
         let page_weak = page.downgrade();
@@ -171,8 +153,6 @@ impl LoginPage {
 
             page.set_busy(false);
             give_focus_back();
-            let imp = page.imp();
-
             match result {
                 Ok(Ok(response)) => {
                     save_account(&main, url, user, password, None);
@@ -182,15 +162,8 @@ impl LoginPage {
                     nav.replace(&[main.clone().upcast()]);
                 }
                 Ok(Err(e)) if e.is_connection() => page.show_address_error(Some(&e)),
-                Ok(Err(e)) => {
-                    imp.error_label.set_label(&error_message(&e));
-                    imp.error_label.set_visible(true);
-                }
-                Err(_) => {
-                    imp.error_label
-                        .set_label(&gettext("Something went wrong. Please try again."));
-                    imp.error_label.set_visible(true);
-                }
+                Ok(Err(e)) => page.show_error(&error_message(&e)),
+                Err(_) => page.show_error(&gettext("Something went wrong. Please try again.")),
             }
         });
     }
