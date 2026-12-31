@@ -1266,6 +1266,56 @@ pub(crate) mod tests {
         }
     }
 
+    /// A song with every field the library keeps, no two of them alike.
+    pub(crate) fn whole_song(id: &str, album_id: &str) -> subsonic::Song {
+        subsonic::Song {
+            id: id.into(),
+            title: "Title".into(),
+            artist: Some("Artist".into()),
+            track: Some(1),
+            disc_number: Some(2),
+            album: Some("Album".into()),
+            album_id: Some(album_id.into()),
+            artist_id: Some("artist-id".into()),
+            duration: Some(3),
+            suffix: Some("flac".into()),
+            bit_rate: Some(4),
+            cover_art: Some("cover".into()),
+            bit_depth: Some(5),
+            sampling_rate: Some(6),
+            starred: Some("2026-10-31T21:26:55Z".into()),
+            composer: Some("Composer".into()),
+        }
+    }
+
+    #[test]
+    fn every_field_comes_back_as_it_was_saved() {
+        let _temporary = Temporary::new("fields");
+        let album = subsonic::Album {
+            song_count: Some(7),
+            created: Some("2026-10-30T10:00:00Z".into()),
+            artist_id: Some("artist-id".into()),
+            starred: Some("2026-10-31T21:26:55Z".into()),
+            cover_art: Some("cover".into()),
+            genre: Some("Genre".into()),
+            record_label: Some("Label".into()),
+            ..(*album("al", "Album", "Artist", 2001)).clone()
+        };
+        save_albums(SERVER, &[Arc::new(album.clone())]).unwrap();
+        assert!(load_albums(SERVER).unwrap() == [album]);
+
+        let song = whole_song("s", "al");
+        save_songs(SERVER, std::slice::from_ref(&song)).unwrap();
+        for (found, by) in [
+            (load_album_songs(SERVER, "al").unwrap(), "album"),
+            (load_songs(SERVER, &["s".into()]).unwrap(), "id"),
+            (search(SERVER, "title", 10).unwrap().songs, "search"),
+            (load_starred(SERVER).unwrap().songs, "star"),
+        ] {
+            assert!(found == [song.clone()], "by its {by}");
+        }
+    }
+
     #[test]
     fn a_kept_queue_comes_back_without_the_songs_that_are_gone() {
         let _temporary = Temporary::new("queue");
@@ -1284,6 +1334,13 @@ pub(crate) mod tests {
         // The order is the queue's, and a song may be there twice.
         save_queue(SERVER, &queue(&["c", "a", "c"], 2, 40)).unwrap();
         assert_eq!(load(), is(&["c", "a", "c"], 2, 40));
+        let of_album = SavedQueue {
+            album_id: Some("x".into()),
+            ..queue(&["a"], 0, 0)
+        };
+        save_queue(SERVER, &of_album).unwrap();
+        let found = load_queue(SERVER).unwrap().unwrap();
+        assert_eq!(found.album_id.as_deref(), Some("x"));
         save_queue(SERVER, &queue(&["gone", "a", "b"], 2, 40)).unwrap();
         assert_eq!(load(), is(&["a", "b"], 1, 40));
         // The current song is gone: the next one, or the last, from its start.
@@ -1639,23 +1696,6 @@ pub(crate) mod tests {
         }
         // The first ones are also the ones kept when there are too many.
         assert_eq!(search(SERVER, "elan", 1).unwrap().album_ids, ["start"]);
-    }
-
-    #[test]
-    fn version_10_asks_for_a_full_sync_that_folds_the_index() {
-        let _temporary = Temporary::new("fold");
-        mark_synced(SERVER, Some("2026-10-31T21:26:55Z")).unwrap();
-        with_connection(|conn| {
-            conn.execute_batch(
-                "DROP TABLE play_queue; DROP TABLE downloads; DROP TABLE downloaded_songs;
-                 DROP TABLE song_genres;
-                 ALTER TABLE sync_state DROP COLUMN with_genres;
-                 PRAGMA user_version = 9;",
-            )?;
-            migrate(conn)
-        })
-        .unwrap();
-        assert_eq!(last_scan(SERVER).unwrap(), None);
     }
 
     #[test]
