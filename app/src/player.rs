@@ -949,18 +949,20 @@ impl Player {
             }
             return;
         }
-        if *self.state.borrow() == State::Restored {
-            // Nothing is loaded yet: Play starts there.
-            self.pending_seek.set(Some(seconds.max(0.0)));
-            self.notify_seeked(seconds.max(0.0));
+        if !self.is_active() {
+            // Nothing is loaded. After an error, or since the last run, Play
+            // starts there; an ended queue it starts from its first track.
+            let waits = self.has_place() || self.failure().is_some();
+            if waits {
+                self.pending_seek.set(Some(seconds.max(0.0)));
+            }
+            self.notify_seeked(if waits { seconds.max(0.0) } else { 0.0 });
             return;
         }
-        if self.is_active() {
-            self.jumped_from.set(self.position_secs());
-        }
+        self.jumped_from.set(self.position_secs());
         // Back in the track: what comes after it waits for its end.
         self.radio_waits.set(None);
-        if self.stream_start.get().is_some() && self.is_active() {
+        if self.stream_start.get().is_some() {
             self.open_from(seconds);
         } else if self.seek_wait.get().is_some() {
             self.pending_seek.set(Some(seconds.max(0.0)));
@@ -2833,6 +2835,45 @@ pub(crate) mod tests {
                 .src(&self.playbin)
                 .build();
             let _ = self.playbin.post_message(error);
+        }
+    }
+
+    /// With a real playbin (playbin_tests.rs runs it): after an error the
+    /// slider can still be moved, and Play goes on from there. After the end of
+    /// the queue Play begins it again, so the slider goes back.
+    pub(crate) fn a_jump_after_a_failed_stream_is_where_play_goes_on(failures: &mut Vec<String>) {
+        use crate::playbin_tests::{Server, run_until, silent_wav};
+        let server = Server::start(silent_wav(60));
+        let client = subsonic::Client::new(&server.url, "user", "password");
+        let player = get();
+        let long = Duration::from_secs(15);
+        player.play(client, songs(&["f1"]).into(), 0, QueueOf::Songs);
+        run_until(long, || player.position_secs().unwrap_or(0.0) >= 1.0);
+        server.set_up(false);
+        player.seek(10.0);
+        run_until(long, || player.failure().is_some() && !player.is_checking());
+        server.set_up(true);
+        player.seek(20.0);
+        let waits = player.resume_position();
+        player.toggle_pause();
+        let playing = run_until(long, || {
+            player.is_playing() && player.position_secs().unwrap_or(0.0) > 0.0
+        });
+        run_until(Duration::from_millis(500), || false);
+        let at = player.position_secs().unwrap_or(0.0);
+        if waits != Some(20.0) || !playing || !(19.5..22.0).contains(&at) {
+            failures.push(format!(
+                "a jump after an error: waits at {waits:?}, playing {playing}, at {at:.1} s"
+            ));
+        }
+
+        player.stop();
+        let slider = Rc::new(Cell::new(30.0));
+        let moved = slider.clone();
+        player.connect_seeked(move |seconds| moved.set(seconds));
+        player.seek(30.0);
+        if slider.get() != 0.0 {
+            failures.push(format!("a jump after the end: at {}", slider.get()));
         }
     }
 
