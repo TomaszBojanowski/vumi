@@ -1529,7 +1529,7 @@ mod errors {
     }
 
     #[tokio::test]
-    async fn http_errors_carry_the_status_and_502_to_504_are_no_connection() {
+    async fn http_errors_carry_the_status_and_those_of_a_proxy_are_no_connection() {
         for (status, unavailable) in [
             (401, false),
             (403, false),
@@ -1538,6 +1538,8 @@ mod errors {
             (502, true),
             (503, true),
             (504, true),
+            (522, true),
+            (530, true),
         ] {
             let (server, client) = start().await;
             endpoint("ping")

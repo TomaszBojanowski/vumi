@@ -32,8 +32,8 @@ pub enum Error {
     NotSecure(String),
     #[error("unexpected response from the server: {0}")]
     BadResponse(String),
-    /// HTTP 502, 503 or 504: a proxy without its server, or a server that is
-    /// not ready.
+    /// HTTP 502, 503 or 504, or one of Cloudflare's own: a proxy without its
+    /// server, or a server that is not ready.
     #[error("the server is unavailable: {0}")]
     Unavailable(String),
     #[error("invalid server address: {0}")]
@@ -57,7 +57,13 @@ impl Error {
 }
 
 fn unavailable(status: reqwest::StatusCode) -> bool {
-    matches!(status.as_u16(), 502..=504)
+    matches!(status.as_u16(), 502..=504 | 520..=526 | 530)
+}
+
+/// Whether the whole answer came and could not be read. For reqwest one that
+/// broke off on the way is a decoding error too.
+fn not_json(e: &reqwest::Error) -> bool {
+    std::error::Error::source(e).is_some_and(|source| source.is::<serde_json::Error>())
 }
 
 impl From<reqwest::Error> for Error {
