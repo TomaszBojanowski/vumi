@@ -516,7 +516,7 @@ impl StartPage {
                 let seed = imp.similar_seed.borrow().clone();
                 match crate::similar::radio(&seed, &songs) {
                     crate::similar::Radio::Play => {
-                        crate::player::get().play(client, songs, 0, crate::player::QueueOf::Songs)
+                        crate::player::get().play(client, songs, 0, QueueOf::Songs)
                     }
                     crate::similar::Radio::TooFew => {
                         crate::toast(button, &gettext("Not enough similar songs"))

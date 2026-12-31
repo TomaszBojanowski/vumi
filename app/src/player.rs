@@ -2459,7 +2459,6 @@ pub(crate) mod tests {
     /// stopped. The server there, the track not sound: it cannot be played.
     pub(crate) fn a_failed_stream_says_why_and_play_goes_on_from_there(failures: &mut Vec<String>) {
         use crate::playbin_tests::{Server, run_until, silent_wav};
-        use std::time::Duration;
         let server = Server::start(silent_wav(60));
         let client = subsonic::Client::new(&server.url, "user", "password");
         let player = get();
@@ -2576,7 +2575,6 @@ pub(crate) mod tests {
     /// (handed to GStreamer ahead, for no gap) waits.
     pub(crate) fn offline_leaves_the_queue_and_the_track_as_they_were(failures: &mut Vec<String>) {
         use crate::playbin_tests::{Server, run_until, silent_wav};
-        use std::time::Duration;
         let server = Server::start(silent_wav(60));
         let client = subsonic::Client::new(&server.url, "user", "password");
         let player = get();
@@ -2737,7 +2735,6 @@ pub(crate) mod tests {
     /// the track plays on from what was downloaded, and the user is told.
     pub(crate) fn a_jump_offline_leaves_the_track_where_it_was(failures: &mut Vec<String>) {
         use crate::playbin_tests::{Server, run_until, silent_wav};
-        use std::time::Duration;
         let server = Server::start(silent_wav(60));
         server.set_paced(true);
         let client = subsonic::Client::new(&server.url, "user", "password");
@@ -3358,7 +3355,6 @@ pub(crate) mod tests {
     pub(crate) fn a_finished_listen_waits_for_the_server(failures: &mut Vec<String>) {
         use crate::playbin_tests::{Server, run_until, silent_wav};
         use gtk::gio::prelude::*;
-        use std::time::Duration;
         crate::settings()
             .set_boolean("report-listens", true)
             .expect("report-listens cannot be set");
@@ -3402,7 +3398,6 @@ pub(crate) mod tests {
     pub(crate) fn a_finished_listen_waits_while_a_proxy_has_no_server(failures: &mut Vec<String>) {
         use crate::playbin_tests::{Server, run_until, silent_wav};
         use gtk::gio::prelude::*;
-        use std::time::Duration;
         crate::settings()
             .set_boolean("report-listens", true)
             .expect("report-listens cannot be set");
@@ -3437,7 +3432,6 @@ pub(crate) mod tests {
     pub(crate) fn repeat_keeps_endless_radio_out(failures: &mut Vec<String>) {
         use crate::playbin_tests::{Server, run_until, silent_wav};
         use gtk::gio::prelude::*;
-        use std::time::Duration;
         let repeat = |mode: &str| {
             crate::settings()
                 .set_string("repeat", mode)
@@ -3518,7 +3512,6 @@ pub(crate) mod tests {
         failures: &mut Vec<String>,
     ) {
         use crate::playbin_tests::{run_until, silent_wav, tls};
-        use std::time::Duration;
         let secure = tls::Server::https(&certificates.self_signed("secure"));
         let plain = tls::Server::http();
         plain.set_sound(silent_wav(4));
@@ -3554,7 +3547,6 @@ pub(crate) mod tests {
         failures: &mut Vec<String>,
     ) {
         use crate::playbin_tests::{run_until, silent_wav, tls};
-        use std::time::Duration;
         let first = certificates.self_signed("first");
         let server = tls::Server::https(&first);
         server.set_sound(silent_wav(4));
@@ -3601,7 +3593,6 @@ pub(crate) mod tests {
     pub(crate) fn what_is_done_while_endless_radio_waits_counts(failures: &mut Vec<String>) {
         use crate::playbin_tests::{Server, run_until, silent_wav};
         use gtk::gio::prelude::*;
-        use std::time::Duration;
         let server = Server::start(silent_wav(24));
         server.set_similar(&["n1", "n2"]);
         let client = subsonic::Client::new(&server.url, "user", "password");
@@ -3748,7 +3739,6 @@ pub(crate) mod tests {
     pub(crate) fn endless_radio_asks_when_the_last_track_begins(failures: &mut Vec<String>) {
         use crate::playbin_tests::{Server, run_until, silent_wav};
         use gtk::gio::prelude::*;
-        use std::time::Duration;
         let radio = |on: bool| {
             crate::settings()
                 .set_boolean("endless-radio", on)
@@ -3882,7 +3872,6 @@ pub(crate) mod tests {
     pub(crate) fn a_listen_goes_on_after_a_failed_stream(failures: &mut Vec<String>) {
         use crate::playbin_tests::{Server, run_until, silent_wav};
         use gtk::gio::prelude::*;
-        use std::time::Duration;
         crate::settings()
             .set_boolean("report-listens", true)
             .expect("report-listens cannot be set");

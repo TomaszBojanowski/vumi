@@ -853,7 +853,6 @@ pub struct ArtistIndexes {
 
 #[derive(Deserialize)]
 pub struct ArtistIndex {
-    pub name: String,
     #[serde(default)]
     pub artist: Vec<Artist>,
 }
