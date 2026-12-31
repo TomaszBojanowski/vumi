@@ -18,12 +18,13 @@ pub(crate) fn fill_shelf(
     albums: &[&Arc<subsonic::Album>],
     client: Option<subsonic::Client>,
 ) {
-    // The same albums as now: keep the cards, so nothing blinks. They only
-    // fetch covers that were not cached, now that there may be a client.
+    // The same albums as now: keep the cards, so nothing blinks. Only what
+    // has changed does, and covers that were not cached are fetched, now that
+    // there may be a client.
     let ids: Vec<String> = albums.iter().map(|a| a.id.clone()).collect();
     if *shown.borrow() == ids {
-        if let Some(client) = &client {
-            for_each_card(row, |card| card.retry_cover(client.clone()));
+        for (card, album) in cards(row).iter().zip(albums) {
+            card.set_album(album, client.clone());
         }
         return;
     }
@@ -55,19 +56,20 @@ fn album_button(album: &Arc<subsonic::Album>, client: Option<subsonic::Client>) 
     button
 }
 
-/// Calls `f` with every album card in `row`.
-fn for_each_card(row: &gtk::Box, f: impl Fn(&AlbumCard)) {
+/// The album cards in `row`, in order.
+fn cards(row: &gtk::Box) -> Vec<AlbumCard> {
+    let mut cards = Vec::new();
     let mut child = row.first_child();
     while let Some(button) = child {
-        if let Some(card) = button
-            .downcast_ref::<gtk::Button>()
-            .and_then(|b| b.child())
-            .and_downcast::<AlbumCard>()
-        {
-            f(&card);
-        }
+        cards.extend(
+            button
+                .downcast_ref::<gtk::Button>()
+                .and_then(|b| b.child())
+                .and_downcast::<AlbumCard>(),
+        );
         child = button.next_sibling();
     }
+    cards
 }
 
 /// Adds the ‹ › pair to `place`, the same on every shelf: flat round buttons
@@ -311,11 +313,29 @@ impl LazyRow {
         inner.set_window(window);
     }
 
+    /// The same albums (album_ids) as the library has them now: the cards stay
+    /// where they are.
+    pub(crate) fn update_albums(
+        &self,
+        albums: Vec<Arc<subsonic::Album>>,
+        client: Option<subsonic::Client>,
+    ) {
+        let inner = &self.0;
+        for (card, album) in cards(&inner.row)
+            .iter()
+            .zip(&albums[inner.window.get().0..])
+        {
+            card.set_album(album, client.clone());
+        }
+        inner.albums.replace(albums);
+        inner.client.replace(client);
+    }
+
     /// Called once the app is connected: the built cards fetch the covers
     /// they could not get before.
     pub(crate) fn retry_covers(&self, client: subsonic::Client) {
-        self.0.client.replace(Some(client.clone()));
-        for_each_card(&self.0.row, |card| card.retry_cover(client.clone()));
+        let albums = self.0.albums.borrow().clone();
+        self.update_albums(albums, Some(client));
     }
 
     /// Empties the row and scrolls it back to its start.

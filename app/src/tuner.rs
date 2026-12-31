@@ -309,8 +309,8 @@ impl Tuner {
     }
 
     /// The albums of the year chosen in the hidden row, then the stack shows
-    /// it: crossfading with `animate`, at once otherwise. The same albums
-    /// stay as they are; their cards only fetch the covers they lack.
+    /// it: crossfading with `animate`, at once otherwise. The cards of the
+    /// same albums stay; they only follow what has changed.
     fn show_row(&self, animate: bool) {
         let imp = self.imp();
         let Some(year) = self.year() else {
@@ -325,10 +325,8 @@ impl Tuner {
         let ids: Vec<String> = albums.iter().map(|album| album.id.clone()).collect();
         let shown = self.row(self.shown_index());
         if imp.shown_year.get() == Some(year) && shown.album_ids() == ids {
-            if let Some(client) = client {
-                shown.retry_covers(client);
-            }
             self.show_tint(albums.first());
+            shown.update_albums(albums, client);
             return;
         }
         imp.shown_year.set(Some(year));

@@ -42,8 +42,7 @@ mod imp {
         pub artist: gtk::TemplateChild<gtk::Label>,
         #[template_child]
         pub play_button: gtk::TemplateChild<gtk::Button>,
-        /// The cover's id, and whether it is on screen (to fetch it again once
-        /// the app is connected).
+        /// The cover's id, and whether it is on screen.
         pub cover_id: RefCell<Option<String>>,
         pub cover_shown: Cell<bool>,
         /// The state shown, so an unchanged one is not set again.
@@ -84,7 +83,8 @@ impl ContinueTile {
         glib::Object::new()
     }
 
-    /// The album's name, artist and cover.
+    /// The album's name, artist and cover; the cover on screen stays if it is
+    /// the album's still.
     pub(crate) fn set_album(&self, album: &subsonic::Album, client: Option<subsonic::Client>) {
         let imp = self.imp();
         imp.title.set_label(&album.name);
@@ -98,28 +98,22 @@ impl ContinueTile {
         };
         imp.tile_button
             .update_property(&[gtk::accessible::Property::Label(&name)]);
-        imp.cover_id.replace(album.cover_art.clone());
-        if let Some(id) = album.cover_art.clone() {
-            self.load_cover(client, id);
-        }
-    }
-
-    /// Called once the app is connected: fetch the cover if it is not there.
-    pub(crate) fn retry_cover(&self, client: subsonic::Client) {
-        let imp = self.imp();
-        if imp.cover_shown.get() {
+        if imp.cover_shown.get() && *imp.cover_id.borrow() == album.cover_art {
             return;
         }
-        let id = imp.cover_id.borrow().clone();
-        if let Some(id) = id {
-            self.load_cover(Some(client), id);
-        }
-    }
-
-    fn load_cover(&self, client: Option<subsonic::Client>, id: String) {
-        covers::load_for(self, client, id, |tile, texture| {
-            tile.imp().cover.set_texture(texture.as_ref());
-            tile.imp().cover_shown.set(texture.is_some());
+        imp.cover_shown.set(false);
+        imp.cover_id.replace(album.cover_art.clone());
+        let Some(id) = album.cover_art.clone() else {
+            imp.cover.set_texture(None);
+            return;
+        };
+        covers::load_for(self, client, id.clone(), move |tile, texture| {
+            let imp = tile.imp();
+            // The album may have another cover by now.
+            if imp.cover_id.borrow().as_deref() == Some(id.as_str()) {
+                imp.cover.set_texture(texture.as_ref());
+                imp.cover_shown.set(texture.is_some());
+            }
         });
     }
 

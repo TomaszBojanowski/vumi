@@ -218,6 +218,10 @@ const SCENARIOS: &[Scenario] = &[
         continue_listening_is_there_without_a_connection,
     ),
     (
+        "Start shows an album's new title and cover",
+        start_shows_an_albums_new_title_and_cover,
+    ),
+    (
         "the Favorites covers missed before are asked for again",
         favorites_ask_again_for_missed_covers,
     ),
@@ -2597,6 +2601,47 @@ fn continue_listening_is_there_without_a_connection() -> Outcome {
     window.destroy();
     check(shown, "no tile")?;
     check(gone, "the tile stays after Log Out")
+}
+
+fn start_shows_an_albums_new_title_and_cover() -> Outcome {
+    let music = Music::start(&[]);
+    let history = vec![("al".to_string(), "s1".to_string(), 5u32)];
+    let _ = crate::settings().set_value("played-albums", &history.to_variant());
+    let (window, main) = synced_view(&music)?;
+    main.imp().views.set_visible_child_name("start");
+    let page = main.imp().start_page.get();
+    let account = music.client().server_key();
+    // On the shelf of new albums, in the row of its year, in Continue Listening.
+    let shown = || -> Vec<(String, Option<String>)> {
+        let cards = all(&page, &|widget| widget.is::<AlbumCard>());
+        let cards = cards.into_iter().filter_map(|card| card.downcast().ok());
+        let mut shown: Vec<_> = cards
+            .map(|card: AlbumCard| (title(&card), card.imp().cover_id.borrow().clone()))
+            .collect();
+        for (_, tile) in page.imp().tiles.borrow().iter() {
+            let imp = tile.imp();
+            shown.push((imp.title.label().into(), imp.cover_id.borrow().clone()));
+        }
+        shown
+    };
+    let update = |name: &str, cover: &str| {
+        let album = subsonic::Album {
+            name: name.into(),
+            cover_art: Some(cover.into()),
+            year: Some(2001),
+            created: Some("2026-01-01".into()),
+            ..album()
+        };
+        page.update(&[Arc::new(album)], &account, None);
+        let wanted = vec![(name.to_owned(), Some(cover.to_owned())); 3];
+        run_until(Duration::from_secs(2), || shown() == wanted)
+    };
+    let first = update("Draft", "old");
+    let then = update("Finished", "new");
+    let shown = shown();
+    window.destroy();
+    check(first, "the album is not there three times")?;
+    check(then, format!("after a sync: {shown:?}"))
 }
 
 fn favorites_ask_again_for_missed_covers() -> Outcome {

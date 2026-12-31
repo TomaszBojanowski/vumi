@@ -342,10 +342,10 @@ impl StartPage {
                 tile.take_keyboard(round);
             }
             imp.tiles.replace(made);
-        } else if let Some(client) = &client {
-            // The same tiles: covers not on disk before can be fetched now.
-            for (_, tile) in imp.tiles.borrow().iter() {
-                tile.retry_cover(client.clone());
+        } else {
+            // The same tiles: what has changed, and covers not on disk before.
+            for ((album, _), (_, tile)) in tiles.iter().zip(imp.tiles.borrow().iter()) {
+                tile.set_album(album, client.clone());
             }
         }
 
