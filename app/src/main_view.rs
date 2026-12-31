@@ -1225,6 +1225,9 @@ impl MainView {
         if back_to::<ArtistPage>(&nav, |page| page.artist_id() == id) {
             return;
         }
+        // The client stays when the connection is lost.
+        let online = |_: &subsonic::Client| !crate::reconnect::is_offline();
+        let client = client.filter(online);
         if client.is_some() {
             nav.push(&ArtistPage::new(id, name, client, LocalArtist::default()));
             return;
@@ -1254,7 +1257,7 @@ impl MainView {
             if !back_to::<ArtistPage>(&nav, |page| page.artist_id() == id) {
                 let local = view.local_artist(&id, &with_songs);
                 // The connection may have come during the read.
-                let client = view.imp().client.borrow().clone();
+                let client = view.client().filter(online);
                 nav.push(&ArtistPage::new(&id, &name, client, local));
             }
         });
