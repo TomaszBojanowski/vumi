@@ -1431,7 +1431,7 @@ fn disc_titles(album: &subsonic::AlbumWithSongs) -> Vec<(u32, String)> {
 fn same_album(local: &subsonic::AlbumWithSongs, server: &subsonic::AlbumWithSongs) -> bool {
     local.name == server.name
         && local.artist == server.artist
-        && local.starred == server.starred
+        && local.starred.is_some() == server.starred.is_some()
         && local.artist_id == server.artist_id
         // The local copy has no disc titles.
         && disc_titles(server).is_empty()
@@ -1439,16 +1439,18 @@ fn same_album(local: &subsonic::AlbumWithSongs, server: &subsonic::AlbumWithSong
         && local.song.iter().zip(&server.song).all(|(a, b)| same_song(a, b))
 }
 
-/// Every field of the two songs but the cover id: the ids too, which "Go to
-/// Artist" uses. The server gives a song a new cover id now and then without
-/// a new scan, and the light sync keeps the old one; the page never shows a
-/// song's own cover, and the old id gives the same picture.
+/// Every field of the two songs but the cover id and the date of the star: the
+/// ids too, which "Go to Artist" uses. The server gives a song a new cover id
+/// now and then without a new scan, and the light sync keeps the old one; the
+/// page never shows a song's own cover, and the old id gives the same picture.
+/// A star given in Vumi has a date of its own until the next sync.
 fn same_song(local: &subsonic::Song, server: &subsonic::Song) -> bool {
-    let without_cover = |song: &subsonic::Song| subsonic::Song {
+    let shown = |song: &subsonic::Song| subsonic::Song {
         cover_art: None,
+        starred: None,
         ..song.clone()
     };
-    without_cover(local) == without_cover(server)
+    shown(local) == shown(server) && local.starred.is_some() == server.starred.is_some()
 }
 
 /// Opens an album page on `nav`. The album's songs are read from the local
@@ -1605,6 +1607,23 @@ mod tests {
         let mut renamed = song("2");
         renamed.album = Some("Album (Remastered)".into());
         assert!(!same_album(&local, &album(vec![song("1"), renamed])));
+    }
+
+    #[test]
+    fn a_star_with_another_date_is_no_change() {
+        // Vumi keeps its own date of a star until the next sync.
+        let starred = |date: &str| {
+            let song = subsonic::Song {
+                starred: Some(date.into()),
+                ..song("1")
+            };
+            subsonic::AlbumWithSongs {
+                starred: Some(date.into()),
+                ..album(vec![song])
+            }
+        };
+        assert!(same_album(&starred("2026-01-01"), &starred("2026-01-02")));
+        assert!(!same_album(&starred("2026-01-01"), &album(vec![song("1")])));
     }
 
     #[test]
