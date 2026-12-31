@@ -222,7 +222,9 @@ impl ArtistPage {
                     if e.is_connection() {
                         crate::reconnect::request_failed();
                     }
-                    // The albums shown stay when they could not be fetched again.
+                    // The albums shown stay when they could not be fetched again;
+                    // the next connection tries once more.
+                    page.imp().client.take();
                     if page.imp().albums.first_child().is_none() {
                         page.show_error(&error_message(&e));
                     }
@@ -245,7 +247,7 @@ impl ArtistPage {
 
     /// The artist's albums as cards, and the photo; without a client (offline)
     /// the covers and the photo come from the disk cache. Cards shown before
-    /// (the library's, offline) give way.
+    /// (the library's, offline) get the new albums, so the keyboard stays.
     fn show_albums(
         &self,
         albums: Vec<subsonic::Album>,
@@ -260,11 +262,18 @@ impl ArtistPage {
         imp.error_status.set_visible(false);
         imp.albums_title.set_visible(true);
         imp.albums.set_visible(true);
-        imp.albums.remove_all();
-        for album in &albums {
-            let card = AlbumCard::new();
+        for (index, album) in (0..).zip(&albums) {
+            let shown = imp.albums.child_at_index(index);
+            let card = shown.and_then(|cell| cell.child()).and_downcast();
+            let card: AlbumCard = card.unwrap_or_else(|| {
+                let card = AlbumCard::new();
+                imp.albums.append(&card);
+                card
+            });
             card.set_album(album, client.clone());
-            imp.albums.append(&card);
+        }
+        while let Some(cell) = imp.albums.child_at_index(albums.len() as i32) {
+            imp.albums.remove(&cell);
         }
 
         // The photo goes through the same disk cache as album covers.

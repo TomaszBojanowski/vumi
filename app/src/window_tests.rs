@@ -427,6 +427,14 @@ const SCENARIOS: &[Scenario] = &[
         a_page_that_waited_loads_with_the_connection,
     ),
     (
+        "an album opened offline keeps its place and the keyboard",
+        an_album_opened_offline_keeps_its_place,
+    ),
+    (
+        "an artist opened offline keeps the keyboard on its card",
+        an_artist_opened_offline_keeps_the_keyboard,
+    ),
+    (
         "a change of downloads leaves the next account alone",
         crate::downloads::tests::a_change_leaves_the_next_account_alone,
     ),
@@ -625,18 +633,20 @@ fn answer(mut stream: TcpStream, state: &Mutex<State>) {
         ),
         "getAlbum" => {
             let (id, songs) = match all("id").first().map(String::as_str) {
-                Some("al2") => ("al2", ["t1", "t2"]),
-                _ => ("al", ["s1", "s2"]),
+                Some("al2") => ("al2", vec!["t1".into(), "t2".into()]),
+                Some("long") => ("long", long_album()),
+                _ => ("al", vec!["s1".into(), "s2".into()]),
             };
             format!(
                 r#","album":{{{},"song":[{}]}}"#,
                 album(id),
-                songs_json(&songs.map(String::from))
+                songs_json(&songs)
             )
         }
         "getArtist" => format!(
-            r#","artist":{{"id":"ar","name":"Artist","albumCount":1,"album":[{{{}}}]}}"#,
-            album("al")
+            r#","artist":{{"id":"ar","name":"Artist","albumCount":2,"album":[{{{}}},{{{}}}]}}"#,
+            album("al"),
+            album("al2")
         ),
         "getAlbumList2" => format!(
             r#","albumList2":{{"album":[{{{}}},{{{}}}]}}"#,
@@ -691,6 +701,11 @@ fn songs_json(ids: &[String], genres: fn(&str) -> &'static [&'static str]) -> St
         })
         .collect::<Vec<_>>()
         .join(",")
+}
+
+/// The songs of the album "long".
+fn long_album() -> Vec<String> {
+    (0..60).map(|n| format!("long{n}")).collect()
 }
 
 thread_local! {
@@ -5248,4 +5263,83 @@ fn a_page_that_waited_loads_with_the_connection() -> Outcome {
         )?;
     }
     Ok(())
+}
+
+/// The songs of the album "long".
+fn long_songs(music: &Music) -> Vec<subsonic::Song> {
+    let client = music.client();
+    let album = crate::runtime().block_on(async move { client.album("long").await });
+    album.expect("the album").song
+}
+
+fn an_album_opened_offline_keeps_its_place() -> Outcome {
+    let music = Music::start(&[]);
+    let album = subsonic::Album {
+        id: "long".into(),
+        name: "Album long".into(),
+        artist: Some("Artist".into()),
+        artist_id: Some("ar".into()),
+        ..Default::default()
+    };
+    let page = crate::album_page::AlbumPage::new(&album, None, long_songs(&music));
+    let nav = adw::NavigationView::new();
+    let window = window(&nav);
+    nav.push(&page);
+    let rows = || page.imp().rows.borrow().len();
+    check(run_until(LONG, || rows() == 60), "not all rows")?;
+    run_until(Duration::from_millis(500), || false);
+    let row = |index: usize| {
+        let rows = all(&page, &|widget| widget.has_css_class("track"));
+        rows.get(index).cloned().ok_or("no row")
+    };
+    row(40)?.grab_focus();
+    press(gdk::Key::Down);
+    let place = page.imp().scroller.vadjustment();
+    let at = |index: usize| row(index).map(|row| row.has_focus());
+    // Scrolled on with the mouse, the row with the keyboard still in view.
+    place.set_value(place.value() - 60.0);
+    run_until(Duration::from_millis(200), || false);
+    let before = place.value();
+    check(at(41)? && before > 500.0, format!("the start: {before}"))?;
+
+    page.set_client(music.client());
+    run_until(Duration::from_millis(1000), || false);
+    let (after, keyboard) = (place.value(), at(41)?);
+    let (rows, connected) = (rows(), page.imp().client.borrow().is_some());
+    window.destroy();
+    check(rows == 60 && connected, format!("{rows} rows"))?;
+    check(keyboard, "the keyboard is lost")?;
+    check(
+        after == before,
+        format!("scrolled from {before} to {after}"),
+    )
+}
+
+fn an_artist_opened_offline_keeps_the_keyboard() -> Outcome {
+    let music = Music::start(&[]);
+    let local = LocalArtist {
+        albums: vec![album(), album()],
+        picture: None,
+    };
+    let page = ArtistPage::new("ar", "Artist", None, local);
+    let nav = adw::NavigationView::new();
+    let window = window(&nav);
+    nav.push(&page);
+    let card = || page.imp().albums.last_child();
+    run_until(LONG, || card().is_some_and(|card| card.is_mapped()));
+    let before = card().ok_or("no card")?;
+    tab_to(&window, &before)?;
+    // Gone again before it has answered.
+    music.set(|state| state.down = |_| true);
+    page.set_client(music.client());
+    run_until(Duration::from_millis(500), || false);
+    music.set(|state| state.down = |_| false);
+    page.set_client(music.client());
+    let shown = || page.imp().album_list.borrow().first().cloned();
+    let loaded = run_until(LONG, || shown().is_some_and(|album| album.year.is_some()));
+    run_until(Duration::from_millis(200), || false);
+    let keyboard = card().is_some_and(|card| card.has_focus());
+    window.destroy();
+    check(loaded, "the server's albums did not come")?;
+    check(keyboard, "the keyboard is lost")
 }

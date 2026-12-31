@@ -426,7 +426,19 @@ impl AlbumPage {
         }
         let hidden_composer = dominant.map(|(key, _)| key);
 
-        // The rows start over (a refresh); batches of an older call stop by themselves.
+        // The rows start over (a refresh); batches of an older call stop by
+        // themselves. The page keeps its place, and the keyboard its row.
+        let focus = self.root().and_then(|root| root.focus());
+        let focused = focus.and_then(|focus| {
+            let rows = imp.rows.borrow();
+            rows.iter()
+                .position(|track| focus == track.row || focus.is_ancestor(&track.row))
+        });
+        let first = if focused.is_some() || imp.scroller.vadjustment().value() > 0.0 {
+            ROW_BATCH.max(imp.rows.borrow().len())
+        } else {
+            ROW_BATCH
+        };
         while let Some(child) = imp.tracks.first_child() {
             imp.tracks.remove(&child);
         }
@@ -446,7 +458,7 @@ impl AlbumPage {
         });
         // The first screenful now, so the page slides in filled; the rest once
         // the slide-in is over, a few rows a frame, so no frame waits long.
-        if self.build_rows(&builder, ROW_BATCH) {
+        if self.build_rows(&builder, first) {
             self.after_shown(move |page| {
                 page.add_tick_callback(move |page, _| {
                     let more = page.build_rows(&builder, ROW_BATCH_LATER);
@@ -458,6 +470,15 @@ impl AlbumPage {
                     }
                 });
             });
+        }
+        let row = focused.and_then(|index| Some(imp.rows.borrow().get(index)?.row.clone()));
+        if let Some(row) = row
+            && let Some(view) = imp.scroller.child().and_downcast::<gtk::Viewport>()
+        {
+            // The new row has no place yet: scrolling to it would go to the top.
+            view.set_scroll_to_focus(false);
+            row.grab_focus();
+            view.set_scroll_to_focus(true);
         }
         self.mark_playing();
 
