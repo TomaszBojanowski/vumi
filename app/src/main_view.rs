@@ -2063,7 +2063,8 @@ impl MainView {
             1
         };
 
-        // The keyboard stays on its card, or on the button in it.
+        // The keyboard stays on its playlist (each card is named by the id),
+        // or on the button in it.
         let cards = || {
             let first = imp.playlists_grid.first_child();
             std::iter::successors(first, |card| card.next_sibling())
@@ -2071,8 +2072,9 @@ impl MainView {
         let focus = self.root().and_then(|root| root.focus());
         let keyboard = focus.filter(|focus| focus.has_visible_focus());
         let keyboard = keyboard.and_then(|focus| {
-            let on = |card: gtk::Widget| card == focus || focus.is_ancestor(&card);
-            Some((cards().position(on)?, focus.has_css_class("playlist-play")))
+            let on = |card: &gtk::Widget| *card == focus || focus.is_ancestor(card);
+            let id = cards().find(|card| on(card))?.widget_name();
+            Some((id, focus.has_css_class("playlist-play")))
         });
         while let Some(child) = imp.playlists_grid.first_child() {
             imp.playlists_grid.remove(&child);
@@ -2219,6 +2221,7 @@ impl MainView {
                     }
                 });
             }
+            card.set_widget_name(&playlist.id);
             imp.playlists_grid.attach(
                 &card,
                 (index % columns) as i32,
@@ -2227,8 +2230,8 @@ impl MainView {
                 1,
             );
         }
-        if let Some((at, on_play)) = keyboard
-            && let Some(card) = cards().nth(at)
+        if let Some((id, on_play)) = keyboard
+            && let Some(card) = cards().find(|card| card.widget_name() == id)
         {
             let play = card.first_child().and_then(|row| row.last_child());
             play.filter(|_| on_play).unwrap_or(card).grab_focus();

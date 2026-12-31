@@ -443,6 +443,8 @@ struct State {
     /// The server no longer has these songs.
     gone_songs: &'static [&'static str],
     playlist_gone: bool,
+    /// Another playlist comes before it.
+    playlist_before: bool,
     /// When the last scan ended; None: the server does not tell.
     scanned: Option<u32>,
     /// How many covers were asked for.
@@ -466,6 +468,7 @@ impl Music {
                 comment: "",
                 gone_songs: &[],
                 playlist_gone: false,
+                playlist_before: false,
                 scanned: None,
                 covers: 0,
                 similar: false,
@@ -600,7 +603,12 @@ fn answer(mut stream: TcpStream, state: &Mutex<State>) {
         }
         "getPlaylists" if state.playlist_gone => r#","playlists":{}"#.to_owned(),
         "getPlaylists" => format!(
-            r#","playlists":{{"playlist":[{{"id":"p","name":"Evening","owner":"user","songCount":{}}}]}}"#,
+            r#","playlists":{{"playlist":[{}{{"id":"p","name":"Evening","owner":"user","songCount":{}}}]}}"#,
+            if state.playlist_before {
+                r#"{"id":"c","name":"Calm","owner":"user","songCount":1},"#
+            } else {
+                ""
+            },
             state.playlist.len()
         ),
         "getAlbum" => {
@@ -2889,10 +2897,11 @@ fn the_keyboard_stays_on_its_playlist() -> Outcome {
     let (window, main) = synced_view(&music)?;
     main.imp().views.set_visible_child_name("playlists");
     let grid = main.imp().playlists_grid.get();
-    let card = || grid.first_child();
+    // "Evening", the last one.
+    let card = || grid.last_child();
     check(run_until(LONG, || card().is_some()), "no playlist")?;
     window.set_focus_visible(true);
-    let play = || button(&grid, "Play");
+    let play = || button(&card().ok_or("no card")?, "Play");
     for on_play in [false, true] {
         let before = card();
         if on_play {
@@ -2900,8 +2909,11 @@ fn the_keyboard_stays_on_its_playlist() -> Outcome {
         } else {
             before.as_ref().ok_or("no card")?.grab_focus();
         }
-        // The server tells a change.
-        music.set(|state| state.playlist.push("s2".into()));
+        // The server tells a change: more songs, another playlist before it.
+        music.set(|state| {
+            state.playlist.push("s2".into());
+            state.playlist_before = on_play;
+        });
         main.sync_playlists();
         check(run_until(LONG, || card() != before), "nothing new")?;
         let wanted = if on_play {
