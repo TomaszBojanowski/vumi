@@ -91,11 +91,7 @@ impl ContinueTile {
         let artist = album.artist.as_deref().unwrap_or_default();
         imp.artist.set_label(artist);
         // Read out as "title, artist", like the rows of songs.
-        let name = if artist.is_empty() {
-            album.name.clone()
-        } else {
-            format!("{}, {artist}", album.name)
-        };
+        let name = crate::a11y::join([album.name.as_str(), artist]);
         imp.tile_button
             .update_property(&[gtk::accessible::Property::Label(&name)]);
         if imp.cover_shown.get() && *imp.cover_id.borrow() == album.cover_art {
