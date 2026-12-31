@@ -329,15 +329,13 @@ pub(crate) fn mark_synced(server: &str, last_scan: Option<&str>) -> rusqlite::Re
 /// `server` (scan_to_store), if any that brought the genres too.
 pub(crate) fn last_scan(server: &str) -> rusqlite::Result<Option<String>> {
     with_connection(|conn| {
-        let stored = conn.query_row(
+        conn.query_row(
             "SELECT last_scan FROM sync_state WHERE server = ?1 AND with_genres",
             params![server],
             |row| row.get(0),
-        );
-        match stored {
-            Err(rusqlite::Error::QueryReturnedNoRows) => Ok(None),
-            other => other,
-        }
+        )
+        .optional()
+        .map(Option::flatten)
     })
 }
 
@@ -974,10 +972,7 @@ pub(crate) struct SearchResults {
 /// First the songs that start with the searched text, then the best matches.
 pub(crate) fn search(server: &str, query: &str, limit: usize) -> rusqlite::Result<SearchResults> {
     let Some(fts) = fts_query(query) else {
-        return Ok(SearchResults {
-            album_ids: Vec::new(),
-            songs: Vec::new(),
-        });
+        return Ok(SearchResults::default());
     };
     with_connection(|conn| search_with(conn, server, &fts, &fold(query.trim()), limit))
 }

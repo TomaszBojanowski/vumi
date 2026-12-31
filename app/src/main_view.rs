@@ -569,13 +569,9 @@ impl MainView {
             if *view.imp().server.borrow() != account || view.imp().synced.get() {
                 return;
             }
-            match result {
-                Ok(Ok(albums)) if !albums.is_empty() => {
-                    view.show_albums(albums.into_iter().map(Arc::new).collect())
-                }
-                Ok(Ok(_)) => {}
-                Ok(Err(e)) => eprintln!("Could not read the library database: {e}"),
-                Err(_) => {}
+            let albums = library::or_log(result).unwrap_or_default();
+            if !albums.is_empty() {
+                view.show_albums(albums.into_iter().map(Arc::new).collect())
             }
         });
     }
@@ -1246,14 +1242,7 @@ impl MainView {
             let Some(view) = view.upgrade() else {
                 return;
             };
-            let with_songs = match result {
-                Ok(Ok(albums)) => albums,
-                Ok(Err(e)) => {
-                    eprintln!("Could not read the library database: {e}");
-                    Vec::new()
-                }
-                Err(_) => Vec::new(),
-            };
+            let with_songs = library::or_log(result).unwrap_or_default();
             // Opened meanwhile (a second click): once is enough.
             if !back_to::<ArtistPage>(&nav, |page| page.artist_id() == id) {
                 let local = view.local_artist(&id, &with_songs);
