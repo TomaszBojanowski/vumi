@@ -115,8 +115,19 @@ pub(crate) fn connect_arrows(scroll: &gtk::ScrolledWindow, prev: &gtk::Button, n
             let opacity = if overflow { 1.0 } else { 0.0 };
             prev.set_opacity(opacity);
             next.set_opacity(opacity);
-            prev.set_sensitive(overflow && adj.value() > adj.lower() + 1.0);
-            next.set_sensitive(overflow && adj.value() < end - 1.0);
+            let back = overflow && adj.value() > adj.lower() + 1.0;
+            let on = overflow && adj.value() < end - 1.0;
+            // At an end of the row the keyboard goes to the arrow that leads
+            // back.
+            for (arrow, leads, other, other_leads) in
+                [(&prev, back, &next, on), (&next, on, &prev, back)]
+            {
+                if arrow.has_focus() && !leads && other_leads {
+                    other.set_sensitive(true);
+                    other.grab_focus();
+                }
+                arrow.set_sensitive(leads);
+            }
         }
     };
     adj.connect_value_changed(update.clone());

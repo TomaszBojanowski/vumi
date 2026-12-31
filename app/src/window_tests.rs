@@ -239,6 +239,10 @@ const SCENARIOS: &[Scenario] = &[
         similar_albums_are_asked_for_again,
     ),
     (
+        "the arrows of a shelf keep the keyboard focus at its end",
+        the_shelf_arrows_keep_the_keyboard_focus,
+    ),
+    (
         "an open playlist follows its name and comment",
         an_open_playlist_follows_its_name_and_comment,
     ),
@@ -2747,6 +2751,50 @@ fn similar_albums_are_asked_for_again() -> Outcome {
     player.reset();
     window.destroy();
     check(asked, "not asked again")
+}
+
+fn the_shelf_arrows_keep_the_keyboard_focus() -> Outcome {
+    let albums: Vec<_> = (0..12)
+        .map(|n| {
+            Arc::new(subsonic::Album {
+                id: format!("a{n}"),
+                ..album()
+            })
+        })
+        .collect();
+    let row = gtk::Box::builder().spacing(12).build();
+    let albums: Vec<_> = albums.iter().collect();
+    crate::shelf::fill_shelf(&row, &RefCell::default(), &albums, None);
+    let scroll = gtk::ScrolledWindow::builder()
+        .vscrollbar_policy(gtk::PolicyType::Never)
+        .child(&row)
+        .build();
+    let content = gtk::Box::new(gtk::Orientation::Vertical, 6);
+    let place = gtk::Box::default();
+    let (back, on) = crate::shelf::add_arrows(&place, "Back", "On");
+    content.append(&place);
+    content.append(&scroll);
+    crate::shelf::connect_arrows(&scroll, &back, &on);
+    let window = window(&content);
+    check(run_until(LONG, || on.is_sensitive()), "the shelf fits")?;
+    for (arrow, other) in [(&on, &back), (&back, &on)] {
+        arrow.grab_focus();
+        let end = run_until(LONG, || {
+            if arrow.is_sensitive() {
+                arrow.emit_clicked();
+            }
+            run_until(Duration::from_millis(300), || false);
+            !arrow.is_sensitive()
+        });
+        check(end, "the shelf has no end")?;
+        let focus = focus(&window);
+        check(
+            focus.as_ref() == Some(other.upcast_ref()),
+            format!("the focus went to {focus:?}"),
+        )?;
+    }
+    window.destroy();
+    Ok(())
 }
 
 fn clear_works_before_any_cover_was_saved() -> Outcome {
