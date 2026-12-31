@@ -306,6 +306,8 @@ mod tests {
         // Slow at both ends, fast in the middle.
         assert!(ease_in_out(0.1) < 0.1 && ease_in_out(0.9) > 0.9);
         assert!((ease_in_out(0.25) + ease_in_out(0.75) - 1.0).abs() < 1e-9);
+        // cubic-bezier(0.42, 0, 0.58, 1), solved for a quarter of the time.
+        assert!((ease_in_out(0.25) - 0.1292).abs() < 1e-3);
     }
 
     #[test]

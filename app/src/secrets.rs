@@ -178,8 +178,20 @@ mod tests {
     #[test]
     fn the_right_key_the_second_time_keeps_the_file() {
         let path = saved("right");
+        let other = attributes("server", "other");
+        let open = || UnlockedKeyring::load(&path, Some(Secret::text(OLD_KEY)));
+        runtime().block_on(async {
+            let keyring = open().await.unwrap();
+            keyring
+                .create_item("other", &other, "other", true)
+                .await
+                .unwrap();
+        });
         save(&path, OLD_KEY).unwrap();
         assert_eq!(passwords(&path, OLD_KEY), ["new"]);
+        // The password of another account is still there.
+        let kept = runtime().block_on(async { open().await.unwrap().search_items(&other).await });
+        assert_eq!(kept.unwrap().len(), 1);
         std::fs::remove_dir_all(path.parent().unwrap()).unwrap();
     }
 }

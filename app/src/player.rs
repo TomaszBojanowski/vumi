@@ -3369,19 +3369,24 @@ pub(crate) mod tests {
         server.set_up(false);
         run_until(long, || player.position_secs().unwrap_or(0.0) >= 14.0);
         let kept = unsent();
+        // The time is that of the start of the track, 14 s ago.
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH);
+        let now = now.map_or(0, |now| now.as_millis() as i64);
+        let ago = kept.first().map_or(0, |(_, _, time)| (now - time) / 1000);
         let sent_offline = submissions(&server, "l1");
         server.set_up(true);
         send_unsent_listens(client.clone());
         let sent = run_until(Duration::from_secs(5), || {
             submissions(&server, "l1") == 1 && unsent().is_empty()
         });
+        let time = kept.first().map_or(0, |(_, _, time)| *time);
         let time = server
             .requests()
             .iter()
-            .any(|r| r.contains("id=l1&") && r.contains("&time="));
-        if kept.len() != 1 || sent_offline != 0 || !sent || !time {
+            .any(|r| r.contains("id=l1&") && r.contains(&format!("&time={time}")));
+        if kept.len() != 1 || !(13..18).contains(&ago) || sent_offline != 0 || !sent || !time {
             failures.push(format!(
-                "a listen due offline: kept {kept:?}, sent offline {sent_offline}, sent once back {sent} ({} times, with its time {time}), left {:?}",
+                "a listen due offline: kept {kept:?} of {ago} s ago, sent offline {sent_offline}, sent once back {sent} ({} times, with its time {time}), left {:?}",
                 submissions(&server, "l1"),
                 unsent()
             ));

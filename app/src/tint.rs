@@ -332,6 +332,19 @@ mod tests {
     }
 
     #[test]
+    fn contrast_is_that_of_wcag() {
+        let white = (255.0, 255.0, 255.0);
+        for (color, expected) in [
+            ((0.0, 0.0, 0.0), 21.0),
+            ((119.0, 119.0, 119.0), 4.48),
+            ((0.0, 0.0, 255.0), 8.59),
+        ] {
+            let found = contrast(color, white);
+            assert!((found - expected).abs() < 0.01, "{color:?}: {found}");
+        }
+    }
+
+    #[test]
     fn everything_reads_on_any_cover() {
         for (dark, cover) in [true, false]
             .into_iter()

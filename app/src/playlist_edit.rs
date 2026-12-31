@@ -252,6 +252,10 @@ mod tests {
         assert_eq!(back(4, Edit::Remove(3)), ["a", "b", "c", "e"]);
         assert_eq!(back(3, Edit::Remove(0)), ["b", "c", "d", "e"]);
         assert_eq!(back(1, Edit::Remove(2)), ["a", "b", "c", "e"]);
+        // The song that came to its place goes too, or one moves there.
+        assert_eq!(back(2, Edit::Remove(2)), ["a", "b", "c", "e"]);
+        let there = Edit::Move { from: 3, to: 1 };
+        assert_eq!(back(1, there), ["a", "b", "e", "c", "d"]);
         let (down, up) = (Edit::Move { from: 0, to: 3 }, Edit::Move { from: 3, to: 0 });
         assert_eq!(back(2, down), ["b", "c", "d", "e", "a"]);
         assert_eq!(back(2, up), ["e", "a", "b", "c", "d"]);

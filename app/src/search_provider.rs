@@ -362,5 +362,10 @@ mod tests {
                 ["song:s", "Blue Song", "Artist · 1"],
             ]
         );
+        for meta in answer.child_value(0).iter() {
+            let meta = glib::VariantDict::new(Some(&meta));
+            let icon = meta.lookup_value("icon", None).expect("no icon");
+            assert!(gio::Icon::deserialize(&icon).is_some(), "{icon}");
+        }
     }
 }
