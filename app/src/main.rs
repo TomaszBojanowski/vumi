@@ -365,6 +365,11 @@ fn show_playback_errors(toasts: &adw::ToastOverlay) {
         };
         let window = toasts.root().and_downcast::<gtk::Window>();
         if let Some(window) = window.filter(|window| !window.is_visible()) {
+            let player = player::get();
+            // Playback has ended for good: keep_playing_when_closed has said it.
+            if player.failure().is_some() && !player.waits_for_server() {
+                return;
+            }
             if let Some(app) = window.application() {
                 let notification = gtk::gio::Notification::new(message);
                 app.send_notification(Some("playback-error"), &notification);
@@ -703,6 +708,7 @@ fn auto_connect(
         if main.session() != session {
             return;
         }
+        let mut refused = false;
         let to_login = match result {
             Ok(Saved::Ping {
                 client,
@@ -729,8 +735,8 @@ fn auto_connect(
                 // while Vumi was offline, say): the login page says why it
                 // is there, with the password to type again.
                 Err(e @ subsonic::Error::WrongCredentials) => {
-                    login_page.clear_password();
-                    login_page.show_error(&error_message(&e));
+                    login_page.ask_again(&error_message(&e));
+                    refused = true;
                     true
                 }
                 Err(e) => {
@@ -757,7 +763,12 @@ fn auto_connect(
             // stops and its library leaves the screen, as at Log Out. The
             // queue comes back with the account.
             resume::save_now();
-            player::get().reset();
+            let player = player::get();
+            if refused && (player.is_active() || player.is_checking() || player.waits_for_server())
+            {
+                player.password_refused();
+            }
+            player.reset();
             main.log_out();
             nav.replace(&[login_page.upcast()]);
         }

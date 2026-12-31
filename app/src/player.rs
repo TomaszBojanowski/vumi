@@ -575,6 +575,11 @@ impl Player {
                         player.server_gone();
                     }
                 }
+                Ok(Err(subsonic::Error::WrongCredentials)) => {
+                    player.password_refused();
+                    // The main view leads to the login page.
+                    crate::reconnect::server_lost();
+                }
                 _ => player.track_failed(play),
             }
         });
@@ -616,9 +621,18 @@ impl Player {
             self.open_original(play, self.pending_seek.get());
             return;
         }
+        self.stop_saying(gettext("Could not play the song"));
+    }
+
+    /// The server no longer takes the saved password: playback stops, saying so.
+    pub(crate) fn password_refused(&self) {
+        self.checking.set(false);
+        self.stop_saying(gettext("The saved password no longer works"));
+    }
+
+    fn stop_saying(&self, message: String) {
         // The queue the user started stays, to go on with the next track.
         self.undo.take();
-        let message = gettext("Could not play the song");
         self.set_state(State::Failed(message.clone()));
         self.tell(&message);
     }

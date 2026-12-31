@@ -1,7 +1,8 @@
 //! Login page: server address, username and password, with clear errors.
 //! The layout lives in login_page.blp; this file only holds the behaviour.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
+use std::time::{Duration, Instant};
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
@@ -38,6 +39,8 @@ mod imp {
         /// The server the user agreed to reach over http: asked once, also
         /// when the password has to be typed again.
         pub unencrypted: RefCell<Option<String>>,
+        /// When the server refused the saved password (ask_again).
+        pub refused: Cell<Option<Instant>>,
     }
 
     #[glib::object_subclass]
@@ -66,6 +69,10 @@ glib::wrapper! {
         @extends adw::NavigationPage, gtk::Widget,
         @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget;
 }
+
+/// After a few logins with a wrong password Navidrome refuses the right one too,
+/// for as long as this.
+const LOGIN_PAUSE: Duration = Duration::from_secs(20);
 
 impl LoginPage {
     pub(crate) fn new(
@@ -116,6 +123,14 @@ impl LoginPage {
         imp.error_label.set_visible(true);
     }
 
+    /// The server refused the saved password: why the page is there, and the
+    /// password to type again.
+    pub(crate) fn ask_again(&self, message: &str) {
+        self.clear_password();
+        self.show_error(message);
+        self.imp().refused.set(Some(Instant::now()));
+    }
+
     fn try_connect(&self, nav: &adw::NavigationView, main: &MainView) {
         let imp = self.imp();
         let url = imp.url_row.text().to_string();
@@ -144,12 +159,20 @@ impl LoginPage {
             };
             let client = server.client(&user, &password);
             let url = server.address;
-            let result = runtime()
-                .spawn({
-                    let client = client.clone();
-                    async move { client.ping().await }
-                })
-                .await;
+            let ping = || {
+                let client = client.clone();
+                runtime().spawn(async move { client.ping().await })
+            };
+            let mut result = ping().await;
+            // Everything Vumi asked with the old password counts against the
+            // new one: refused at first, it gets another try.
+            if let Ok(Err(subsonic::Error::WrongCredentials)) = result
+                && let Some(refused) = page.imp().refused.take()
+                && let Some(pause) = LOGIN_PAUSE.checked_sub(refused.elapsed())
+            {
+                glib::timeout_future(pause).await;
+                result = ping().await;
+            }
 
             page.set_busy(false);
             give_focus_back();

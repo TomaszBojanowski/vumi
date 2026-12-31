@@ -435,6 +435,18 @@ const SCENARIOS: &[Scenario] = &[
         an_artist_opened_offline_keeps_the_keyboard,
     ),
     (
+        "only a refused login asks for the password again",
+        only_a_refused_login_asks_for_the_password,
+    ),
+    (
+        "a song that failed for the password says so",
+        a_song_that_failed_for_the_password_says_so,
+    ),
+    (
+        "the new password waits out the refusals of the old one",
+        the_new_password_waits_out_the_refusals_of_the_old_one,
+    ),
+    (
         "a change of downloads leaves the next account alone",
         crate::downloads::tests::a_change_leaves_the_next_account_alone,
     ),
@@ -456,6 +468,9 @@ struct State {
     down: fn(&str) -> bool,
     /// How long every answer takes.
     delay: Duration,
+    /// What it answers to everything instead, if anything: a status line and
+    /// a body.
+    instead: Option<(&'static str, &'static str)>,
     /// The songs of playlist "p", by id, its name and its comment.
     playlist: Vec<String>,
     name: &'static str,
@@ -483,6 +498,7 @@ impl Music {
             state: Arc::new(Mutex::new(State {
                 down: |_| false,
                 delay: Duration::ZERO,
+                instead: None,
                 playlist: playlist.iter().map(|id| id.to_string()).collect(),
                 name: "Evening",
                 comment: "",
@@ -551,11 +567,19 @@ fn answer(mut stream: TcpStream, state: &Mutex<State>) {
     };
 
     let endpoint = path.trim_start_matches("/rest/");
-    let (down, delay) = {
+    let (down, delay, instead) = {
         let state = state.lock().expect("the server's state");
-        (state.down, state.delay)
+        (state.down, state.delay, state.instead)
     };
     std::thread::sleep(delay);
+    if let Some((status, body)) = instead {
+        let _ = write!(
+            stream,
+            "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        );
+        return;
+    }
     if down(endpoint) {
         let _ = stream.write_all(
             b"HTTP/1.1 502 Bad Gateway\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
@@ -2430,6 +2454,38 @@ fn the_login_page_takes_the_music_away() -> Outcome {
         format!("the queue and the login gone: {left:?}"),
     )?;
     check(back, "the queue does not come back")
+}
+
+fn the_new_password_waits_out_the_refusals_of_the_old_one() -> Outcome {
+    let music = Music::start(&[]);
+    music.set(|state| state.instead = Some(REFUSED));
+    let nav = adw::NavigationView::new();
+    let main = MainView::new();
+    let page = crate::login_page::LoginPage::new(&nav, &crate::settings(), &main);
+    nav.push(&page);
+    let window = window(&nav);
+    let imp = page.imp();
+    page.ask_again("Wrong username or password.");
+    // Nearly over, for the test.
+    let refused = std::time::Instant::now().checked_sub(Duration::from_secs(18));
+    imp.refused.set(refused);
+    imp.unencrypted.replace(Some(music.url.clone()));
+    imp.url_row.set_text(&music.url);
+    imp.user_row.set_text("user");
+    imp.password_row.set_text("new");
+    imp.connect_button.emit_clicked();
+    run_until(Duration::from_secs(1), || false);
+    let waits = !imp.connect_button.is_sensitive() && !imp.error_label.is_visible();
+    music.set(|state| state.instead = None);
+    let connected = run_until(LONG, || {
+        nav.visible_page().as_ref() == Some(main.upcast_ref())
+    });
+    for key in ["server-url", "username"] {
+        crate::settings().reset(key);
+    }
+    window.destroy();
+    check(waits, "the new password is wrong at once")?;
+    check(connected, "the new password does not connect")
 }
 
 fn a_failed_login_gives_the_keyboard_focus_back() -> Outcome {
@@ -5342,4 +5398,70 @@ fn an_artist_opened_offline_keeps_the_keyboard() -> Outcome {
     window.destroy();
     check(loaded, "the server's albums did not come")?;
     check(keyboard, "the keyboard is lost")
+}
+
+/// What the server answers once the password was changed.
+const REFUSED: (&str, &str) = (
+    "200 OK",
+    r#"{"subsonic-response":{"status":"failed","version":"1.16.1","error":{"code":40,"message":"Wrong username or password"}}}"#,
+);
+
+fn only_a_refused_login_asks_for_the_password() -> Outcome {
+    let music = Music::start(&[]);
+    let (window, main) = synced_view(&music)?;
+    let attempts = Rc::new(Cell::new(0));
+    let made = attempts.clone();
+    main.set_reconnect(move |_| made.set(made.get() + 1));
+    let ask = |answer: (&'static str, &'static str)| {
+        music.set(|state| state.instead = Some(answer));
+        main.server_lost();
+        run_until(LONG, || !main.imp().checking.get());
+        attempts.get()
+    };
+    let others = [
+        ("401 Unauthorized", "<html>Log in</html>"),
+        ("403 Forbidden", REFUSED.1),
+        ("500 Internal Server Error", REFUSED.1),
+        ("200 OK", "<html>Log in</html>"),
+        (
+            "200 OK",
+            r#"{"subsonic-response":{"status":"failed","version":"1.16.1","error":{"code":0,"message":"busy"}}}"#,
+        ),
+    ];
+    for answer in others {
+        let attempts = ask(answer);
+        check(attempts == 0, format!("{} asks for the password", answer.0))?;
+    }
+    let attempts = ask(REFUSED);
+    window.destroy();
+    check(
+        attempts == 1,
+        format!("a refused login: {attempts} attempts"),
+    )
+}
+
+fn a_song_that_failed_for_the_password_says_so() -> Outcome {
+    let music = Music::start(&[]);
+    let (window, _main) = synced_view(&music)?;
+    let player = crate::player::get();
+    let songs = crate::library::load_album_songs(&music.client().server_key(), "al");
+    let songs: Rc<[subsonic::Song]> = songs.map_err(|e| e.to_string())?.into();
+    let fails = |answer: (&'static str, &'static str)| {
+        music.set(|state| state.instead = Some(answer));
+        let queue = crate::player::QueueOf::Songs;
+        player.play(music.client(), songs.clone(), 1, queue);
+        run_until(LONG, || player.failure().is_some() && !player.is_checking());
+        player.failure().unwrap_or_default()
+    };
+    let refused = fails(REFUSED);
+    let current = player.current().map(|song| song.id);
+    let other = fails(("403 Forbidden", ""));
+    player.reset();
+    window.destroy();
+    check(
+        refused == "The saved password no longer works",
+        format!("refused: {refused}"),
+    )?;
+    check(current.as_deref() == Some("s2"), "the queue is gone")?;
+    check(other == "Could not play the song", format!("403: {other}"))
 }
