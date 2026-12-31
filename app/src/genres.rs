@@ -23,7 +23,20 @@ pub(crate) struct GenreItem {
     pub(crate) albums: Vec<Arc<subsonic::Album>>,
 }
 
+/// The cards a grid of cards holds now.
+pub(crate) fn cards<T: IsA<gtk::Widget>>(grid: &gtk::GridView) -> impl Iterator<Item = T> {
+    std::iter::successors(grid.first_child(), |cell| cell.next_sibling())
+        .filter_map(|cell| cell.first_child().and_downcast())
+}
+
 impl MainView {
+    /// Cards shown without a connection ask for the covers they lack.
+    pub(crate) fn retry_genre_covers(&self, client: &subsonic::Client) {
+        for card in cards::<GenreCard>(&self.imp().genres_grid) {
+            card.retry_cover(client.clone());
+        }
+    }
+
     pub(crate) fn setup_genres(&self) {
         let imp = self.imp();
         let factory = gtk::SignalListItemFactory::new();

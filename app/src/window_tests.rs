@@ -17,6 +17,7 @@ use std::time::Duration;
 use crate::album_card::AlbumCard;
 use crate::artist_card::ArtistCard;
 use crate::artist_page::{ArtistPage, LocalArtist};
+use crate::genre_card::GenreCard;
 use crate::genre_page::GenrePage;
 use crate::main_view::MainView;
 use crate::playbin_tests::{ONE_AT_A_TIME, run_until, settings_in_memory};
@@ -228,6 +229,10 @@ const SCENARIOS: &[Scenario] = &[
     (
         "Clear works before any cover was saved",
         clear_works_before_any_cover_was_saved,
+    ),
+    (
+        "the covers of genres missed before are asked for again",
+        genres_ask_again_for_missed_covers,
     ),
     (
         "an open playlist follows its name and comment",
@@ -2658,6 +2663,49 @@ fn favorites_ask_again_for_missed_covers() -> Outcome {
     check(covers() == 0, "asked without a connection")?;
     header.set_content(&starred, &[], Some(music.client()));
     check(run_until(LONG, || covers() == 1), "never asked for")
+}
+
+fn genres_ask_again_for_missed_covers() -> Outcome {
+    let music = Music::start(&[]);
+    music.set(|state| state.genres = two_genres);
+    synced_view(&music)?.0.destroy();
+    let account = music.client().server_key();
+    let with_cover = |cover: &str| {
+        Arc::new(subsonic::Album {
+            cover_art: Some(cover.into()),
+            ..album()
+        })
+    };
+    crate::library::save_albums(&account, &[with_cover("genre")]).map_err(|e| e.to_string())?;
+    let covers = || music.state.lock().expect("the server's state").covers;
+    let before = covers();
+
+    // The next start; the server answers later.
+    let main = MainView::new();
+    let window = window(&main);
+    main.imp().views.set_visible_child_name("genres");
+    main.load_cached(account);
+    let shown = || !all(&main.imp().genres_grid.get(), &|w| w.is::<GenreCard>()).is_empty();
+    check(run_until(LONG, shown), "no genres")?;
+    run_until(Duration::from_millis(300), || false);
+    check(covers() == before, "asked without a connection")?;
+    connect(&main, &music);
+    let asked = run_until(Duration::from_secs(3), || covers() > before);
+    window.destroy();
+    check(asked, "the section does not ask")?;
+
+    let page = GenrePage::new("Rock", &[with_cover("page")], "", None);
+    let nav = adw::NavigationView::new();
+    nav.push(&page);
+    let window = self::window(&nav);
+    let shown = || !all(&page.imp().grid.get(), &|w| w.is::<AlbumCard>()).is_empty();
+    check(run_until(LONG, shown), "no albums")?;
+    run_until(Duration::from_millis(300), || false);
+    let before = covers();
+    page.set_client(music.client());
+    let asked = run_until(Duration::from_secs(3), || covers() > before);
+    window.destroy();
+    check(asked, "the page of a genre does not ask")
 }
 
 fn clear_works_before_any_cover_was_saved() -> Outcome {

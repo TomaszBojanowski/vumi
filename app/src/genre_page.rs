@@ -150,6 +150,9 @@ impl GenrePage {
 
     /// The connection is back.
     pub(crate) fn set_client(&self, client: subsonic::Client) {
+        for card in crate::genres::cards::<AlbumCard>(&self.imp().grid) {
+            card.retry_cover(client.clone());
+        }
         self.imp().client.replace(Some(client));
     }
 

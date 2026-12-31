@@ -5,7 +5,7 @@
 use adw::subclass::prelude::*;
 use gtk::glib;
 use gtk::prelude::*;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 
 use crate::cover_image::CoverImage;
 use crate::covers;
@@ -22,8 +22,10 @@ mod imp {
         pub name: gtk::TemplateChild<gtk::Label>,
         #[template_child]
         pub albums: gtk::TemplateChild<gtk::Label>,
-        /// Which cover this card shows or is waiting for right now.
+        /// Which cover this card shows or is waiting for right now, and
+        /// whether it is on screen.
         pub cover_id: RefCell<Option<String>>,
+        pub cover_shown: Cell<bool>,
     }
 
     #[glib::object_subclass]
@@ -90,21 +92,35 @@ impl GenreCard {
             count.as_str(),
         ]))]);
 
-        imp.cover.set_texture(None);
-        imp.cover_id.replace(cover.clone());
-        if let Some(id) = cover {
-            covers::load_for(self, client, id.clone(), move |card, texture| {
-                let imp = card.imp();
-                if imp.cover_id.borrow().as_deref() == Some(id.as_str()) {
-                    imp.cover.set_texture(texture.as_ref());
-                }
-            });
+        self.clear();
+        imp.cover_id.replace(cover);
+        self.load_cover(client);
+    }
+
+    fn load_cover(&self, client: Option<subsonic::Client>) {
+        let Some(id) = self.imp().cover_id.borrow().clone() else {
+            return;
+        };
+        covers::load_for(self, client, id.clone(), move |card, texture| {
+            let imp = card.imp();
+            if imp.cover_id.borrow().as_deref() == Some(id.as_str()) {
+                imp.cover.set_texture(texture.as_ref());
+                imp.cover_shown.set(texture.is_some());
+            }
+        });
+    }
+
+    /// Called once the app is connected: fetch the cover if it is not there.
+    pub(crate) fn retry_cover(&self, client: subsonic::Client) {
+        if !self.imp().cover_shown.get() {
+            self.load_cover(Some(client));
         }
     }
 
     pub(crate) fn clear(&self) {
         let imp = self.imp();
         imp.cover.set_texture(None);
+        imp.cover_shown.set(false);
         imp.cover_id.replace(None);
     }
 }

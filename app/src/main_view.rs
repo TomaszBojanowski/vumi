@@ -993,6 +993,7 @@ impl MainView {
         for card in self.imp().cards.borrow().iter().filter_map(|c| c.upgrade()) {
             card.retry_cover(client.clone());
         }
+        self.retry_genre_covers(&client);
         let server = client.server_key();
         covers::set_server(server.clone());
         self.imp().server.replace(server.clone());
