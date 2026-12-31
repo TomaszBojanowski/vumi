@@ -233,7 +233,7 @@ mod imp {
         pub artists: RefCell<Vec<subsonic::Artist>>,
         /// What the grid shows now (id, album count, picture), so an unchanged
         /// list is not put into the grid again.
-        pub artists_shown: RefCell<Vec<(String, u32, Option<String>)>>,
+        pub artists_shown: RefCell<Vec<(String, String, u32, Option<String>)>>,
         #[template_child]
         pub search_entry: gtk::TemplateChild<gtk::SearchEntry>,
         #[template_child]
@@ -1812,14 +1812,10 @@ impl MainView {
         artists.sort_by_cached_key(|(_, name, _, _)| (library::fold(name), name.to_lowercase()));
 
         // The same artists as now: nothing to rebuild.
-        let shown: Vec<(String, u32, Option<String>)> = artists
-            .iter()
-            .map(|(id, _, count, picture)| (id.clone(), *count, picture.clone()))
-            .collect();
-        if *imp.artists_shown.borrow() == shown {
+        if *imp.artists_shown.borrow() == artists {
             return;
         }
-        imp.artists_shown.replace(shown);
+        imp.artists_shown.replace(artists.clone());
 
         let count = artists.len();
         let keys = artists.iter().map(|(_, name, _, _)| library::fold(name));

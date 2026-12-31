@@ -255,6 +255,10 @@ const SCENARIOS: &[Scenario] = &[
         a_deleted_playlist_leaves_the_list,
     ),
     (
+        "an artist with a new name has it in Artists",
+        an_artist_with_a_new_name_has_it_in_artists,
+    ),
+    (
         "an open playlist follows its name and comment",
         an_open_playlist_follows_its_name_and_comment,
     ),
@@ -2882,6 +2886,35 @@ fn a_deleted_playlist_leaves_the_list() -> Outcome {
     let gone = run_until(LONG, || listed() == 0);
     window.destroy();
     check(gone, "it is still in Playlists")
+}
+
+fn an_artist_with_a_new_name_has_it_in_artists() -> Outcome {
+    let music = Music::start(&[]);
+    synced_view(&music)?.0.destroy();
+    let account = music.client().server_key();
+    let main = MainView::new();
+    let names = || -> Vec<String> {
+        let store = main.imp().artist_items.get();
+        let items = store.into_iter().flat_map(|store| store.iter().flatten());
+        items
+            .map(|item: glib::BoxedAnyObject| {
+                let artist = item.borrow::<crate::main_view::ArtistItem>();
+                artist.name.clone()
+            })
+            .collect()
+    };
+    main.load_cached(account.clone());
+    check(run_until(LONG, || names() == ["Artist"]), "no artist")?;
+
+    let mut albums = crate::library::load_albums(&account).map_err(|e| e.to_string())?;
+    for album in &mut albums {
+        album.artist = Some("New Name".into());
+    }
+    let albums: Vec<_> = albums.into_iter().map(Arc::new).collect();
+    crate::library::save_albums(&account, &albums).map_err(|e| e.to_string())?;
+    main.load_cached(account);
+    let shown = run_until(Duration::from_secs(3), || names() == ["New Name"]);
+    check(shown, format!("Artists has {:?}", names()))
 }
 
 fn clear_works_before_any_cover_was_saved() -> Outcome {
