@@ -110,8 +110,6 @@ pub struct Client {
     http: reqwest::Client,
     /// For ping_fresh: keeps no connection (made on the first check).
     fresh: Arc<std::sync::OnceLock<reqwest::Client>>,
-    /// For whole files, which take longer than any answer (made on the first).
-    files: Arc<std::sync::OnceLock<reqwest::Client>>,
     /// The names of the server's OpenSubsonic extensions, once it has told.
     extensions: Arc<std::sync::OnceLock<Vec<String>>>,
     /// Where the server's redirects led the last call, if anywhere: a stream
@@ -120,36 +118,25 @@ pub struct Client {
     trust: Trust,
 }
 
-/// How long an answer may take. A NAS waking its disks, or busy with other
-/// work, can take 20 to 30 seconds; a network that is gone fails at once
-/// anyway (a new connection is refused), so only a server that takes the
+/// How long a server may be silent, before its answer or in the middle of it:
+/// over a slow link a long one takes its time. A NAS waking its disks, or busy
+/// with other work, can take 20 to 30 seconds; a network that is gone fails at
+/// once anyway (a new connection is refused), so only a server that takes the
 /// request and never answers waits this long.
 pub const ANSWER_TIMEOUT: Duration = Duration::from_secs(35);
 
 /// An HTTP client for the server at `address`, with the app's timeouts;
 /// `keep` false: no connection is kept for the next request.
 fn http_client(address: &str, trust: &Trust, keep: bool) -> reqwest::Client {
-    let mut builder = http_builder(address, trust).timeout(ANSWER_TIMEOUT);
+    let mut builder = reqwest::Client::builder()
+        .connect_timeout(Duration::from_secs(5))
+        .read_timeout(ANSWER_TIMEOUT)
+        .use_preconfigured_tls(trust::tls_config(address, trust))
+        .redirect(redirects(address, trust));
     if !keep {
         builder = builder.pool_max_idle_per_host(0);
     }
     builder.build().expect("failed to create HTTP client")
-}
-
-/// An HTTP client for whole files: only a server that has gone silent runs
-/// out of time.
-fn file_client(address: &str, trust: &Trust) -> reqwest::Client {
-    http_builder(address, trust)
-        .read_timeout(ANSWER_TIMEOUT)
-        .build()
-        .expect("failed to create HTTP client")
-}
-
-fn http_builder(address: &str, trust: &Trust) -> reqwest::ClientBuilder {
-    reqwest::Client::builder()
-        .connect_timeout(Duration::from_secs(5))
-        .use_preconfigured_tls(trust::tls_config(address, trust))
-        .redirect(redirects(address, trust))
 }
 
 /// Redirects are followed, ten at most, but never from https to http: the
@@ -379,7 +366,6 @@ impl Client {
             password: password.into(),
             http,
             fresh: Arc::default(),
-            files: Arc::default(),
             extensions: Arc::default(),
             led_to: Arc::default(),
             trust: trust.clone(),
@@ -660,10 +646,7 @@ impl Client {
     /// Asks for the whole file of a song, in the quality stream_url() takes.
     pub async fn download(&self, song_id: &str, max_bit_rate: Option<u32>) -> Result<Download> {
         let url = self.stream_url(song_id, max_bit_rate, 0)?;
-        let http = self
-            .files
-            .get_or_init(|| file_client(&self.base_url, &self.trust));
-        let response = http.get(url).send().await?.error_for_status()?;
+        let response = self.http.get(url).send().await?.error_for_status()?;
         Ok(Download(file_only(response).await?))
     }
 }

@@ -1715,6 +1715,59 @@ mod errors {
     }
 }
 
+mod slow_answers {
+    use super::*;
+    use std::time::Duration;
+    use subsonic::ANSWER_TIMEOUT;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::time::{Instant, sleep};
+
+    const PART: Duration = Duration::from_secs(20);
+
+    /// A server that sends its answer to getAlbumList2 in four parts, PART apart,
+    /// and after `parts` of them nothing more. Tests with it stop the clock,
+    /// which then jumps to whatever is waited for.
+    async fn slow_server(parts: usize) -> Client {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = format!("http://{}", listener.local_addr().unwrap());
+        tokio::spawn(async move {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            let _ = stream.read(&mut [0; 4096]).await;
+            let body = include_str!("fixtures/getAlbumList2.json");
+            let head = format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n", body.len());
+            stream.write_all(head.as_bytes()).await.unwrap();
+            for part in body.as_bytes().chunks(body.len().div_ceil(4)).take(parts) {
+                sleep(PART).await;
+                stream.write_all(part).await.unwrap();
+            }
+            std::future::pending::<()>().await;
+        });
+        Client::new(&address, USER, PASSWORD)
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_answer_that_keeps_coming_may_take_its_time() {
+        let client = slow_server(4).await;
+        let started = Instant::now();
+        let albums = client.all_albums().await.map(|albums| albums.len());
+        assert!(albums.is_ok_and(|n| n > 0), "the answer was given up");
+        assert!(started.elapsed() > 2 * ANSWER_TIMEOUT);
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn an_answer_that_stops_is_given_up() {
+        let client = slow_server(2).await;
+        let started = Instant::now();
+        let e = error(client.all_albums().await);
+        assert!(e.is_connection(), "got {e:?}");
+        let silence = started.elapsed() - 2 * PART;
+        assert!(
+            silence.abs_diff(ANSWER_TIMEOUT) < Duration::from_secs(1),
+            "after {silence:?}"
+        );
+    }
+}
+
 mod library_changes {
     //! What a client asks before a sync: whether the library changed since
     //! (getScanStatus), and the stars, which change without a scan
