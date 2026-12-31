@@ -1723,8 +1723,8 @@ fn replay_gain_filter(album: bool) -> Result<gst::Bin, gst::glib::Error> {
 
 /// `rg` forgets the tags of a track only at the end of a stream, and between
 /// two tracks without a gap there is none: one without tags would play with the
-/// gain of the track before. So every track after the first brings that end
-/// along, which goes no further than `rg`.
+/// gain of the track before. So every track brings that end along, which goes no
+/// further than `rg`.
 fn forget_gain_between_tracks(rg: &gst::Element) {
     let (sink, src) = (rg.static_pad("sink"), rg.static_pad("src"));
     let (Some(sink), Some(src)) = (sink, src) else {
@@ -1735,11 +1735,11 @@ fn forget_gain_between_tracks(rg: &gst::Element) {
     };
     let ending = Arc::new(AtomicBool::new(false));
     let own = ending.clone();
-    before.add_probe(gst::PadProbeType::EVENT_DOWNSTREAM, move |before, info| {
+    before.add_probe(gst::PadProbeType::EVENT_DOWNSTREAM, move |_, info| {
         let begins = info
             .event()
             .is_some_and(|event| event.type_() == gst::EventType::StreamStart);
-        if begins && before.sticky_event::<gst::event::StreamStart>(0).is_some() {
+        if begins {
             own.store(true, Ordering::SeqCst);
             sink.send_event(gst::event::Eos::new());
             own.store(false, Ordering::SeqCst);
