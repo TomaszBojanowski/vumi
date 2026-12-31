@@ -1928,6 +1928,8 @@ impl MainView {
             sort.add(adw::Toggle::builder().label(label).build());
         }
         sort.set_active(0);
+        sort.upcast_ref::<gtk::Widget>()
+            .update_property(&[gtk::accessible::Property::Label(&gettext("Sort"))]);
         crate::preferences::take_up_and_down(&sort);
         let view = self.downgrade();
         sort.connect_active_notify(move |_| {
