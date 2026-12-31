@@ -1986,13 +1986,16 @@ impl Player {
     /// Gapless: the address of the track after the current one, ready for
     /// about-to-finish. None at the end of the queue (then the queue simply ends,
     /// or Endless Radio adds more). Again when addresses change: another quality,
-    /// a metered network, a song downloaded or removed.
+    /// a metered network, a song downloaded or removed. None too when Volume
+    /// Normalization has changed: it comes with a track that is opened anew
+    /// (apply_replay_gain), so the next one is.
     pub(crate) fn prepare_next(&self) {
         let next = self.following(self.position.get());
         let uri = self
             .queue
             .borrow()
             .get(next)
+            .filter(|_| self.replay_gain_mode.get() == Some(replay_gain()))
             .and_then(|song| Some((song.id.clone(), self.address(song, false, 0)?)));
         if let Ok(mut next_uri) = self.next_uri.lock() {
             *next_uri = uri;
@@ -2823,6 +2826,39 @@ pub(crate) mod tests {
                 .src(&self.playbin)
                 .build();
             let _ = self.playbin.post_message(error);
+        }
+    }
+
+    /// With a real playbin (playbin_tests.rs runs it): Volume Normalization
+    /// turned on while a track plays holds from the next one on.
+    pub(crate) fn a_change_of_the_gain_comes_with_the_next_track(failures: &mut Vec<String>) {
+        use crate::playbin_tests::{Server, run_until, silent_wav};
+        use gtk::gio::prelude::*;
+        let server = Server::start(silent_wav(3));
+        let client = subsonic::Client::new(&server.url, "user", "password");
+        let player = get();
+        let long = Duration::from_secs(15);
+        let filter = || {
+            player
+                .playbin
+                .property::<Option<gst::Element>>("audio-filter")
+        };
+        player.play(client, songs(&["n1", "n2"]).into(), 0, QueueOf::Songs);
+        run_until(long, || player.position_secs().unwrap_or(0.0) >= 0.2);
+        let before = filter().is_some();
+        let _ = crate::settings().set_uint("replay-gain", 1);
+        // As main.rs does when the setting changes.
+        player.prepare_next();
+        let next = run_until(long, || {
+            player.position() == 1 && player.position_secs().unwrap_or(0.0) >= 0.2
+        });
+        let after = filter().is_some();
+        let _ = crate::settings().set_uint("replay-gain", 0);
+        player.stop();
+        if before || !next || !after {
+            failures.push(format!(
+                "the gain turned on: before {before}, the next track {next}, with it {after}"
+            ));
         }
     }
 

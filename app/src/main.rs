@@ -339,7 +339,11 @@ fn follow_settings() {
     };
     apply(&settings);
     settings.connect_changed(Some("color-scheme"), move |settings, _| apply(settings));
-    for key in ["lower-quality-streaming", "lower-quality-metered"] {
+    for key in [
+        "lower-quality-streaming",
+        "lower-quality-metered",
+        "replay-gain",
+    ] {
         settings.connect_changed(Some(key), |_, _| crate::player::get().prepare_next());
     }
     // Repeat: the track handed to GStreamer ahead follows at once.

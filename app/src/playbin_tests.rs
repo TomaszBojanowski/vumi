@@ -36,6 +36,7 @@ fn scenarios_with_a_real_playbin() {
     );
     crate::resume::tests::a_queue_comes_back_stopped_where_it_was(&mut failures);
     crate::player::tests::a_failed_stream_says_why_and_play_goes_on_from_there(&mut failures);
+    crate::player::tests::a_change_of_the_gain_comes_with_the_next_track(&mut failures);
     crate::player::tests::offline_leaves_the_queue_and_the_track_as_they_were(&mut failures);
     crate::player::tests::a_jump_offline_leaves_the_track_where_it_was(&mut failures);
     crate::player::tests::a_finished_listen_waits_for_the_server(&mut failures);
