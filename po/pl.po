@@ -802,7 +802,12 @@ msgstr "Biblioteka"
 msgid "Search Library"
 msgstr "Wyszukiwanie w bibliotece"
 
-#: app/src/main.rs:1213 app/src/main_view.blp:57 app/src/main_view.blp:622
+#: app/src/main.rs:1213
+msgctxt "shortcut"
+msgid "Sync Library"
+msgstr "Synchronizacja biblioteki"
+
+#: app/src/main_view.blp:57 app/src/main_view.blp:622
 msgid "Sync Library"
 msgstr "Synchronizuj bibliotekę"
 
@@ -818,7 +823,12 @@ msgstr "Preferencje"
 msgid "Keyboard Shortcuts"
 msgstr "Skróty klawiszowe"
 
-#: app/src/main.rs:1221 app/src/main_view.blp:644
+#: app/src/main.rs:1221
+msgctxt "shortcut"
+msgid "Quit"
+msgstr "Zakończenie działania"
+
+#: app/src/main_view.blp:644
 msgid "Quit"
 msgstr "Zakończ"
 

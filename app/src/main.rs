@@ -63,7 +63,7 @@ mod window_tests;
 mod year_scale;
 
 use adw::prelude::*;
-use gettextrs::{LocaleCategory, gettext};
+use gettextrs::{LocaleCategory, gettext, pgettext};
 use gtk::{gio, glib};
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
@@ -1217,7 +1217,7 @@ fn show_shortcuts(parent: &impl gtk::prelude::IsA<gtk::Widget>) {
             gettext("Library"),
             vec![
                 (gettext("Search Library"), "win.search"),
-                (gettext("Sync Library"), "app.sync"),
+                (pgettext("shortcut", "Sync Library"), "app.sync"),
             ],
         ),
         (
@@ -1225,7 +1225,7 @@ fn show_shortcuts(parent: &impl gtk::prelude::IsA<gtk::Widget>) {
             vec![
                 (gettext("Preferences"), "app.preferences"),
                 (gettext("Keyboard Shortcuts"), "app.shortcuts"),
-                (gettext("Quit"), "app.quit"),
+                (pgettext("shortcut", "Quit"), "app.quit"),
             ],
         ),
     ];
