@@ -747,19 +747,18 @@ impl PlaylistPage {
             return;
         };
         let id = self.playlist_id();
-        let page = self.downgrade();
+        self.imp().main.set(MainView::of(self).as_ref());
+        // Also once the page is closed: the list and the note need the answer.
+        let page = self.clone();
         glib::spawn_future_local(async move {
             let new_name = name.clone();
             let result = runtime()
                 .spawn(async move { client.rename_playlist(&id, &new_name).await })
                 .await;
-            let Some(page) = page.upgrade() else {
-                return;
-            };
             match result {
                 Ok(Ok(())) => {
                     page.show_name(&name);
-                    if let Some(main) = MainView::of(&page) {
+                    if let Some(main) = page.imp().main.upgrade() {
                         main.sync_playlists();
                     }
                 }
@@ -767,7 +766,7 @@ impl PlaylistPage {
                     eprintln!("Could not rename the playlist: {e}");
                     page.failed_note(&e, &gettext("Could not change the playlist"));
                 }
-                Err(_) => crate::toast(&page, &gettext("Could not change the playlist")),
+                Err(_) => page.note(&gettext("Could not change the playlist")),
             }
         });
     }
@@ -800,21 +799,19 @@ impl PlaylistPage {
             return;
         };
         let id = self.playlist_id();
-        let page = self.downgrade();
+        self.imp().main.set(MainView::of(self).as_ref());
+        let page = self.clone();
         glib::spawn_future_local(async move {
             let result = runtime()
                 .spawn(async move { client.delete_playlist(&id).await })
                 .await;
-            let Some(page) = page.upgrade() else {
-                return;
-            };
             match result {
                 Ok(Ok(())) => page.deleted(),
                 Ok(Err(e)) => {
                     eprintln!("Could not delete the playlist: {e}");
                     page.failed_note(&e, &gettext("Could not delete the playlist"));
                 }
-                Err(_) => crate::toast(&page, &gettext("Could not delete the playlist")),
+                Err(_) => page.note(&gettext("Could not delete the playlist")),
             }
         });
     }
@@ -823,7 +820,6 @@ impl PlaylistPage {
     /// a note says what happened. A queue started from it plays on.
     fn deleted(&self) {
         let name = self.imp().name_now.borrow().clone();
-        let main = MainView::of(self);
         if let Some(nav) = self
             .ancestor(adw::NavigationView::static_type())
             .and_downcast::<adw::NavigationView>()
@@ -834,7 +830,7 @@ impl PlaylistPage {
                 nav.remove(self);
             }
         }
-        if let Some(main) = main {
+        if let Some(main) = self.imp().main.upgrade() {
             main.sync_playlists();
             // Translators: {name} is the name of a playlist.
             crate::toast_with_name(&main, &gettext("Deleted “{name}”"), &name);

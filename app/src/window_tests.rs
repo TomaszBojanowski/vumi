@@ -251,6 +251,10 @@ const SCENARIOS: &[Scenario] = &[
         the_keyboard_stays_on_its_playlist,
     ),
     (
+        "a deleted playlist leaves the list, its page closed meanwhile",
+        a_deleted_playlist_leaves_the_list,
+    ),
+    (
         "an open playlist follows its name and comment",
         an_open_playlist_follows_its_name_and_comment,
     ),
@@ -578,6 +582,11 @@ fn answer(mut stream: TcpStream, state: &Mutex<State>) {
         "getScanStatus" => state.scanned.map_or_else(String::new, |scanned| {
             format!(r#","scanStatus":{{"scanning":false,"lastScan":"{scanned}"}}"#)
         }),
+        "deletePlaylist" => {
+            state.playlist_gone = true;
+            String::new()
+        }
+        "getPlaylists" if state.playlist_gone => r#","playlists":{}"#.to_owned(),
         "getPlaylists" => format!(
             r#","playlists":{{"playlist":[{{"id":"p","name":"Evening","owner":"user","songCount":{}}}]}}"#,
             state.playlist.len()
@@ -2852,6 +2861,27 @@ fn the_keyboard_stays_on_its_playlist() -> Outcome {
     }
     window.destroy();
     Ok(())
+}
+
+fn a_deleted_playlist_leaves_the_list() -> Outcome {
+    let music = Music::start(&["s1"]);
+    let (window, main) = synced_view(&music)?;
+    let listed = || main.imp().playlists.borrow().len();
+    check(run_until(LONG, || listed() == 1), "no playlist")?;
+    let page = open_playlist(&main, &music)?;
+    let loaded = run_until(LONG, || songs_of(&page) == ["s1"]);
+    check(loaded, "the page did not load")?;
+    // The user leaves the page before the server answers.
+    music.set(|state| state.delay = Duration::from_millis(300));
+    page.activate_action("playlist-page.delete", None)
+        .map_err(|e| e.to_string())?;
+    answer_dialog(&window, "delete")?;
+    let nav = main.section_of(&page);
+    drop(page);
+    nav.pop();
+    let gone = run_until(LONG, || listed() == 0);
+    window.destroy();
+    check(gone, "it is still in Playlists")
 }
 
 fn clear_works_before_any_cover_was_saved() -> Outcome {
