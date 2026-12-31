@@ -443,6 +443,10 @@ const SCENARIOS: &[Scenario] = &[
         opening_pages_asks_for_the_password_once,
     ),
     (
+        "the login page has the keyboard where something is missing",
+        the_login_page_has_the_keyboard_where_something_is_missing,
+    ),
+    (
         "a song that failed for the password says so",
         a_song_that_failed_for_the_password_says_so,
     ),
@@ -5559,6 +5563,37 @@ fn opening_pages_asks_for_the_password_once() -> Outcome {
     }
     window.destroy();
     outcome
+}
+
+fn the_login_page_has_the_keyboard_where_something_is_missing() -> Outcome {
+    let nav = adw::NavigationView::new();
+    let main = MainView::new();
+    let page = crate::login_page::LoginPage::new(&nav, &crate::settings(), &main);
+    let imp = page.imp();
+    nav.push(&page);
+    let window = window(&nav);
+    let focus_in = |row: &gtk::Widget| {
+        run_until(Duration::from_millis(500), || false);
+        let focus = gtk::prelude::GtkWindowExt::focus(&window);
+        focus.is_some_and(|focus| focus.is_ancestor(row))
+    };
+    let first = focus_in(imp.url_row.upcast_ref());
+    imp.url_row.set_text("music.example.com");
+    imp.user_row.set_text("user");
+    let shown_again = || {
+        nav.replace(&[main.clone().upcast()]);
+        run_until(Duration::from_millis(300), || false);
+        nav.replace(&[page.clone().upcast()]);
+    };
+    shown_again();
+    let password = focus_in(imp.password_row.upcast_ref());
+    imp.user_row.set_text("");
+    shown_again();
+    let no_user = focus_in(imp.url_row.upcast_ref());
+    window.destroy();
+    check(first, "the first login does not start with the address")?;
+    check(password, "the password does not have the keyboard")?;
+    check(no_user, "without a user the address does not have it")
 }
 
 fn a_song_that_failed_for_the_password_says_so() -> Outcome {

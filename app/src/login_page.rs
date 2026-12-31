@@ -97,6 +97,17 @@ impl LoginPage {
             }
         });
 
+        // The keyboard waits where something is missing: in the password, once
+        // the address and the user are known.
+        page.connect_showing(|page| {
+            let imp = page.imp();
+            if imp.url_row.text().is_empty() || imp.user_row.text().is_empty() {
+                imp.url_row.grab_focus();
+            } else {
+                imp.password_row.grab_focus();
+            }
+        });
+
         // Enter in any field connects, as the button does; not while a
         // connection is being tried (the button is insensitive then).
         let rows: [&adw::EntryRow; 3] =
