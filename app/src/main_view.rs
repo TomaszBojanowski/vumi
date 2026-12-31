@@ -326,6 +326,8 @@ mod imp {
         /// True once the server's own album list was shown (even an empty one):
         /// the local copy read at the same time must not replace it.
         pub synced: Cell<bool>,
+        /// The note about a sync that failed (sync_ended).
+        pub sync_note: glib::WeakRef<adw::Toast>,
     }
 
     #[glib::object_subclass]
@@ -1006,14 +1008,14 @@ impl MainView {
                 view.imp()
                     .scan_to_store
                     .replace(library::scan_to_store(status.as_ref()));
-                view.sync_albums(client, generation);
+                view.sync_albums(client, generation, full);
             }
         });
     }
 
     /// Fetches the album list from the server, shows it and stores it locally;
     /// the songs, playlists and artists follow.
-    fn sync_albums(&self, client: subsonic::Client, generation: u64) {
+    fn sync_albums(&self, client: subsonic::Client, generation: u64, by_hand: bool) {
         let server = client.server_key();
         let view = self.downgrade();
         glib::spawn_future_local(async move {
@@ -1063,16 +1065,16 @@ impl MainView {
                     // Songs next, in the background: album pages open already filled. Once
                     // they are stored the sync counts, so not without the albums.
                     if saved {
-                        view.sync_songs();
+                        view.sync_songs(by_hand);
                     } else {
-                        view.set_syncing(false);
+                        view.sync_ended(false, by_hand);
                     }
                 }
                 Ok(Err(e)) if !stale => {
                     view.show_offline(&e);
                     view.set_syncing(false);
                 }
-                Err(_) if !stale => view.set_syncing(false),
+                Err(_) if !stale => view.sync_ended(false, by_hand),
                 _ => {}
             }
         });
@@ -1450,7 +1452,7 @@ fn sort_albums(albums: &mut [Arc<subsonic::Album>], mode: &str) {
 impl MainView {
     /// Fetches every song in the background and stores it locally, so album
     /// pages open already filled. Runs after the albums; nothing waits for it.
-    fn sync_songs(&self) {
+    fn sync_songs(&self, by_hand: bool) {
         let Some(client) = self.imp().client.borrow().clone() else {
             return;
         };
@@ -1461,7 +1463,7 @@ impl MainView {
         let view = self.downgrade();
         glib::spawn_future_local(async move {
             // Whatever happens inside, the sync is over when this block ends.
-            async {
+            let done = async {
                 let started = Instant::now();
                 let fetched = runtime()
                     .spawn(async move { client.all_songs().await })
@@ -1473,14 +1475,14 @@ impl MainView {
                         if e.is_connection() {
                             crate::reconnect::request_failed();
                         }
-                        return;
+                        return false;
                     }
-                    Err(_) => return,
+                    Err(_) => return false,
                 };
                 // Superseded meanwhile: a newer sync may have saved fresher songs
                 // already, so this response is dropped instead of written over them.
                 if Self::in_sync(&view, generation).is_none() {
-                    return;
+                    return false;
                 }
                 let count = found.len();
                 let saved = runtime()
@@ -1519,15 +1521,19 @@ impl MainView {
                                 crate::downloads::update(client);
                             }
                         }
+                        true
                     }
-                    Ok(Err(e)) => eprintln!("Could not save songs: {e}"),
-                    Err(_) => {}
+                    Ok(Err(e)) => {
+                        eprintln!("Could not save songs: {e}");
+                        false
+                    }
+                    Err(_) => false,
                 }
             }
             .await;
             // A newer sync ends on its own; this one must not end it early.
             if let Some(view) = Self::in_sync(&view, generation) {
-                view.set_syncing(false);
+                view.sync_ended(done, by_hand);
             }
         });
     }
@@ -2739,6 +2745,37 @@ impl MainView {
             view.check_similar();
             view.set_syncing(false);
         });
+    }
+
+    /// The sync is over: `done`, or it failed after the server's list of
+    /// albums had come (without that the banner says what is wrong). One
+    /// asked for (`by_hand`) says so, in Preferences if it was asked for
+    /// there; the note of the one before makes room.
+    fn sync_ended(&self, done: bool, by_hand: bool) {
+        let imp = self.imp();
+        self.set_syncing(false);
+        if done || !by_hand {
+            return;
+        }
+        if let Some(note) = imp.sync_note.upgrade() {
+            note.dismiss();
+        }
+        let text = gettext("Could not update the library");
+        let window = self.root().and_downcast::<adw::ApplicationWindow>();
+        let dialog = window.and_then(|window| window.visible_dialog());
+        let preferences = dialog.and_downcast::<crate::preferences::Preferences>();
+        let note = if let Some(preferences) = preferences {
+            let note = crate::text_toast(&preferences, &text, None);
+            preferences.add_toast(note.clone());
+            note
+        } else if let Some(notes) = crate::toasts_of(self) {
+            let note = crate::text_toast(&notes, &text, None);
+            notes.add_toast(note.clone());
+            note
+        } else {
+            return;
+        };
+        imp.sync_note.set(Some(&note));
     }
 
     /// After a sync: whether the server gives similar songs (similar.rs),

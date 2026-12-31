@@ -419,6 +419,10 @@ const SCENARIOS: &[Scenario] = &[
         a_sync_without_its_albums_does_not_count,
     ),
     (
+        "a sync that fails says so once, if it was asked for",
+        a_failed_sync_says_so_once_if_asked_for,
+    ),
+    (
         "a change of downloads leaves the next account alone",
         crate::downloads::tests::a_change_leaves_the_next_account_alone,
     ),
@@ -5131,4 +5135,64 @@ fn a_sync_without_its_albums_does_not_count() -> Outcome {
     window.destroy();
     let albums = albums.map_err(|e| e.to_string())?.len();
     check(albums == 2, format!("then {albums} albums in the library"))
+}
+
+/// The notes on screen in `root` that say `text`.
+fn notes(root: &impl IsA<gtk::Widget>, text: &str) -> usize {
+    let notes = all(root, &|widget| {
+        let label = widget.downcast_ref::<gtk::Label>();
+        label.is_some_and(|label| label.is_mapped() && label.label() == text)
+    });
+    notes.len()
+}
+
+fn a_failed_sync_says_so_once_if_asked_for() -> Outcome {
+    let failed = "Could not update the library";
+    let music = Music::start(&[]);
+    music.set(|state| state.down = |endpoint| endpoint == "search3");
+    let main = MainView::new();
+    let overlay = adw::ToastOverlay::new();
+    overlay.set_child(Some(&main));
+    // Preferences are looked for in a window of the program's kind.
+    let window = adw::ApplicationWindow::builder()
+        .default_width(1100)
+        .default_height(800)
+        .content(&overlay)
+        .build();
+    window.present();
+    connect(&main, &music);
+    let synced = || run_until(LONG, || !main.is_syncing());
+    let said = || run_until(Duration::from_secs(1), || notes(&window, failed) > 0);
+    let by_itself = synced() && !said();
+    check(by_itself, "a sync that nobody asked for has a note")?;
+
+    main.sync_now();
+    check(synced() && said(), "Ctrl+R says nothing")?;
+    main.sync_now();
+    synced();
+    // The first note makes room for the second: none is left once that goes.
+    run_until(Duration::from_secs(1), || false);
+    check(notes(&window, failed) == 1, "the note went away")?;
+    let note = || all(&overlay, &|widget| widget.css_name() == "toast");
+    let close = |note: &gtk::Widget| {
+        let buttons = all(note, &|widget| widget.is::<gtk::Button>());
+        let button = buttons.into_iter().last().and_downcast::<gtk::Button>();
+        button.map(|button| button.emit_clicked())
+    };
+    note().first().and_then(close).ok_or("no note to close")?;
+    let gone = run_until(Duration::from_secs(1), || note().is_empty());
+    run_until(Duration::from_millis(500), || false);
+    check(gone && note().is_empty(), "the same note comes again")?;
+
+    let preferences = crate::preferences::Preferences::new(&main);
+    preferences.present(Some(&window));
+    run_until(LONG, || preferences.is_mapped());
+    main.sync_now();
+    synced();
+    let there = run_until(LONG, || notes(&preferences, failed) == 1);
+    let covered = !note().is_empty();
+    preferences.force_close();
+    window.destroy();
+    check(there, "Preferences say nothing")?;
+    check(!covered, "a note under Preferences")
 }

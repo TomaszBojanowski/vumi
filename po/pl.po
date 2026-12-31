@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: vumi\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-31 08:07+0100\n"
+"POT-Creation-Date: 2026-12-31 19:59+0100\n"
 "PO-Revision-Date: 2026-09-27 20:40+0200\n"
 "Last-Translator: Tomasz Bojanowski <tomasz@bojanowski.me>\n"
 "Language-Team: Polish\n"
@@ -876,81 +876,85 @@ msgctxt "shortcut"
 msgid "Quit"
 msgstr "Zakończenie działania"
 
-#: app/src/main_view.rs:407
+#: app/src/main_view.rs:409
 msgid "No Favorites"
 msgstr "Brak ulubionych"
 
-#: app/src/main_view.rs:408
+#: app/src/main_view.rs:410
 msgid "Star albums and songs to see them here."
 msgstr "Albumy i utwory oznaczone gwiazdką pojawią się tutaj."
 
-#: app/src/main_view.rs:584 app/src/main_view.rs:675
+#: app/src/main_view.rs:586 app/src/main_view.rs:677
 msgid "Connecting…"
 msgstr "Łączenie…"
 
 #. Translators: {server} is the server software (e.g. navidrome), {version} its version.
-#: app/src/main_view.rs:619
+#: app/src/main_view.rs:621
 #, rust-format
 msgid "Connected to {server} {version}"
 msgstr "Połączono z serwerem {server} {version}"
 
-#: app/src/main_view.rs:625 app/src/preferences.rs:311
+#: app/src/main_view.rs:627 app/src/preferences.rs:311
 msgid "Connected"
 msgstr "Połączono"
 
-#: app/src/main_view.rs:658
+#: app/src/main_view.rs:660
 msgid "Offline"
 msgstr "Brak połączenia"
 
 #. Translators: the banner on every page while the server cannot be reached.
-#: app/src/main_view.rs:689
+#: app/src/main_view.rs:691
 msgid "Offline — showing the library saved on this computer"
 msgstr ""
 "Brak połączenia – wyświetlana jest biblioteka zapisana na tym komputerze"
 
-#: app/src/main_view.rs:690 app/src/main_view.rs:699
+#: app/src/main_view.rs:692 app/src/main_view.rs:701
 msgid "Retry"
 msgstr "Spróbuj ponownie"
 
 #. Translators: a button on the banner; it opens a dialog with the server's certificate.
-#: app/src/main_view.rs:697
+#: app/src/main_view.rs:699
 msgid "Check…"
 msgstr "Sprawdź…"
 
-#: app/src/main_view.rs:1914
+#: app/src/main_view.rs:1933
 msgid "Recently Starred"
 msgstr "Ostatnio polubione"
 
-#: app/src/main_view.rs:1915 app/src/song_menu.rs:506
+#: app/src/main_view.rs:1934 app/src/song_menu.rs:506
 msgid "Title"
 msgstr "Tytuł"
 
-#: app/src/main_view.rs:1916 app/src/main_view.blp:593 app/src/song_menu.rs:507
+#: app/src/main_view.rs:1935 app/src/main_view.blp:593 app/src/song_menu.rs:507
 #: app/src/search_provider.rs:253
 msgid "Artist"
 msgstr "Wykonawca"
 
-#: app/src/main_view.rs:1922 app/src/main_view.blp:183
+#: app/src/main_view.rs:1941 app/src/main_view.blp:183
 msgid "Sort"
 msgstr "Sortuj"
 
-#: app/src/main_view.rs:2165 app/src/album_page.rs:1248
+#: app/src/main_view.rs:2184 app/src/album_page.rs:1248
 #: app/src/now_playing.rs:328 app/src/mini_player.rs:140
 #: app/src/playlist_page.blp:121
 msgid "Play"
 msgstr "Odtwórz"
 
-#: app/src/main_view.rs:2280 app/src/song_menu.rs:584
+#: app/src/main_view.rs:2299 app/src/song_menu.rs:584
 msgid "Something went wrong"
 msgstr "Wystąpił nieoczekiwany błąd"
 
-#: app/src/main_view.rs:2294 app/src/playlist_page.rs:168
+#: app/src/main_view.rs:2313 app/src/playlist_page.rs:168
 msgid "This playlist is empty"
 msgstr "Ta lista odtwarzania jest pusta"
 
-#: app/src/main_view.rs:2371 app/src/genre_page.rs:224
+#: app/src/main_view.rs:2390 app/src/genre_page.rs:224
 msgid "Could not play random songs"
 msgstr "Nie można wylosować utworów"
+
+#: app/src/main_view.rs:2763
+msgid "Could not update the library"
+msgstr "Nie można zaktualizować biblioteki"
 
 #: app/src/main_view.blp:36
 msgid "Hide Sidebar"
