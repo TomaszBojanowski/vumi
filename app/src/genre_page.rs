@@ -209,7 +209,9 @@ impl GenrePage {
 
     fn shuffle(&self) {
         let imp = self.imp();
-        let ids = random_songs::pick(&imp.song_ids.borrow());
+        let mut ids = imp.song_ids.borrow().clone();
+        ids.retain(|id| downloads::can_play(id));
+        let ids = random_songs::pick(ids);
         let server = imp.server.borrow().clone();
         let page = self.downgrade();
         random_songs::play(

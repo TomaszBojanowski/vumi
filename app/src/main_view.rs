@@ -2348,12 +2348,8 @@ impl MainView {
             let Some(view) = view.upgrade() else {
                 return;
             };
-            let here = crate::reconnect::is_offline().then(|| {
-                let mut songs = crate::downloads::songs_here();
-                fastrand::shuffle(&mut songs);
-                songs.truncate(crate::random_songs::COUNT);
-                songs
-            });
+            let here = crate::reconnect::is_offline()
+                .then(|| crate::random_songs::pick(crate::downloads::songs_here()));
             let server = view.server_key();
             let weak = view.downgrade();
             crate::random_songs::play(

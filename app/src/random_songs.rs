@@ -42,12 +42,9 @@ pub(crate) fn play(
     });
 }
 
-/// COUNT of `ids` at random, each once, those that can play now.
-pub(crate) fn pick(ids: &[String]) -> Vec<String> {
-    let mut can: Vec<&String> = ids
-        .iter()
-        .filter(|id| crate::downloads::can_play(id))
-        .collect();
-    fastrand::shuffle(&mut can);
-    can.into_iter().take(COUNT).cloned().collect()
+/// COUNT of `items` at random, each once.
+pub(crate) fn pick<T>(mut items: Vec<T>) -> Vec<T> {
+    fastrand::shuffle(&mut items);
+    items.truncate(COUNT);
+    items
 }

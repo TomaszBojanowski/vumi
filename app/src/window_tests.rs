@@ -342,6 +342,10 @@ const SCENARIOS: &[Scenario] = &[
         random_songs_come_from_what_can_play,
     ),
     (
+        "Play This Year plays what is downloaded without a connection",
+        a_year_plays_what_is_downloaded,
+    ),
+    (
         "a genre page keeps its place and scrolls as one page",
         a_genre_page_scrolls_as_one_page,
     ),
@@ -4341,6 +4345,49 @@ fn random_songs_come_from_what_can_play() -> Outcome {
     player.reset();
     window.destroy();
     Ok(())
+}
+
+fn a_year_plays_what_is_downloaded() -> Outcome {
+    let music = Music::start(&[]);
+    let (window, main) = synced_view(&music)?;
+    download(&open_album(&main, "al2")?)?;
+    main.imp().views.set_visible_child_name("start");
+    let tuner = main.imp().start_page.imp().tuner.get();
+    let play = tuner.imp().play_button.get();
+    run_until(LONG, || tuner.year().is_some());
+    crate::reconnect::set_offline(true);
+    tuner.set_year(2001);
+    check(!play.is_sensitive(), "on with nothing downloaded")?;
+    tuner.set_year(2003);
+    check(play.is_sensitive(), "off with an album downloaded")?;
+    crate::reconnect::set_offline(false);
+    tuner.set_year(2001);
+    check(play.is_sensitive(), "off with the server")?;
+    window.destroy();
+
+    // The next start, the server gone.
+    let main = MainView::new();
+    let window = self::window(&main);
+    main.load_cached(music.client().server_key());
+    main.show_offline_message("gone");
+    main.imp().views.set_visible_child_name("start");
+    let tuner = main.imp().start_page.imp().tuner.get();
+    run_until(LONG, || tuner.year().is_some());
+    tuner.set_year(2003);
+    let play = tuner.imp().play_button.get();
+    let on = run_until(LONG, || play.is_sensitive());
+    check(on, "off after a start without the server")?;
+    play.emit_clicked();
+    let player = crate::player::get();
+    let plays = run_until(LONG, || player.is_playing());
+    let mut queued: Vec<String> = player.queue().iter().map(|s| s.id.clone()).collect();
+    queued.sort();
+    player.reset();
+    window.destroy();
+    check(
+        plays && queued == ["t1", "t2"],
+        format!("playing {plays}: {queued:?}"),
+    )
 }
 
 fn a_genre_page_scrolls_as_one_page() -> Outcome {

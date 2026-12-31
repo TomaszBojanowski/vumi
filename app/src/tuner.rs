@@ -8,10 +8,11 @@ use gettextrs::{gettext, ngettext};
 use gtk::glib;
 use gtk::prelude::*;
 use std::cell::{Cell, OnceCell, RefCell};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
 use std::time::Duration;
 
+use crate::downloads;
 use crate::library::{self, fold};
 use crate::random_songs;
 use crate::shelf::LazyRow;
@@ -133,6 +134,14 @@ impl Tuner {
             move |_| tuner.play_year()
         ));
         imp.play_button.set_sensitive(false);
+        let tuner = self.downgrade();
+        downloads::watch(move || {
+            let Some(tuner) = tuner.upgrade() else {
+                return false;
+            };
+            tuner.show_usable();
+            true
+        });
         imp.buttons.set_spacing(10);
 
         let rows = [LazyRow::new(), LazyRow::new()];
@@ -201,9 +210,9 @@ impl Tuner {
         client: Option<subsonic::Client>,
     ) {
         let imp = self.imp();
-        imp.play_button.set_sensitive(client.is_some());
         imp.albums.replace(albums);
         imp.client.replace(client);
+        self.show_usable();
         if imp.shown_year.get().is_some() {
             self.show_row(false);
         }
@@ -256,6 +265,7 @@ impl Tuner {
             }
             arrow.set_sensitive(leads(forward));
         }
+        self.show_usable();
         self.queue_row();
     }
 
@@ -380,6 +390,34 @@ impl Tuner {
         imp.card.set_card(color);
     }
 
+    /// The songs of the year's albums that are on this computer.
+    fn songs_here(&self) -> Vec<subsonic::Song> {
+        let year = self.year();
+        let albums = self.imp().albums.borrow();
+        let of_year = albums.iter().filter(|album| album.year == year);
+        let ids: HashSet<&str> = of_year.map(|album| album.id.as_str()).collect();
+        let mut songs = downloads::songs_here();
+        songs.retain(|song| song.album_id.as_deref().is_some_and(|id| ids.contains(id)));
+        songs
+    }
+
+    /// Whether there is a song to pick: offline only what is downloaded plays.
+    fn can_play(&self) -> bool {
+        if crate::reconnect::is_offline() {
+            return !self.songs_here().is_empty();
+        }
+        self.imp().client.borrow().is_some()
+    }
+
+    fn show_usable(&self) {
+        let button = &self.imp().play_button;
+        let can = self.can_play();
+        if !can {
+            crate::a11y::pass_focus_on(&button.get());
+        }
+        button.set_sensitive(can);
+    }
+
     /// "Play This Year": songs at random from the year's albums,
     /// picked by the database, as a list of songs (not an album, so the
     /// history of played albums stays as it is).
@@ -388,21 +426,21 @@ impl Tuner {
         let Some(year) = self.year() else {
             return;
         };
-        let Some(client) = imp.client.borrow().clone() else {
-            crate::cannot_play(self);
-            return;
-        };
-        let server = client.server_key();
+        let client = imp.client.borrow().clone();
+        let here = crate::reconnect::is_offline().then(|| random_songs::pick(self.songs_here()));
+        let server = client
+            .as_ref()
+            .map_or_else(String::new, |client| client.server_key());
         let tuner = self.downgrade();
         random_songs::play(
             &imp.play_button,
-            Some(client),
-            move || library::random_songs_of_year(&server, year, random_songs::COUNT),
-            gettext("Could not play this year"),
-            move || {
-                let tuner = tuner.upgrade();
-                tuner.is_some_and(|tuner| tuner.imp().client.borrow().is_some())
+            client,
+            move || match here {
+                Some(songs) => Ok(songs),
+                None => library::random_songs_of_year(&server, year, random_songs::COUNT),
             },
+            gettext("Could not play this year"),
+            move || tuner.upgrade().is_some_and(|tuner| tuner.can_play()),
         );
     }
 }
