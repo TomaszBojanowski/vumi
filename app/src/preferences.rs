@@ -215,7 +215,7 @@ impl Preferences {
             gtk::gio::Settings::unbind(row, "active");
             row.set_active(false);
             row.set_sensitive(false);
-            row.set_subtitle(&gettext("This server doesn't provide similar songs"));
+            row.set_subtitle(&gettext("This server doesn’t provide similar songs"));
         }
     }
 

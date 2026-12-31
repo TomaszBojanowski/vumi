@@ -1713,7 +1713,7 @@ msgstr ""
 "Last.fm lub ListenBrainz"
 
 #: app/src/preferences.rs:216
-msgid "This server doesn't provide similar songs"
+msgid "This server doesn’t provide similar songs"
 msgstr "Serwer nie podaje podobnych utworów"
 
 #: app/src/preferences.rs:290
