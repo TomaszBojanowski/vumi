@@ -942,8 +942,11 @@ impl Player {
     /// goes. So the track plays on from where it is, the slider goes back
     /// there, and the user is told.
     pub(crate) fn seek(&self, seconds: f64) {
-        let from_disk = self.is_active() && self.plays_file();
-        if !from_disk && self.needs_server(self.current().filter(|_| !self.is_active()).as_ref()) {
+        // With the next track handed to GStreamer already, the address in use is
+        // that one's; the track that plays is loaded again (below).
+        let loads = !self.is_active() || self.pending_switch().is_some();
+        let from_disk = !loads && self.plays_file();
+        if !from_disk && self.needs_server(self.current().filter(|_| loads).as_ref()) {
             if let Some(at) = self.resume_position() {
                 self.notify_seeked(at);
             }
@@ -2045,7 +2048,7 @@ impl Player {
 
     /// Gapless: the id of the track about-to-finish has already handed to
     /// GStreamer, which will play whatever the queue says now.
-    fn pending_switch(&self) -> Option<String> {
+    pub(crate) fn pending_switch(&self) -> Option<String> {
         self.switched_to.lock().ok().and_then(|s| s.clone())
     }
 

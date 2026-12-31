@@ -1053,6 +1053,25 @@ pub(crate) mod tests {
             }
             told.borrow_mut().clear();
         };
+        // The connection goes when GStreamer has the next song already: a jump
+        // is about the one that plays.
+        for (songs, lands) in [(["n1", "d1"], 22.0), (["d1", "n1"], 5.0)] {
+            player.play(client.clone(), songs.map(song).into(), 0, QueueOf::Songs);
+            plays(0);
+            player.seek(22.0);
+            let handed_over = run_until(LONG, || player.pending_switch().is_some());
+            server.set_up(false);
+            reconnect::set_offline(true);
+            player.seek(5.0);
+            run_until(Duration::from_millis(500), || false);
+            let at = player.position_secs().unwrap_or(0.0);
+            let right = handed_over && plays(0) && (lands..lands + 2.0).contains(&at);
+            let said = usize::from(songs[0] == "n1");
+            check("a jump at the end", right && told.borrow().len() == said);
+            server.set_up(true);
+            reconnect::set_offline(false);
+        }
+
         let songs: Rc<[subsonic::Song]> = ["n1", "d1", "n2", "n3", "d2", "n4"].map(song).into();
         player.play(client.clone(), songs, 1, QueueOf::Songs);
         check("the start", plays(1));
