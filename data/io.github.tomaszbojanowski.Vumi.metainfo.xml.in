@@ -43,71 +43,91 @@
   <screenshots>
     <screenshot type="default">
       <caption>The Start page with Continue Listening and the Tuner</caption>
-      <image type="source" width="2128" height="1528" scale="2">https://raw.githubusercontent.com/TomaszBojanowski/vumi/v0.8.0/data/screenshots/start-light.png</image>
+      <image type="source" width="2128" height="1528" scale="2">https://raw.githubusercontent.com/TomaszBojanowski/vumi/v0.8.1/data/screenshots/start-light.png</image>
     </screenshot>
     <screenshot>
       <caption>An album page with its songs</caption>
-      <image type="source" width="2128" height="1528" scale="2">https://raw.githubusercontent.com/TomaszBojanowski/vumi/v0.8.0/data/screenshots/album-light.png</image>
+      <image type="source" width="2128" height="1528" scale="2">https://raw.githubusercontent.com/TomaszBojanowski/vumi/v0.8.1/data/screenshots/album-light.png</image>
     </screenshot>
     <screenshot>
       <caption>A playlist you can reorder, trim and rename</caption>
-      <image type="source" width="2128" height="1528" scale="2">https://raw.githubusercontent.com/TomaszBojanowski/vumi/v0.8.0/data/screenshots/playlist-light.png</image>
+      <image type="source" width="2128" height="1528" scale="2">https://raw.githubusercontent.com/TomaszBojanowski/vumi/v0.8.1/data/screenshots/playlist-light.png</image>
     </screenshot>
     <screenshot>
       <caption>The play queue over the library</caption>
-      <image type="source" width="2128" height="1528" scale="2">https://raw.githubusercontent.com/TomaszBojanowski/vumi/v0.8.0/data/screenshots/queue-light.png</image>
+      <image type="source" width="2128" height="1528" scale="2">https://raw.githubusercontent.com/TomaszBojanowski/vumi/v0.8.1/data/screenshots/queue-light.png</image>
     </screenshot>
     <screenshot>
       <caption>All your albums, newest first</caption>
-      <image type="source" width="2128" height="1528" scale="2">https://raw.githubusercontent.com/TomaszBojanowski/vumi/v0.8.0/data/screenshots/albums-light.png</image>
+      <image type="source" width="2128" height="1528" scale="2">https://raw.githubusercontent.com/TomaszBojanowski/vumi/v0.8.1/data/screenshots/albums-light.png</image>
+    </screenshot>
+    <screenshot>
+      <caption>A genre page with its albums and the Shuffle button</caption>
+      <image type="source" width="2128" height="1528" scale="2">https://raw.githubusercontent.com/TomaszBojanowski/vumi/v0.8.1/data/screenshots/genre-light.png</image>
     </screenshot>
     <screenshot>
       <caption>A narrow window, as on a phone</caption>
-      <image type="source" width="848" height="1528" scale="2">https://raw.githubusercontent.com/TomaszBojanowski/vumi/v0.8.0/data/screenshots/album-narrow-light.png</image>
+      <image type="source" width="848" height="1528" scale="2">https://raw.githubusercontent.com/TomaszBojanowski/vumi/v0.8.1/data/screenshots/album-narrow-light.png</image>
     </screenshot>
     <screenshot>
       <caption>Downloaded music, ready to play without a connection</caption>
-      <image type="source" width="2128" height="1528" scale="2">https://raw.githubusercontent.com/TomaszBojanowski/vumi/v0.8.0/data/screenshots/downloads-light.png</image>
+      <image type="source" width="2128" height="1528" scale="2">https://raw.githubusercontent.com/TomaszBojanowski/vumi/v0.8.1/data/screenshots/downloads-light.png</image>
     </screenshot>
     <screenshot>
       <caption>Downloaded music still plays offline, and you can browse the whole library</caption>
-      <image type="source" width="2128" height="1528" scale="2">https://raw.githubusercontent.com/TomaszBojanowski/vumi/v0.8.0/data/screenshots/offline-light.png</image>
+      <image type="source" width="2128" height="1528" scale="2">https://raw.githubusercontent.com/TomaszBojanowski/vumi/v0.8.1/data/screenshots/offline-light.png</image>
     </screenshot>
     <screenshot environment="gnome:dark">
       <caption>The Start page with Continue Listening and the Tuner</caption>
-      <image type="source" width="2128" height="1528" scale="2">https://raw.githubusercontent.com/TomaszBojanowski/vumi/v0.8.0/data/screenshots/start-dark.png</image>
+      <image type="source" width="2128" height="1528" scale="2">https://raw.githubusercontent.com/TomaszBojanowski/vumi/v0.8.1/data/screenshots/start-dark.png</image>
     </screenshot>
     <screenshot environment="gnome:dark">
       <caption>An album page with its songs</caption>
-      <image type="source" width="2128" height="1528" scale="2">https://raw.githubusercontent.com/TomaszBojanowski/vumi/v0.8.0/data/screenshots/album-dark.png</image>
+      <image type="source" width="2128" height="1528" scale="2">https://raw.githubusercontent.com/TomaszBojanowski/vumi/v0.8.1/data/screenshots/album-dark.png</image>
     </screenshot>
     <screenshot environment="gnome:dark">
       <caption>A playlist you can reorder, trim and rename</caption>
-      <image type="source" width="2128" height="1528" scale="2">https://raw.githubusercontent.com/TomaszBojanowski/vumi/v0.8.0/data/screenshots/playlist-dark.png</image>
+      <image type="source" width="2128" height="1528" scale="2">https://raw.githubusercontent.com/TomaszBojanowski/vumi/v0.8.1/data/screenshots/playlist-dark.png</image>
     </screenshot>
     <screenshot environment="gnome:dark">
       <caption>The play queue over the library</caption>
-      <image type="source" width="2128" height="1528" scale="2">https://raw.githubusercontent.com/TomaszBojanowski/vumi/v0.8.0/data/screenshots/queue-dark.png</image>
+      <image type="source" width="2128" height="1528" scale="2">https://raw.githubusercontent.com/TomaszBojanowski/vumi/v0.8.1/data/screenshots/queue-dark.png</image>
     </screenshot>
     <screenshot environment="gnome:dark">
       <caption>All your albums, newest first</caption>
-      <image type="source" width="2128" height="1528" scale="2">https://raw.githubusercontent.com/TomaszBojanowski/vumi/v0.8.0/data/screenshots/albums-dark.png</image>
+      <image type="source" width="2128" height="1528" scale="2">https://raw.githubusercontent.com/TomaszBojanowski/vumi/v0.8.1/data/screenshots/albums-dark.png</image>
+    </screenshot>
+    <screenshot environment="gnome:dark">
+      <caption>A genre page with its albums and the Shuffle button</caption>
+      <image type="source" width="2128" height="1528" scale="2">https://raw.githubusercontent.com/TomaszBojanowski/vumi/v0.8.1/data/screenshots/genre-dark.png</image>
     </screenshot>
     <screenshot environment="gnome:dark">
       <caption>A narrow window, as on a phone</caption>
-      <image type="source" width="848" height="1528" scale="2">https://raw.githubusercontent.com/TomaszBojanowski/vumi/v0.8.0/data/screenshots/album-narrow-dark.png</image>
+      <image type="source" width="848" height="1528" scale="2">https://raw.githubusercontent.com/TomaszBojanowski/vumi/v0.8.1/data/screenshots/album-narrow-dark.png</image>
     </screenshot>
     <screenshot environment="gnome:dark">
       <caption>Downloaded music, ready to play without a connection</caption>
-      <image type="source" width="2128" height="1528" scale="2">https://raw.githubusercontent.com/TomaszBojanowski/vumi/v0.8.0/data/screenshots/downloads-dark.png</image>
+      <image type="source" width="2128" height="1528" scale="2">https://raw.githubusercontent.com/TomaszBojanowski/vumi/v0.8.1/data/screenshots/downloads-dark.png</image>
     </screenshot>
     <screenshot environment="gnome:dark">
       <caption>Downloaded music still plays offline, and you can browse the whole library</caption>
-      <image type="source" width="2128" height="1528" scale="2">https://raw.githubusercontent.com/TomaszBojanowski/vumi/v0.8.0/data/screenshots/offline-dark.png</image>
+      <image type="source" width="2128" height="1528" scale="2">https://raw.githubusercontent.com/TomaszBojanowski/vumi/v0.8.1/data/screenshots/offline-dark.png</image>
     </screenshot>
   </screenshots>
 
   <releases>
+    <release version="0.8.1" date="2026-12-31">
+      <description>
+        <ul>
+          <li>When the connection drops, you can still open artists, play downloaded playlists and use the Tuner with downloaded music.</li>
+          <li>Vumi reconnects on its own after more kinds of server errors, such as those from Cloudflare.</li>
+          <li>Volume Normalization no longer makes some songs too quiet or too loud, and changes to the setting apply from the next song.</li>
+          <li>The position slider now works in the last second of a song and after a playback error.</li>
+          <li>Changed album titles and covers now appear on the Start page, and changed song titles appear in downloads.</li>
+          <li>Signing in to another account no longer brings back the previous account’s queue.</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.8.0" date="2026-12-30">
       <description>
         <ul>
