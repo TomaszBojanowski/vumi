@@ -181,6 +181,47 @@ code, pre {
   user-select: all;
 }
 
+/* The button that copies the command. */
+.copy {
+  min-width: 84px;
+  min-height: 32px;
+  padding: 4px 14px;
+  border: 1px solid var(--border);
+  border-radius: 9999px;
+  background: var(--card);
+  color: var(--fg);
+  font: inherit;
+  font-size: 0.86rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.copy:hover { background: var(--badge-bg); }
+
+/* At the top the button is beside the command, so that the first screen
+   gets no longer. */
+.command-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 22px;
+}
+
+.command-row .command {
+  min-width: 0;
+  margin: 0;
+}
+
+.command-row .copy {
+  flex: none;
+  border-color: var(--command-border);
+  background: var(--command-bg);
+  color: var(--hero-fg);
+}
+
+.command-row .copy:hover { background: var(--badge-bg); }
+
 main > section {
   max-width: 1000px;
   margin: 0 auto;
@@ -450,6 +491,11 @@ figcaption {
 #install .command {
   margin: 0 0 18px;
   color: var(--fg);
+}
+
+#install .copy {
+  display: block;
+  margin: -10px 0 18px;
 }
 
 footer {

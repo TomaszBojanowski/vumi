@@ -36,7 +36,9 @@
       <a class="button install" href="https://flatpak.bojanowski.me/io.github.tomaszbojanowski.Vumi.flatpakref" data-licz="instalacja">Install with Flatpak</a>
       <a class="button source" href="https://github.com/TomaszBojanowski/vumi" data-licz="github">Source on GitHub</a>
     </p>
-    <pre class="command" tabindex="0" data-licz="instalacja"><code>flatpak install --user https://flatpak.bojanowski.me/io.github.tomaszbojanowski.Vumi.flatpakref</code></pre>
+    <div class="command-row">
+      <pre class="command" tabindex="0" data-licz="instalacja"><code>flatpak install --user https://flatpak.bojanowski.me/io.github.tomaszbojanowski.Vumi.flatpakref</code></pre>
+    </div>
     <p class="hint">From the bojanowski.me <a href="https://flatpak.bojanowski.me/" data-licz="instalacja-repozytorium">Flatpak repository</a>. Updates come with <code>flatpak update</code> or in GNOME Software.</p>
   </div>
 </header>
@@ -325,6 +327,23 @@ document.addEventListener("click", (e) => {
   zoom.scrollTo(0, 0);
 });
 zoom.addEventListener("click", () => zoom.close());
+
+// Each command gets a button that copies it. A click counts as one on its command.
+if (navigator.clipboard) document.querySelectorAll("pre.command").forEach((command) => {
+  const copy = document.createElement("button");
+  copy.type = "button";
+  copy.className = "copy";
+  copy.textContent = "Copy";
+  copy.setAttribute("aria-label", "Copy the command");
+  copy.dataset.licz = command.dataset.licz || "instalacja";
+  copy.addEventListener("click", () => {
+    navigator.clipboard.writeText(command.textContent).then(() => {
+      copy.textContent = "Copied";
+      setTimeout(() => { copy.textContent = "Copy"; }, 2000);
+    });
+  });
+  command.after(copy);
+});
 </script>
 </body>
 </html>
