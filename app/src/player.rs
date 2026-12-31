@@ -8,6 +8,7 @@ use gst::prelude::*;
 use gstreamer as gst;
 use std::cell::{Cell, OnceCell, RefCell};
 use std::rc::{Rc, Weak};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -1455,20 +1456,11 @@ impl Player {
         if self.replay_gain_mode.get() == Some(mode) {
             return;
         }
-        let filter: Option<gst::Element> = match mode {
+        let filter = match mode {
             0 => None,
-            _ => gst::parse::bin_from_description(
-                "audioconvert ! rgvolume name=rg ! rglimiter ! audioconvert",
-                true,
-            )
-            .map_err(|e| eprintln!("ReplayGain: {e}"))
-            .ok()
-            .map(|bin| {
-                if let Some(rg) = bin.by_name("rg") {
-                    rg.set_property("album-mode", mode == 2);
-                }
-                bin.upcast()
-            }),
+            _ => replay_gain_filter(mode == 2)
+                .map_err(|e| eprintln!("ReplayGain: {e}"))
+                .ok(),
         };
         self.playbin.set_property("audio-filter", filter.as_ref());
         self.replay_gain_mode.set(Some(mode));
@@ -1697,6 +1689,56 @@ fn shuffle_start(songs: &[subsonic::Song], position: usize, pending: Option<&str
 fn saved_volume() -> f64 {
     use gtk::gio::prelude::*;
     crate::settings().double("volume")
+}
+
+/// Volume Normalization by the gain of each track, or of its `album`.
+fn replay_gain_filter(album: bool) -> Result<gst::Bin, gst::glib::Error> {
+    let bin = gst::parse::bin_from_description(
+        "audioconvert ! rgvolume name=rg ! rglimiter ! audioconvert",
+        true,
+    )?;
+    if let Some(rg) = bin.by_name("rg") {
+        rg.set_property("album-mode", album);
+        forget_gain_between_tracks(&rg);
+    }
+    Ok(bin)
+}
+
+/// `rg` forgets the tags of a track only at the end of a stream, and between
+/// two tracks without a gap there is none: one without tags would play with the
+/// gain of the track before. So every track after the first brings that end
+/// along, which goes no further than `rg`.
+fn forget_gain_between_tracks(rg: &gst::Element) {
+    let (sink, src) = (rg.static_pad("sink"), rg.static_pad("src"));
+    let (Some(sink), Some(src)) = (sink, src) else {
+        return;
+    };
+    let Some(before) = sink.peer() else {
+        return;
+    };
+    let ending = Arc::new(AtomicBool::new(false));
+    let own = ending.clone();
+    before.add_probe(gst::PadProbeType::EVENT_DOWNSTREAM, move |before, info| {
+        let begins = info
+            .event()
+            .is_some_and(|event| event.type_() == gst::EventType::StreamStart);
+        if begins && before.sticky_event::<gst::event::StreamStart>(0).is_some() {
+            own.store(true, Ordering::SeqCst);
+            sink.send_event(gst::event::Eos::new());
+            own.store(false, Ordering::SeqCst);
+        }
+        gst::PadProbeReturn::Ok
+    });
+    src.add_probe(gst::PadProbeType::EVENT_DOWNSTREAM, move |_, info| {
+        let end = info
+            .event()
+            .is_some_and(|event| event.type_() == gst::EventType::Eos);
+        if end && ending.load(Ordering::SeqCst) {
+            gst::PadProbeReturn::Drop
+        } else {
+            gst::PadProbeReturn::Ok
+        }
+    });
 }
 
 /// "Volume Normalization" in Preferences: 0 off, 1 per track, 2 per album.
@@ -3726,6 +3768,47 @@ pub(crate) mod tests {
                 ..Default::default()
             })
             .collect()
+    }
+
+    #[test]
+    fn a_track_without_gain_tags_does_not_play_with_the_gain_before() {
+        gst::init().expect("GStreamer");
+        let filter = replay_gain_filter(false).expect("no filter");
+        let gain = filter.by_name("rg").expect("no rgvolume");
+        let sink = gst::ElementFactory::make("fakesink").build().expect("sink");
+        let pipeline = gst::Pipeline::new();
+        pipeline.add_many([filter.upcast_ref(), &sink]).unwrap();
+        filter.link(&sink).unwrap();
+        pipeline.set_state(gst::State::Playing).unwrap();
+        let pad = filter.static_pad("sink").expect("no pad");
+        let caps = gst::Caps::builder("audio/x-raw")
+            .field("format", "S16LE")
+            .field("layout", "interleaved")
+            .field("rate", 8000i32)
+            .field("channels", 1i32)
+            .build();
+        // A track that follows without a gap: no end of the one before comes.
+        let begin = |name: &str, gain: Option<f64>| {
+            pad.send_event(gst::event::StreamStart::new(name));
+            pad.send_event(gst::event::Caps::new(&caps));
+            let segment = gst::FormattedSegment::<gst::ClockTime>::new();
+            pad.send_event(gst::event::Segment::new(&segment));
+            if let Some(gain) = gain {
+                let mut tags = gst::TagList::new();
+                tags.make_mut()
+                    .add::<gst::tags::TrackGain>(&gain, gst::TagMergeMode::Replace);
+                pad.send_event(gst::event::Tag::new(tags));
+            }
+        };
+        let applied = || gain.property::<f64>("target-gain");
+        begin("loud", Some(-12.0));
+        let loud = applied();
+        begin("untagged", None);
+        let untagged = applied();
+        begin("quiet", Some(-3.0));
+        let quiet = applied();
+        pipeline.set_state(gst::State::Null).unwrap();
+        assert_eq!((loud, untagged, quiet), (-12.0, 0.0, -3.0));
     }
 
     #[test]
