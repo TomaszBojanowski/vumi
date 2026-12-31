@@ -8,7 +8,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: vumi\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2026-12-31 20:00+0100\n"
+"POT-Creation-Date: 2026-12-31 21:27+0100\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
@@ -116,63 +116,93 @@ msgstr ""
 
 #: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:122
 msgid ""
+"If your password is changed on the server, Vumi asks for the new one and "
+"keeps your queue."
+msgstr ""
+
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:123
+msgid ""
+"Albums, artists and playlists still loading when the connection drops now "
+"open once it is back."
+msgstr ""
+
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:124
+msgid "Large libraries now load even over slow connections."
+msgstr ""
+
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:125
+msgid ""
+"After you start Vumi, Previous goes back to the beginning of the resumed "
+"song instead of playing the one before it."
+msgstr ""
+
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:126
+msgid "Vumi now tells you when a manual sync fails."
+msgstr ""
+
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:127
+msgid "Screen readers now say which songs are not available offline."
+msgstr ""
+
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:134
+msgid ""
 "When the connection drops, you can still open artists, play downloaded "
 "playlists and use the Tuner with downloaded music."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:123
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:135
 msgid ""
 "Vumi reconnects on its own after more kinds of server errors, such as those "
 "from Cloudflare."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:124
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:136
 msgid ""
 "Volume Normalization no longer makes some songs too quiet or too loud, and "
 "changes to the setting apply from the next song."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:125
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:137
 msgid ""
 "The position slider now works in the last second of a song and after a "
 "playback error."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:126
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:138
 msgid ""
 "Changed album titles and covers now appear on the Start page, and changed "
 "song titles appear in downloads."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:127
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:139
 msgid ""
 "Signing in to another account no longer brings back the previous account’s "
 "queue."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:134
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:146
 msgid "Browse your library by genre and shuffle the songs of any genre."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:135
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:147
 msgid ""
 "Play random songs from your whole library with the button on the Start page."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:136
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:148
 msgid "The queue opens at the current song."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:137
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:149
 msgid "Long playlists, the queue and search are smoother."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:138
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:150
 msgid ""
 "Vumi now remembers the right position when you pause right after seeking."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:145
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:157
 msgid ""
 "Updated zbus, a library Vumi uses to communicate with the system, for "
 "example when it reads or saves your password. This fixes a known "
@@ -180,555 +210,555 @@ msgid ""
 "computer break that connection."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:152
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:164
 msgid ""
 "Seeking in lower quality is much faster. Vumi no longer waits for the server "
 "to prepare the whole song."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:153
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:165
 msgid ""
 "With AudioMuse-AI, radio and similar songs no longer take several seconds to "
 "load for some songs."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:154
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:166
 msgid ""
 "Fewer stutters when you resize the window, open a long album, sort albums or "
 "the song changes."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:155
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:167
 msgid "Endless Radio no longer pauses while it looks for more songs."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:162
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:174
 msgid ""
 "Updated the library that handles your saved password. This fixes a known "
 "vulnerability (RUSTSEC-2026-0724)."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:163
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:175
 msgid ""
 "If the system keyring reports an error, Vumi now shows the login page "
 "instead of waiting forever."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:170
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:182
 msgid ""
 "Without a connection, the song menu no longer offers actions that cannot "
 "work."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:171
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:183
 msgid "The package from GitHub now includes the Polish translation."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:178
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:190
 msgid ""
 "You can now download single songs from their menu. They are in Downloads, "
 "under Songs."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:179
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:191
 msgid ""
 "Without a connection, the play queue skips songs that are not downloaded."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:180
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:192
 msgid ""
 "The play queue and album pages now show the same length for the same songs."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:181
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:193
 msgid "The position no longer drops to 0:00 for a moment when you seek."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:182
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:194
 msgid ""
 "The Tab key now reaches the songs when a search finds nothing but songs."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:189
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:201
 msgid ""
 "You can now download albums, playlists and your Favorites, and play them "
 "without a connection. The download button is next to Play."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:190
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:202
 msgid ""
 "Downloads are kept up to date with the server. Music that is no longer there "
 "stays on your computer."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:191
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:203
 msgid ""
 "Streaming and downloads can use lower quality, about 1 MB per minute. On "
 "metered connections, streaming does so by default; you can change this in "
 "Preferences."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:192
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:204
 msgid "Album pages show the artist's other albums."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:193
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:205
 msgid ""
 "Without a connection, the play queue comes back after a restart if the "
 "current song is downloaded, and downloaded songs play from Search in GNOME."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:194
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:206
 msgid ""
 "Logging out also removes downloaded music. Vumi tells you its size first."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:201
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:213
 msgid ""
 "Search in GNOME now finds your artists, albums and songs, even while Vumi is "
 "closed. Choose a song and it starts playing. To turn it on, open GNOME "
 "Settings, choose Search and switch on Vumi."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:202
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:214
 msgid "The play queue comes back after a restart, paused where you left it."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:203
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:215
 msgid "Playlists have more room in a narrow window."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:204
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:216
 msgid "Continue Listening also works without a connection."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:205
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:217
 msgid "Covers that were missing without a connection load once it is back."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:206
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:218
 msgid "An open playlist shows a new name or comment right away."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:207
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:219
 msgid ""
 "The Tuner arrows no longer lose keyboard focus at the first and last year."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:208
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:220
 msgid "The libraries Vumi uses are updated, including security fixes."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:215
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:227
 msgid "Removing the last song from a playlist no longer crashes Vumi."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:216
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:228
 msgid ""
 "An open playlist shows songs added to it elsewhere, and all your changes are "
 "saved even if you leave the page right away."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:217
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:229
 msgid ""
 "Undo puts a removed song back in the right place, even after other changes."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:218
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:230
 msgid ""
 "While the server restarts, Vumi goes offline and reconnects on its own. "
 "Songs you listen to in the meantime are still counted."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:219
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:231
 msgid "Pages that failed to load try again once the connection is back."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:220
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:232
 msgid "The window keeps its size when you quit with Ctrl+Q."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:221
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:233
 msgid ""
 "Arrow keys move the position slider, and the keyboard focus no longer gets "
 "lost after you press a star, Radio or Play."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:222
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:234
 msgid "Favorites stay in place when you remove a star."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:229
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:241
 msgid ""
 "Song titles have more room, and the queue shows handles for moving songs."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:230
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:242
 msgid "Album covers that are not square keep their shape, without dark bars."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:231
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:243
 msgid ""
 "With large text, messages and the sort buttons in Favorites are no longer "
 "cut off."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:232
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:244
 msgid "Long artist names take up less space on the artist page."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:233
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:245
 msgid ""
 "If your server now uses https with a self-signed certificate, Vumi asks "
 "about it instead of staying offline."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:234
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:246
 msgid "The Tuner starts more often on a year with many albums."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:241
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:253
 msgid "You can now type a server address without http or https."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:242
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:254
 msgid ""
 "Vumi works with self-signed certificates. It asks before the first "
 "connection, and again if the certificate changes."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:243
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:255
 msgid ""
 "When you log in, Vumi asks before it uses an unencrypted connection. It "
 "never follows a redirect from https to http."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:244
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:256
 msgid ""
 "Search now shows artists and ignores all accents, including letters like ø "
 "and đ."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:245
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:257
 msgid "Stars are easier to see on cover colors."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:246
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:258
 msgid "Search and Favorites show albums in two columns in narrow windows."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:247
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:259
 msgid "Options in Preferences are no longer cut off with large text."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:248
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:260
 msgid "Stars changed during a sync no longer come back or disappear."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:249
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:261
 msgid "Pause now works while Endless Radio is waiting for the next song."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:250
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:262
 msgid ""
 "Vumi can save your password again after the system keyring has been reset."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:251
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:263
 msgid ""
 "Search results appear sooner: in 0.13 s instead of 0.18 s with a library of "
 "651 albums."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:258
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:270
 msgid ""
 "Repeat is now a button in the player: off, the queue or one track. You can "
 "also press Ctrl+Shift+R."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:259
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:271
 msgid "Endless Radio has moved from the main menu to the queue."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:260
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:272
 msgid "Text, buttons and the progress bar are easier to read on cover colors."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:261
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:273
 msgid "Pages fit narrow windows when you use large text."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:262
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:274
 msgid "Recently Played on the Start page is now called Continue Listening."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:263
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:275
 msgid ""
 "Continue Listening cards and song lists have clear outlines in high contrast."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:264
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:276
 msgid ""
 "Progress on the Continue Listening covers now shows in the accent color."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:265
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:277
 msgid "Endless Radio no longer starts while Repeat is on."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:271
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:283
 msgid ""
 "Vumi 0.2 lets you change your playlists and keeps working without the "
 "network."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:273
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:285
 msgid ""
 "Playlists can be renamed and deleted, and their songs removed with Undo or "
 "moved."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:274
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:286
 msgid ""
 "Offline, the library saved on this computer stays at hand, and Vumi connects "
 "again by itself."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:275
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:287
 msgid "Listens recorded while offline are sent once the connection is back."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:276
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:288
 msgid "The window narrows to 360 px, with large text too."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:277
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:289
 msgid "A new album page, with the genre and the record label."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:278
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:290
 msgid "Add to Favorites and Remove from Favorites in every song menu."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:279
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:291
 msgid "Screen readers announce cards and buttons and follow the player."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:285
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:297
 msgid ""
 "Vumi 0.1.3 starts faster and uses less memory. On a library of 651 albums "
 "from a Navidrome server in the local network:"
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:287
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:299
 msgid ""
 "With a saved login, the library is on screen in 0.22 s instead of 0.45 s."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:288
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:300
 msgid "While idle, Vumi uses 133 MB of memory instead of 224 MB."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:289
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:301
 msgid "The start is smoother, and so is the first time Artists opens."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:295
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:307
 msgid ""
 "Vumi 0.1.2 is about speed. On a library of 651 albums from a Navidrome "
 "server in the local network:"
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:297
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:309
 msgid ""
 "While music plays in the background, Vumi uses 0.45 % of one CPU core "
 "instead of 6.8 %."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:298
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:310
 msgid "Search results are on screen in 186 ms instead of 387 ms."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:299
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:311
 msgid ""
 "Album pages open and close more smoothly, and so does a change of year on "
 "the Tuner."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:300
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:312
 msgid ""
 "Fixes from a code audit: the screen after a failed login, server errors "
 "without a message, the same song twice in a list, album lengths, and Log Out."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:301
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:313
 msgid ""
 "One permission fewer: the media controls' bus name, which Flatpak grants "
 "anyway."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:307
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:319
 msgid ""
 "Vumi's media controls (MPRIS) now use its app ID as the player name, and "
 "About Vumi links to the new website, vumi.bojanowski.me."
 msgstr ""
 
-#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:312
+#: data/io.github.tomaszbojanowski.Vumi.metainfo.xml.in:324
 msgid ""
 "The first release: a fast player for Navidrome and other Subsonic servers, "
 "with the library kept on the computer, gapless playback, and similar songs "
 "and radio from AudioMuse-AI."
 msgstr ""
 
-#: app/src/main.rs:567
+#: app/src/main.rs:572
 msgid "Could not remove the password from the keyring"
 msgstr ""
 
-#: app/src/main.rs:613
+#: app/src/main.rs:618
 msgid "Playback Stopped"
 msgstr ""
 
-#: app/src/main.rs:749
+#: app/src/main.rs:753
 msgid "Could not read the password from the keyring"
 msgstr ""
 
-#: app/src/main.rs:753 app/src/login_page.rs:166 app/src/album_page.rs:323
-#: app/src/artist_page.rs:230 app/src/playlist_page.rs:399
+#: app/src/main.rs:757 app/src/login_page.rs:200 app/src/album_page.rs:319
+#: app/src/artist_page.rs:230 app/src/playlist_page.rs:397
 msgid "Something went wrong. Please try again."
 msgstr ""
 
-#: app/src/main.rs:796
+#: app/src/main.rs:800
 msgid "Wrong username or password."
 msgstr ""
 
-#: app/src/main.rs:798
+#: app/src/main.rs:802
 msgid "Cannot reach the server. Check the address and your connection."
 msgstr ""
 
-#: app/src/main.rs:801
+#: app/src/main.rs:805
 msgid ""
 "Could not make a secure connection to the server. Check the address and the "
 "certificate on the server."
 msgstr ""
 
-#: app/src/main.rs:805
+#: app/src/main.rs:809
 msgid "Offline — the server’s certificate needs to be checked"
 msgstr ""
 
-#: app/src/main.rs:806
+#: app/src/main.rs:810
 msgid "This address is not valid. Check it for typos."
 msgstr ""
 
-#: app/src/main.rs:808
+#: app/src/main.rs:812
 msgid "The server is temporarily unavailable. Try again in a moment."
 msgstr ""
 
-#: app/src/main.rs:810
+#: app/src/main.rs:814
 msgid ""
 "There is a server at this address, but it is not Navidrome or another "
 "Subsonic-compatible server. Check the address."
 msgstr ""
 
 #. Translators: {code} is the number of the error sent by the server.
-#: app/src/main.rs:815
+#: app/src/main.rs:819
 #, rust-format
 msgid "Server error (code {code})"
 msgstr ""
 
 #. Translators: {message} is the error text sent by the server.
-#: app/src/main.rs:818
+#: app/src/main.rs:822
 #, rust-format
 msgid "Server error: {message}"
 msgstr ""
 
-#: app/src/main.rs:827
+#: app/src/main.rs:831
 msgid "Wrong username or password"
 msgstr ""
 
-#: app/src/main.rs:828 app/src/song_menu.rs:205
+#: app/src/main.rs:832 app/src/song_menu.rs:205
 msgid "Cannot reach the server"
 msgstr ""
 
-#: app/src/main.rs:829
+#: app/src/main.rs:833
 msgid "Invalid server address"
 msgstr ""
 
-#: app/src/main.rs:830
+#: app/src/main.rs:834
 msgid "Server temporarily unavailable"
 msgstr ""
 
-#: app/src/main.rs:831
+#: app/src/main.rs:835
 msgid "Not a Subsonic-compatible server"
 msgstr ""
 
-#: app/src/main.rs:839 app/src/player.rs:436 app/src/player.rs:593
-#: app/src/player.rs:2487 app/src/player.rs:2603 app/src/player.rs:2764
+#: app/src/main.rs:843 app/src/player.rs:436 app/src/player.rs:593
+#: app/src/player.rs:2497 app/src/player.rs:2613 app/src/player.rs:2774
 msgid "Playback needs a connection"
 msgstr ""
 
-#: app/src/main.rs:1146
+#: app/src/main.rs:1150
 msgid "A music player for Navidrome and other Subsonic servers"
 msgstr ""
 
-#: app/src/main.rs:1148
+#: app/src/main.rs:1152
 msgid "translator-credits"
 msgstr ""
 
-#: app/src/main.rs:1153
+#: app/src/main.rs:1157
 msgid "Support the Project"
 msgstr ""
 
-#: app/src/main.rs:1157
+#: app/src/main.rs:1161
 msgid "Built With"
 msgstr ""
 
-#: app/src/main.rs:1215 app/src/preferences.blp:231
+#: app/src/main.rs:1219 app/src/preferences.blp:231
 msgid "Playback"
 msgstr ""
 
-#: app/src/main.rs:1217
+#: app/src/main.rs:1221
 msgid "Play or Pause"
 msgstr ""
 
-#: app/src/main.rs:1218
+#: app/src/main.rs:1222
 msgid "Previous Song"
 msgstr ""
 
-#: app/src/main.rs:1219
+#: app/src/main.rs:1223
 msgid "Next Song"
 msgstr ""
 
-#: app/src/main.rs:1220
+#: app/src/main.rs:1224
 msgid "Change Repeat Mode"
 msgstr ""
 
-#: app/src/main.rs:1224 app/src/main_view.blp:162 app/src/preferences.blp:174
+#: app/src/main.rs:1228 app/src/main_view.blp:162 app/src/preferences.blp:174
 #: app/src/preferences.blp:185
 msgid "Library"
 msgstr ""
 
-#: app/src/main.rs:1226
+#: app/src/main.rs:1230
 msgid "Search Library"
 msgstr ""
 
-#: app/src/main.rs:1227
+#: app/src/main.rs:1231
 msgctxt "shortcut"
 msgid "Sync Library"
 msgstr ""
 
-#: app/src/main.rs:1231 app/src/preferences.blp:13
+#: app/src/main.rs:1235 app/src/preferences.blp:13
 msgid "General"
 msgstr ""
 
-#: app/src/main.rs:1233 app/src/main_view.blp:629
+#: app/src/main.rs:1237 app/src/main_view.blp:629
 msgid "Preferences"
 msgstr ""
 
-#: app/src/main.rs:1234 app/src/main_view.blp:634
+#: app/src/main.rs:1238 app/src/main_view.blp:634
 msgid "Keyboard Shortcuts"
 msgstr ""
 
-#: app/src/main.rs:1235
+#: app/src/main.rs:1239
 msgctxt "shortcut"
 msgid "Quit"
 msgstr ""
@@ -773,42 +803,42 @@ msgstr ""
 msgid "Check…"
 msgstr ""
 
-#: app/src/main_view.rs:1938
+#: app/src/main_view.rs:1936
 msgid "Recently Starred"
 msgstr ""
 
-#: app/src/main_view.rs:1939 app/src/song_menu.rs:506
+#: app/src/main_view.rs:1937 app/src/song_menu.rs:506
 msgid "Title"
 msgstr ""
 
-#: app/src/main_view.rs:1940 app/src/main_view.blp:593 app/src/song_menu.rs:507
+#: app/src/main_view.rs:1938 app/src/main_view.blp:593 app/src/song_menu.rs:507
 #: app/src/search_provider.rs:253
 msgid "Artist"
 msgstr ""
 
-#: app/src/main_view.rs:1946 app/src/main_view.blp:183
+#: app/src/main_view.rs:1944 app/src/main_view.blp:183
 msgid "Sort"
 msgstr ""
 
-#: app/src/main_view.rs:2189 app/src/album_page.rs:1275
+#: app/src/main_view.rs:2187 app/src/album_page.rs:1271
 #: app/src/now_playing.rs:328 app/src/mini_player.rs:140
 #: app/src/playlist_page.blp:121
 msgid "Play"
 msgstr ""
 
-#: app/src/main_view.rs:2304 app/src/song_menu.rs:584
+#: app/src/main_view.rs:2300 app/src/song_menu.rs:584
 msgid "Something went wrong"
 msgstr ""
 
-#: app/src/main_view.rs:2318 app/src/playlist_page.rs:168
+#: app/src/main_view.rs:2314 app/src/playlist_page.rs:168
 msgid "This playlist is empty"
 msgstr ""
 
-#: app/src/main_view.rs:2395 app/src/genre_page.rs:224
+#: app/src/main_view.rs:2391 app/src/genre_page.rs:224
 msgid "Could not play random songs"
 msgstr ""
 
-#: app/src/main_view.rs:2777
+#: app/src/main_view.rs:2773
 msgid "Could not update the library"
 msgstr ""
 
@@ -891,7 +921,7 @@ msgid "Downloads"
 msgstr ""
 
 #: app/src/main_view.blp:587 app/src/queue_page.rs:459
-#: app/src/playlist_page.rs:713
+#: app/src/playlist_page.rs:711
 msgid "Name"
 msgstr ""
 
@@ -915,11 +945,11 @@ msgstr ""
 msgid "Quit"
 msgstr ""
 
-#: app/src/login_page.rs:209 app/src/login_page.blp:7 app/src/login_page.blp:97
+#: app/src/login_page.rs:243 app/src/login_page.blp:7 app/src/login_page.blp:97
 msgid "Connect"
 msgstr ""
 
-#: app/src/login_page.rs:273
+#: app/src/login_page.rs:307
 msgid "Could not save the password"
 msgstr ""
 
@@ -997,13 +1027,13 @@ msgid "Connect to the server to see the songs."
 msgstr ""
 
 #. Translators: {name} is the composer of (most of) the album's tracks.
-#: app/src/album_page.rs:419
+#: app/src/album_page.rs:415
 #, rust-format
 msgid "Composer: {name}"
 msgstr ""
 
 #. Translators: {n} is a number of discs.
-#: app/src/album_page.rs:824
+#: app/src/album_page.rs:820
 #, rust-format
 msgid "{n} disc"
 msgid_plural "{n} discs"
@@ -1011,42 +1041,42 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. Translators: tracks of one album differ in quality, e.g. "FLAC · up to 24 bit / 96 kHz".
-#: app/src/album_page.rs:868
+#: app/src/album_page.rs:864
 #, rust-format
 msgid "{format} · up to {quality}"
 msgstr ""
 
 #. Translators: above the other albums of the artist on an album page;
 #. {artist} may be left out where the name cannot be inflected.
-#: app/src/album_page.rs:894
+#: app/src/album_page.rs:890
 #, no-rust-format
 msgid "More by {artist}"
 msgstr ""
 
 #. Translators: header above the tracks of one disc, e.g. "Disc 2".
-#: app/src/album_page.rs:1058
+#: app/src/album_page.rs:1054
 #, rust-format
 msgid "Disc {n}"
 msgstr ""
 
-#: app/src/album_page.rs:1241 app/src/start_page.blp:155
+#: app/src/album_page.rs:1237 app/src/start_page.blp:155
 msgid "Play Similar Songs"
 msgstr ""
 
-#: app/src/album_page.rs:1245
+#: app/src/album_page.rs:1241
 msgid "Radio"
 msgstr ""
 
-#: app/src/album_page.rs:1276 app/src/now_playing.rs:323
+#: app/src/album_page.rs:1272 app/src/now_playing.rs:323
 #: app/src/mini_player.rs:136 app/src/continue_tile.rs:124
 msgid "Pause"
 msgstr ""
 
-#: app/src/album_page.rs:1277 app/src/continue_tile.rs:126
+#: app/src/album_page.rs:1273 app/src/continue_tile.rs:126
 msgid "Resume"
 msgstr ""
 
-#: app/src/album_page.rs:1297 app/src/favorites_header.blp:108
+#: app/src/album_page.rs:1293 app/src/favorites_header.blp:108
 #: app/src/genre_page.blp:56 app/src/playlist_page.blp:127
 msgid "Shuffle"
 msgstr ""
@@ -1136,7 +1166,7 @@ msgstr ""
 #: app/src/download_button.rs:235 app/src/download_button.rs:278
 #: app/src/preferences.rs:398 app/src/preferences.rs:590
 #: app/src/queue_page.rs:438 app/src/queue_page.rs:464
-#: app/src/playlist_page.rs:719 app/src/playlist_page.rs:782
+#: app/src/playlist_page.rs:717 app/src/playlist_page.rs:780
 msgid "Cancel"
 msgstr ""
 
@@ -1441,7 +1471,7 @@ msgid "Show Player"
 msgstr ""
 
 #: app/src/player.rs:556 app/src/player.rs:624 app/src/player.rs:811
-#: app/src/player.rs:2488
+#: app/src/player.rs:2498
 msgid "Could not play the song"
 msgstr ""
 
@@ -1453,23 +1483,23 @@ msgstr ""
 msgid "Could not start playback"
 msgstr ""
 
-#: app/src/player.rs:1287 app/src/player.rs:3149
+#: app/src/player.rs:1297 app/src/player.rs:3159
 msgid "Lower quality to save data"
 msgstr ""
 
-#: app/src/player.rs:1845
+#: app/src/player.rs:1855
 msgid "Repeat: Queue"
 msgstr ""
 
-#: app/src/player.rs:1846
+#: app/src/player.rs:1856
 msgid "Repeat: Song"
 msgstr ""
 
-#: app/src/player.rs:1847
+#: app/src/player.rs:1857
 msgid "Repeat: Off"
 msgstr ""
 
-#: app/src/player.rs:1962
+#: app/src/player.rs:1972
 msgid "No more similar songs"
 msgstr ""
 
@@ -2087,56 +2117,56 @@ msgstr ""
 msgid "Needs a connection to the server"
 msgstr ""
 
-#: app/src/playlist_page.rs:527
+#: app/src/playlist_page.rs:525
 msgid "Removed from playlist"
 msgstr ""
 
-#: app/src/playlist_page.rs:528
+#: app/src/playlist_page.rs:526
 msgid "Undo"
 msgstr ""
 
-#: app/src/playlist_page.rs:567
+#: app/src/playlist_page.rs:565
 #, rust-format
 msgid "Position {n} of {total}"
 msgstr ""
 
-#: app/src/playlist_page.rs:658
+#: app/src/playlist_page.rs:656
 msgid "The playlist changed on the server"
 msgstr ""
 
-#: app/src/playlist_page.rs:672 app/src/playlist_page.rs:767
-#: app/src/playlist_page.rs:769
+#: app/src/playlist_page.rs:670 app/src/playlist_page.rs:765
+#: app/src/playlist_page.rs:767
 msgid "Could not change the playlist"
 msgstr ""
 
-#: app/src/playlist_page.rs:716
+#: app/src/playlist_page.rs:714
 msgid "Rename Playlist"
 msgstr ""
 
-#: app/src/playlist_page.rs:720
+#: app/src/playlist_page.rs:718
 msgid "Rename"
 msgstr ""
 
 #. Translators: {name} is the name of a playlist.
-#: app/src/playlist_page.rs:778
+#: app/src/playlist_page.rs:776
 #, rust-format
 msgid "“{name}” will be deleted from the server. This cannot be undone."
 msgstr ""
 
-#: app/src/playlist_page.rs:780
+#: app/src/playlist_page.rs:778
 msgid "Delete Playlist?"
 msgstr ""
 
-#: app/src/playlist_page.rs:783
+#: app/src/playlist_page.rs:781
 msgid "Delete"
 msgstr ""
 
-#: app/src/playlist_page.rs:812 app/src/playlist_page.rs:814
+#: app/src/playlist_page.rs:810 app/src/playlist_page.rs:812
 msgid "Could not delete the playlist"
 msgstr ""
 
 #. Translators: {name} is the name of a playlist.
-#: app/src/playlist_page.rs:836
+#: app/src/playlist_page.rs:834
 #, rust-format
 msgid "Deleted “{name}”"
 msgstr ""
