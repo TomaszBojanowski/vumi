@@ -2240,7 +2240,7 @@ impl MainView {
     /// as downloaded.
     fn play_playlist(&self, id: &str) {
         let client = self.imp().client.borrow().clone();
-        let stored = crate::downloads::playlist(id).filter(|_| self.is_offline());
+        let stored = crate::downloads::playlist(id).filter(|_| crate::reconnect::is_offline());
         if let Some(playlist) = stored {
             let of = crate::player::QueueOf::Songs;
             crate::player::play_list(client, playlist.entry.into(), false, of);

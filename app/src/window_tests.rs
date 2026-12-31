@@ -3497,6 +3497,13 @@ fn a_downloaded_playlist_plays_after_an_offline_start() -> Outcome {
         "its Play does nothing",
     )?;
     player.reset();
+    // Retry is on its way to the server.
+    main.show_connecting();
+    play.emit_clicked();
+    let plays = run_until(LONG, || player.is_playing());
+    check(plays, "its Play does nothing while Vumi connects")?;
+    player.reset();
+    main.show_offline_message("gone");
 
     let card = all(&grid, &|widget| widget.has_css_class("playlist-card"));
     let card = card.into_iter().next().and_downcast::<gtk::Button>();
