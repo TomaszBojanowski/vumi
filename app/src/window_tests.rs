@@ -2900,6 +2900,9 @@ fn the_keyboard_stays_on_its_playlist() -> Outcome {
     // "Evening", the last one.
     let card = || grid.last_child();
     check(run_until(LONG, || card().is_some()), "no playlist")?;
+    // The first layout of a page moves the keyboard one frame later
+    // (AdwBreakpointBin).
+    frames(&main, 3);
     window.set_focus_visible(true);
     let play = || button(&card().ok_or("no card")?, "Play");
     for on_play in [false, true] {
@@ -2916,6 +2919,7 @@ fn the_keyboard_stays_on_its_playlist() -> Outcome {
         });
         main.sync_playlists();
         check(run_until(LONG, || card() != before), "nothing new")?;
+        frames(&main, 3);
         let wanted = if on_play {
             Some(play()?.upcast())
         } else {
