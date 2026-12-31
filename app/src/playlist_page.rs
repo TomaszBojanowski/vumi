@@ -385,9 +385,7 @@ impl PlaylistPage {
                 Ok(Ok(playlist)) => page.show(playlist, Some(client_for_page)),
                 Ok(Err(e)) => {
                     eprintln!("Could not fetch the playlist: {e}");
-                    if e.is_connection() {
-                        reconnect::request_failed();
-                    }
+                    reconnect::answer_failed(&e);
                     // The songs shown stay when they could not be fetched again.
                     if page.imp().songs.borrow().is_none() {
                         match downloads::playlist(&page.playlist_id()) {
@@ -840,8 +838,8 @@ impl PlaylistPage {
     /// A note for a failed request: the offline text when the server could
     /// not be reached, `text` otherwise.
     fn failed_note(&self, e: &subsonic::Error, text: &str) {
+        reconnect::answer_failed(e);
         if e.is_connection() {
-            reconnect::request_failed();
             self.note(&crate::error_note(e));
         } else {
             self.note(text);

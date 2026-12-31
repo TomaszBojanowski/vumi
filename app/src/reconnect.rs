@@ -112,6 +112,16 @@ pub(crate) fn set_lost_handler(handler: impl Fn() + 'static) {
     ON_LOST.with(|h| h.replace(Some(Box::new(handler))));
 }
 
+/// A request to the server failed with `e`. A refused login too makes the main
+/// view ask the server, at once: that leads to the login page.
+pub(crate) fn answer_failed(e: &subsonic::Error) {
+    if matches!(e, subsonic::Error::WrongCredentials) {
+        server_lost();
+    } else if e.is_connection() {
+        request_failed();
+    }
+}
+
 /// The player asked the server after a failed stream, and got no answer.
 pub(crate) fn server_lost() {
     ON_LOST.with(|h| {

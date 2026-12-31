@@ -439,6 +439,10 @@ const SCENARIOS: &[Scenario] = &[
         only_a_refused_login_asks_for_the_password,
     ),
     (
+        "opening pages with a refused login asks for the password once",
+        opening_pages_asks_for_the_password_once,
+    ),
+    (
         "a song that failed for the password says so",
         a_song_that_failed_for_the_password_says_so,
     ),
@@ -494,6 +498,10 @@ struct State {
     scanned: Option<u32>,
     /// How many covers were asked for.
     covers: u32,
+    /// The albums have covers.
+    with_covers: bool,
+    /// How many times it was asked whether it is there.
+    pings: u32,
     /// The server gives songs similar to any.
     similar: bool,
     /// The genres of the songs, by id; the first one is also the album's.
@@ -518,6 +526,8 @@ impl Music {
                 playlist_before: false,
                 scanned: None,
                 covers: 0,
+                with_covers: false,
+                pings: 0,
                 similar: false,
                 genres: |_| &[],
             })),
@@ -579,14 +589,21 @@ fn answer(mut stream: TcpStream, state: &Mutex<State>) {
 
     let endpoint = path.trim_start_matches("/rest/");
     let (down, delay, instead) = {
-        let state = state.lock().expect("the server's state");
+        let mut state = state.lock().expect("the server's state");
+        state.pings += u32::from(endpoint == "ping");
         (state.down, state.delay, state.instead)
     };
     std::thread::sleep(delay);
     if let Some((status, body)) = instead {
+        let kind = if body.starts_with('{') {
+            "application/json"
+        } else {
+            "text/html"
+        };
         let _ = write!(
             stream,
-            "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            "HTTP/1.1 {status}\r\nContent-Type: {kind}\r\nContent-Length: {}\r\n\
+             Connection: close\r\n\r\n{body}",
             body.len()
         );
         return;
@@ -611,11 +628,14 @@ fn answer(mut stream: TcpStream, state: &Mutex<State>) {
     let mut state = state.lock().expect("the server's state");
     let genres = state.genres;
     let songs_json = |ids: &[String]| songs_json(ids, genres);
+    let with_covers = state.with_covers;
     let album = |id: &str| {
         let first = genres(if id == "al" { "s1" } else { "t1" }).first();
         let genre = first.map_or(String::new(), |name| format!(r#","genre":"{name}""#));
+        let cover = with_covers.then(|| format!(r#","coverArt":"{id}""#));
+        let cover = cover.unwrap_or_default();
         format!(
-            r#""id":"{id}","name":"Album {id}","artist":"Artist","artistId":"ar","year":{},"songCount":2{genre}"#,
+            r#""id":"{id}","name":"Album {id}","artist":"Artist","artistId":"ar","year":{},"songCount":2{genre}{cover}"#,
             if id == "al" { 2001 } else { 2003 }
         )
     };
@@ -5418,6 +5438,18 @@ const REFUSED: (&str, &str) = (
     r#"{"subsonic-response":{"status":"failed","version":"1.16.1","error":{"code":40,"message":"Wrong username or password"}}}"#,
 );
 
+/// Answers that say nothing about the password, most of them from a proxy.
+const NOT_REFUSED: [(&str, &str); 5] = [
+    ("401 Unauthorized", "<html>Log in</html>"),
+    ("403 Forbidden", REFUSED.1),
+    ("500 Internal Server Error", REFUSED.1),
+    ("200 OK", "<html>Log in</html>"),
+    (
+        "200 OK",
+        r#"{"subsonic-response":{"status":"failed","version":"1.16.1","error":{"code":0,"message":"busy"}}}"#,
+    ),
+];
+
 fn only_a_refused_login_asks_for_the_password() -> Outcome {
     let music = Music::start(&[]);
     let (window, main) = synced_view(&music)?;
@@ -5430,17 +5462,7 @@ fn only_a_refused_login_asks_for_the_password() -> Outcome {
         run_until(LONG, || !main.imp().checking.get());
         attempts.get()
     };
-    let others = [
-        ("401 Unauthorized", "<html>Log in</html>"),
-        ("403 Forbidden", REFUSED.1),
-        ("500 Internal Server Error", REFUSED.1),
-        ("200 OK", "<html>Log in</html>"),
-        (
-            "200 OK",
-            r#"{"subsonic-response":{"status":"failed","version":"1.16.1","error":{"code":0,"message":"busy"}}}"#,
-        ),
-    ];
-    for answer in others {
+    for answer in NOT_REFUSED {
         let attempts = ask(answer);
         check(attempts == 0, format!("{} asks for the password", answer.0))?;
     }
@@ -5450,6 +5472,93 @@ fn only_a_refused_login_asks_for_the_password() -> Outcome {
         attempts == 1,
         format!("a refused login: {attempts} attempts"),
     )
+}
+
+fn opening_pages_asks_for_the_password_once() -> Outcome {
+    let music = Music::start(&["s1"]);
+    music.set(|state| state.with_covers = true);
+    let settings = crate::settings();
+    let _ = settings.set_string("server-url", &music.url);
+    let _ = settings.set_string("username", "user");
+    let nav = adw::NavigationView::new();
+    let main = MainView::new();
+    let login = crate::login_page::LoginPage::new(&nav, &settings, &main);
+    crate::set_reconnect(&nav, &login, &main);
+    crate::watch_connection(&main);
+    nav.push(&main);
+    let window = window(&nav);
+    let connect_again = || {
+        music.set(|state| state.instead = None);
+        nav.replace(&[main.clone().upcast()]);
+        connect(&main, &music);
+        run_until(LONG, || !main.is_syncing());
+        run_until(Duration::from_millis(300), || false);
+    };
+    let at_login = || nav.visible_page().as_ref() == Some(login.upcast_ref());
+    let times = Rc::new(Cell::new(0));
+    let replaced = times.clone();
+    nav.connect_replaced(move |_| replaced.set(replaced.get() + 1));
+
+    let open_album = || {
+        main.open_album_from(&main, album());
+        Ok(())
+    };
+    let open_artist = || {
+        main.open_artist_from(&main, "ar", "Artist", Some(music.client()));
+        Ok(())
+    };
+    let playlist = || open_playlist(&main, &music).map(|_| ());
+    // The library is searched here: only the covers are the server's.
+    let search = || {
+        main.search_for("Album");
+        Ok(())
+    };
+    let all_at_once = || {
+        open_album()?;
+        open_artist()?;
+        search()?;
+        playlist()
+    };
+    let ways: [(&str, &dyn Fn() -> Outcome); 5] = [
+        ("an album", &open_album),
+        ("an artist", &open_artist),
+        ("a playlist", &playlist),
+        ("a search", &search),
+        ("all of them", &all_at_once),
+    ];
+    let mut outcome = Ok(());
+    for (what, open) in ways {
+        connect_again();
+        times.set(0);
+        music.set(|state| {
+            state.instead = Some(REFUSED);
+            state.pings = 0;
+        });
+        open()?;
+        let asked = run_until(Duration::from_secs(3), at_login);
+        run_until(Duration::from_millis(500), || false);
+        let pings = music.state.lock().expect("the server's state").pings;
+        let times = times.get();
+        if (asked, times, pings) != (true, 1, 1) {
+            outcome = Err(format!(
+                "{what}: login page {asked}, {times} times, {pings} pings"
+            ));
+            break;
+        }
+    }
+    for answer in NOT_REFUSED {
+        connect_again();
+        music.set(|state| state.instead = Some(answer));
+        all_at_once()?;
+        if run_until(Duration::from_millis(700), at_login) {
+            outcome = Err(format!("{} leads to the login page", answer.0));
+        }
+    }
+    for key in ["server-url", "username"] {
+        settings.reset(key);
+    }
+    window.destroy();
+    outcome
 }
 
 fn a_song_that_failed_for_the_password_says_so() -> Outcome {

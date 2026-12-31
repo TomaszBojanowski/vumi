@@ -219,9 +219,7 @@ impl ArtistPage {
                 }
                 Ok(Err(e)) => {
                     eprintln!("Could not fetch the artist: {e}");
-                    if e.is_connection() {
-                        crate::reconnect::request_failed();
-                    }
+                    crate::reconnect::answer_failed(&e);
                     // The albums shown stay when they could not be fetched again;
                     // the next connection tries once more.
                     page.imp().client.take();

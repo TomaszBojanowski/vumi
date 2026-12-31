@@ -105,7 +105,7 @@ pub(crate) async fn load(client: Option<subsonic::Client>, id: String) -> Option
 
             if let Ok(bytes) = tokio::fs::read(&path).await {
                 if let Some(texture) = decode(bytes).await {
-                    return Some(texture);
+                    return Ok(Some(texture));
                 }
                 // A broken file (a disk error, or a save cut off by an older
                 // version): remove it and fetch the cover again below.
@@ -114,16 +114,14 @@ pub(crate) async fn load(client: Option<subsonic::Client>, id: String) -> Option
             }
 
             // Not cached and not connected (yet): nothing to show for now.
-            let client = client?;
-
-            let _permit = DOWNLOADS.acquire().await.ok()?;
-            let bytes = match client.cover_art(&id, size).await {
-                Ok(bytes) => bytes,
-                Err(e) => {
-                    eprintln!("Could not fetch cover {id}: {e}");
-                    return None;
-                }
+            let Some(client) = client else {
+                return Ok(None);
             };
+
+            let _permit = DOWNLOADS.acquire().await;
+            let bytes = client.cover_art(&id, size).await.inspect_err(|e| {
+                eprintln!("Could not fetch cover {id}: {e}");
+            })?;
 
             // Cache only what decodes, so an error reply is never stored as an image.
             let Some(texture) = decode(bytes.clone()).await else {
@@ -132,7 +130,7 @@ pub(crate) async fn load(client: Option<subsonic::Client>, id: String) -> Option
                     "Cover {id}: {} bytes that are not an image: {start}",
                     bytes.len()
                 );
-                return None;
+                return Ok(None);
             };
             if let Some(dir) = path.parent() {
                 let _ = tokio::fs::create_dir_all(dir).await;
@@ -150,10 +148,14 @@ pub(crate) async fn load(client: Option<subsonic::Client>, id: String) -> Option
                 eprintln!("Could not save cover {id}: {e}");
                 let _ = tokio::fs::remove_file(&temporary).await;
             }
-            Some(texture)
+            Ok(Some(texture))
         })
         .await;
-    let texture = result.ok().flatten();
+    // Only this one: a cover missing for another reason is no reason to ask.
+    if let Ok(Err(e @ subsonic::Error::WrongCredentials)) = &result {
+        crate::reconnect::answer_failed(e);
+    }
+    let texture = result.ok().and_then(Result::ok).flatten();
     if let Some(texture) = &texture {
         memory_put(key, texture.clone());
     }

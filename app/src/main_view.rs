@@ -854,7 +854,9 @@ impl MainView {
     /// only if it cannot be reached does the offline state show.
     pub(crate) fn check_connection(&self) {
         let imp = self.imp();
-        if !matches!(*imp.connection.borrow(), Connection::Connected { .. }) || imp.checking.get() {
+        let connected = matches!(*imp.connection.borrow(), Connection::Connected { .. });
+        // An attempt to connect on its way (the login was refused) asks too.
+        if !connected || imp.checking.get() || imp.attempting.get() {
             return;
         }
         let Some(client) = imp.client.borrow().clone() else {
@@ -1477,9 +1479,7 @@ impl MainView {
                     Ok(Ok(found)) => found,
                     Ok(Err(e)) => {
                         eprintln!("Could not sync songs: {e}");
-                        if e.is_connection() {
-                            crate::reconnect::request_failed();
-                        }
+                        crate::reconnect::answer_failed(&e);
                         return false;
                     }
                     Err(_) => return false,
@@ -1905,9 +1905,7 @@ impl MainView {
                 }
                 Ok(Err(e)) => {
                     eprintln!("Could not fetch the playlists: {e}");
-                    if e.is_connection() {
-                        crate::reconnect::request_failed();
-                    }
+                    crate::reconnect::answer_failed(&e);
                 }
                 Err(_) => {}
             }
@@ -2296,9 +2294,7 @@ impl MainView {
                     let message = match failed {
                         Ok(Err(e)) => {
                             eprintln!("Could not fetch the playlist: {e}");
-                            if e.is_connection() {
-                                crate::reconnect::request_failed();
-                            }
+                            crate::reconnect::answer_failed(&e);
                             crate::error_note(&e)
                         }
                         _ => gettext("Something went wrong"),

@@ -291,13 +291,9 @@ impl AlbumPage {
             let Some(page) = page.upgrade() else {
                 return;
             };
-            // The server did not answer: the main view asks it once whether it
-            // is still there.
-            if matches!(&result, Ok(Err(e)) if e.is_connection()) {
-                crate::reconnect::request_failed();
-            }
             if let Ok(Err(e)) = &result {
                 eprintln!("Could not fetch the album: {e}");
+                crate::reconnect::answer_failed(e);
             }
             match result {
                 Ok(Ok(album)) => {
