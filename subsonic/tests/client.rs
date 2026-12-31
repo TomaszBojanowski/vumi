@@ -6,7 +6,7 @@ use std::collections::HashMap;
 
 use serde_json::{Value, json};
 use subsonic::{Client, Error, Starrable};
-use wiremock::matchers::{method, path, query_param, query_param_is_missing};
+use wiremock::matchers::{method, path, path_regex, query_param, query_param_is_missing};
 use wiremock::{Match, Mock, MockBuilder, MockServer, Request, ResponseTemplate};
 
 const USER: &str = "anna";
@@ -1072,6 +1072,41 @@ mod playlists {
         assert!(all_values(&post.url, "songId").is_empty());
         check_auth(&post.url, USER, PASSWORD).unwrap();
         assert!(!body.iter().any(|(k, _)| k == "t" || k == "p"));
+    }
+
+    /// Saved with http, the server leads to https: a POST would come there as
+    /// a GET, without the songs.
+    #[tokio::test]
+    async fn new_songs_go_where_the_server_leads() {
+        let (server, client) = start().await;
+        let target = MockServer::start().await;
+        let address = target.uri();
+        Mock::given(path_regex("^/rest/"))
+            .respond_with(move |request: &Request| {
+                let (path, query) = (request.url.path(), request.url.query().unwrap_or(""));
+                ResponseTemplate::new(301)
+                    .insert_header("Location", format!("{address}{path}?{query}"))
+            })
+            .mount(&server)
+            .await;
+        extensions(&target, true).await;
+        Mock::given(method("POST"))
+            .and(path("/rest/createPlaylist"))
+            .respond_with(playlist_with(&["song-1"]))
+            .expect(1)
+            .mount(&target)
+            .await;
+
+        client
+            .set_playlist_songs("playlist-1", &["song-1"])
+            .await
+            .unwrap();
+        let requests = target.received_requests().await.unwrap();
+        let body = form(&requests.last().unwrap().body);
+        assert!(
+            body.contains(&("songId".into(), "song-1".into())),
+            "{body:?}"
+        );
     }
 
     #[tokio::test]

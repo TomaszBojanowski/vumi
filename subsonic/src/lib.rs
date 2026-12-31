@@ -410,6 +410,16 @@ impl Client {
         self.build_url_at(&self.base_url, endpoint, extra)
     }
 
+    /// build_url() where the server's redirects led the last call.
+    fn build_url_led(
+        &self,
+        endpoint: &str,
+        extra: &[(&'static str, String)],
+    ) -> Result<reqwest::Url> {
+        let led_to = self.led_to.lock().unwrap_or_else(PoisonError::into_inner);
+        self.build_url_at(led_to.as_deref().unwrap_or(&self.base_url), endpoint, extra)
+    }
+
     /// build_url() at the server address `base_url`.
     fn build_url_at(
         &self,
@@ -448,7 +458,9 @@ impl Client {
         if !self.supports("formPost").await {
             return self.call(endpoint, extra).await;
         }
-        let url = self.build_url(endpoint, &[])?;
+        // Not to the saved address if that one leads elsewhere: after most
+        // redirects a POST goes on as a GET, without its body.
+        let url = self.build_url_led(endpoint, &[])?;
         let envelope: Envelope = self
             .http
             .post(url)
@@ -557,12 +569,7 @@ impl Client {
         if from > 0 {
             params.push(("timeOffset", from.to_string()));
         }
-        let led_to = self.led_to.lock().unwrap_or_else(PoisonError::into_inner);
-        self.build_url_at(
-            led_to.as_deref().unwrap_or(&self.base_url),
-            "stream",
-            &params,
-        )
+        self.build_url_led("stream", &params)
     }
 }
 
