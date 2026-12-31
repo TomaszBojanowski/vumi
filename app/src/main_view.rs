@@ -2075,6 +2075,17 @@ impl MainView {
             1
         };
 
+        // The keyboard stays on its card, or on the button in it.
+        let cards = || {
+            let first = imp.playlists_grid.first_child();
+            std::iter::successors(first, |card| card.next_sibling())
+        };
+        let focus = self.root().and_then(|root| root.focus());
+        let keyboard = focus.filter(|focus| focus.has_visible_focus());
+        let keyboard = keyboard.and_then(|focus| {
+            let on = |card: gtk::Widget| card == focus || focus.is_ancestor(&card);
+            Some((cards().position(on)?, focus.has_css_class("playlist-play")))
+        });
         while let Some(child) = imp.playlists_grid.first_child() {
             imp.playlists_grid.remove(&child);
         }
@@ -2227,6 +2238,12 @@ impl MainView {
                 1,
                 1,
             );
+        }
+        if let Some((at, on_play)) = keyboard
+            && let Some(card) = cards().nth(at)
+        {
+            let play = card.first_child().and_then(|row| row.last_child());
+            play.filter(|_| on_play).unwrap_or(card).grab_focus();
         }
         imp.playlists_page.set_badge_number(playlists.len() as u32);
         imp.playlists_stack

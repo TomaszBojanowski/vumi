@@ -247,6 +247,10 @@ const SCENARIOS: &[Scenario] = &[
         sync_now_keeps_the_keyboard_focus,
     ),
     (
+        "the keyboard stays on its playlist after a sync",
+        the_keyboard_stays_on_its_playlist,
+    ),
+    (
         "an open playlist follows its name and comment",
         an_open_playlist_follows_its_name_and_comment,
     ),
@@ -2813,6 +2817,41 @@ fn sync_now_keeps_the_keyboard_focus() -> Outcome {
     dialog.force_close();
     window.destroy();
     focus
+}
+
+fn the_keyboard_stays_on_its_playlist() -> Outcome {
+    let music = Music::start(&["s1"]);
+    let (window, main) = synced_view(&music)?;
+    main.imp().views.set_visible_child_name("playlists");
+    let grid = main.imp().playlists_grid.get();
+    let card = || grid.first_child();
+    check(run_until(LONG, || card().is_some()), "no playlist")?;
+    window.set_focus_visible(true);
+    let play = || button(&grid, "Play");
+    for on_play in [false, true] {
+        let before = card();
+        if on_play {
+            play()?.grab_focus();
+        } else {
+            before.as_ref().ok_or("no card")?.grab_focus();
+        }
+        // The server tells a change.
+        music.set(|state| state.playlist.push("s2".into()));
+        main.sync_playlists();
+        check(run_until(LONG, || card() != before), "nothing new")?;
+        let wanted = if on_play {
+            Some(play()?.upcast())
+        } else {
+            card()
+        };
+        let focus = focus(&window);
+        check(
+            focus.is_some() && focus == wanted,
+            format!("the focus is on {focus:?}"),
+        )?;
+    }
+    window.destroy();
+    Ok(())
 }
 
 fn clear_works_before_any_cover_was_saved() -> Outcome {
