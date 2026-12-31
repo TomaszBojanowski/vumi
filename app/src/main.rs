@@ -749,8 +749,11 @@ fn auto_connect(
             }
         };
         if to_login {
-            // Whoever logs in next may be someone else: this account's
-            // library leaves the screen, as at Log Out.
+            // Whoever logs in next may be someone else: this account's music
+            // stops and its library leaves the screen, as at Log Out. The
+            // queue comes back with the account.
+            resume::save_now();
+            player::get().reset();
             main.log_out();
             nav.replace(&[login_page.upcast()]);
         }

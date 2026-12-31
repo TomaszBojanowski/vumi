@@ -195,6 +195,10 @@ const SCENARIOS: &[Scenario] = &[
         clearing_the_covers_keeps_the_keyboard_focus,
     ),
     (
+        "the login page takes the music of the account away until it logs in again",
+        the_login_page_takes_the_music_away,
+    ),
+    (
         "a failed login gives the keyboard focus back",
         a_failed_login_gives_the_keyboard_focus_back,
     ),
@@ -2347,6 +2351,50 @@ fn clearing_the_covers_keeps_the_keyboard_focus() -> Outcome {
     dialog.force_close();
     window.destroy();
     focus
+}
+
+fn the_login_page_takes_the_music_away() -> Outcome {
+    let music = Music::start(&[]);
+    let nav = adw::NavigationView::new();
+    let main = MainView::new();
+    let login = crate::login_page::LoginPage::new(&nav, &crate::settings(), &main);
+    nav.push(&main);
+    let window = window(&nav);
+    connect(&main, &music);
+    let account = music.client().server_key();
+    let songs = || crate::library::load_album_songs(&account, "al").unwrap_or_default();
+    check(run_until(LONG, || songs().len() == 2), "no library")?;
+    let player = crate::player::get();
+    player.play(
+        music.client(),
+        songs().into(),
+        1,
+        crate::player::QueueOf::Songs,
+    );
+    let playing = run_until(LONG, || player.position_secs().is_some_and(|at| at > 0.2));
+    check(playing, "nothing plays")?;
+
+    // The saved password does not open the account any more; here no password
+    // can be read at all.
+    let (url, user) = (music.url.clone(), "user".to_string());
+    crate::auto_connect(&nav, &login, &main, url, user, true);
+    let asked = run_until(LONG, || {
+        nav.visible_page().as_ref() == Some(login.upcast_ref())
+    });
+    check(asked, "no login page")?;
+    let left = (player.current().is_none(), player.client().is_none());
+
+    connect(&main, &music);
+    let back = run_until(LONG, || {
+        player.current().is_some_and(|song| song.id == "s2")
+    });
+    player.reset();
+    window.destroy();
+    check(
+        left == (true, true),
+        format!("the queue and the login gone: {left:?}"),
+    )?;
+    check(back, "the queue does not come back")
 }
 
 fn a_failed_login_gives_the_keyboard_focus_back() -> Outcome {
