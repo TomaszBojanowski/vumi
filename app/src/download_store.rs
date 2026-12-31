@@ -18,7 +18,7 @@ use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
-use crate::library::{song_from_row, with_connection};
+use crate::library::{SONG, song_from_row, with_connection};
 
 /// The end of the name of a file that is not whole yet.
 const PART: &str = ".part";
@@ -251,7 +251,7 @@ pub(crate) fn load(server: &str) -> io::Result<Contents> {
                         (SELECT 1 FROM songs s WHERE s.server = d.server AND s.id = d.id)
              FROM downloaded_songs d WHERE server = ?1",
         )?;
-        let songs = stmt
+        let mut songs = stmt
             .query_map(params![server], |row| {
                 let song = song_from_row(row)?;
                 Ok((
@@ -265,7 +265,15 @@ pub(crate) fn load(server: &str) -> io::Result<Contents> {
                     },
                 ))
             })?
-            .collect::<rusqlite::Result<_>>()?;
+            .collect::<rusqlite::Result<HashMap<_, _>>>()?;
+        // As the library has them now; those gone from it stay as they were.
+        let mut stmt = tx.prepare(SONG)?;
+        for (id, saved) in &mut songs {
+            let now = stmt.query_row(params![server, id], song_from_row);
+            if let Some(now) = now.optional()? {
+                saved.song = now;
+            }
+        }
         Ok(Contents { entries, songs })
     })
 }
@@ -660,6 +668,7 @@ pub(crate) fn finish(server: &str, song_id: &str, part: &Part, lower: bool) -> i
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::library::save_songs;
     use crate::library::tests::{Temporary, song};
     use std::io::Write;
     use std::os::unix::fs::symlink;
@@ -725,6 +734,27 @@ mod tests {
         remove(SERVER, &Key::new(Kind::Playlist, "p")).unwrap();
         assert_files_match_the_database();
         assert!(load(SERVER).unwrap().songs.is_empty());
+    }
+
+    #[test]
+    fn a_downloaded_song_is_as_the_library_has_it_now() {
+        let _temporary = Temporary::new("song-now");
+        add(Kind::Album, "a", &["1"]);
+        fetch("1");
+        let shown = || {
+            let song = load(SERVER).unwrap().songs["1"].song.clone();
+            (song.title, song.starred.is_some())
+        };
+        let now = subsonic::Song {
+            starred: Some("2026-01-01".into()),
+            ..song("1", "New title", "x", 1, 1)
+        };
+        save_songs(SERVER, &[now]).unwrap();
+        assert_eq!(shown(), ("New title".into(), true));
+        // Gone from the server: as it was downloaded.
+        save_songs(SERVER, &[]).unwrap();
+        assert_eq!(shown(), ("1".into(), false));
+        assert!(here("1"));
     }
 
     #[test]

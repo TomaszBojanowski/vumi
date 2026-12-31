@@ -921,7 +921,8 @@ pub(crate) fn load_songs(server: &str, ids: &[String]) -> rusqlite::Result<Vec<s
 }
 
 /// One song, if the library has it.
-const SONG: &str = "SELECT id, title, artist, track, disc_number, album, album_id, duration,
+pub(crate) const SONG: &str =
+    "SELECT id, title, artist, track, disc_number, album, album_id, duration,
                     suffix, bit_rate, cover_art, bit_depth, sampling_rate, starred, artist_id,
                     composer
              FROM songs WHERE server = ?1 AND id = ?2";
