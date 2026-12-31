@@ -552,6 +552,7 @@ pub(crate) struct TrackRow {
     /// labels are hidden from the reader: Orca reads a row's name and then
     /// what is inside it. "favorite" is left out: the row's star says it.
     spoken: String,
+    now: Now,
 }
 
 impl TrackRow {
@@ -559,6 +560,7 @@ impl TrackRow {
     fn show_playable(&self) {
         let playable = downloads::can_play(&self.song_id);
         self.row.set_opacity(downloads::opacity(playable));
+        self.speak();
     }
 
     /// The bars instead of the number and the highlight while the track is
@@ -585,18 +587,23 @@ impl TrackRow {
             }
             self.row.remove_css_class("playing");
         }
-        let now = match (playing, mode) {
+        self.now = match (playing, mode) {
             (false, _) => Now::Not,
             (true, Mode::Moving) => Now::Playing,
             (true, _) => Now::Paused,
         };
+        self.speak();
+    }
+
+    fn speak(&self) {
         // Through Widget: adw's rows do not carry gtk's Accessible in their type.
         self.row
             .upcast_ref::<gtk::Widget>()
             .update_property(&[gtk::accessible::Property::Label(&a11y::song(
                 &self.spoken,
-                now,
+                self.now,
                 false,
+                downloads::can_play(&self.song_id),
             ))]);
     }
 }
@@ -735,8 +742,6 @@ fn track_row(
 
     row.set_child(Some(&header));
     let spoken = a11y::join(spoken.iter().map(String::as_str));
-    row.upcast_ref::<gtk::Widget>()
-        .update_property(&[gtk::accessible::Property::Label(&spoken)]);
 
     TrackRow {
         song_id: song.id.clone(),
@@ -747,6 +752,7 @@ fn track_row(
         bars: None,
         star,
         spoken,
+        now: Now::Not,
     }
 }
 

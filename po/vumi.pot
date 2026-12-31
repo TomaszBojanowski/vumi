@@ -790,7 +790,7 @@ msgstr ""
 msgid "Sort"
 msgstr ""
 
-#: app/src/main_view.rs:2189 app/src/album_page.rs:1269
+#: app/src/main_view.rs:2189 app/src/album_page.rs:1275
 #: app/src/now_playing.rs:328 app/src/mini_player.rs:140
 #: app/src/playlist_page.blp:121
 msgid "Play"
@@ -1003,7 +1003,7 @@ msgid "Composer: {name}"
 msgstr ""
 
 #. Translators: {n} is a number of discs.
-#: app/src/album_page.rs:818
+#: app/src/album_page.rs:824
 #, rust-format
 msgid "{n} disc"
 msgid_plural "{n} discs"
@@ -1011,42 +1011,42 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. Translators: tracks of one album differ in quality, e.g. "FLAC · up to 24 bit / 96 kHz".
-#: app/src/album_page.rs:862
+#: app/src/album_page.rs:868
 #, rust-format
 msgid "{format} · up to {quality}"
 msgstr ""
 
 #. Translators: above the other albums of the artist on an album page;
 #. {artist} may be left out where the name cannot be inflected.
-#: app/src/album_page.rs:888
+#: app/src/album_page.rs:894
 #, no-rust-format
 msgid "More by {artist}"
 msgstr ""
 
 #. Translators: header above the tracks of one disc, e.g. "Disc 2".
-#: app/src/album_page.rs:1052
+#: app/src/album_page.rs:1058
 #, rust-format
 msgid "Disc {n}"
 msgstr ""
 
-#: app/src/album_page.rs:1235 app/src/start_page.blp:155
+#: app/src/album_page.rs:1241 app/src/start_page.blp:155
 msgid "Play Similar Songs"
 msgstr ""
 
-#: app/src/album_page.rs:1239
+#: app/src/album_page.rs:1245
 msgid "Radio"
 msgstr ""
 
-#: app/src/album_page.rs:1270 app/src/now_playing.rs:323
+#: app/src/album_page.rs:1276 app/src/now_playing.rs:323
 #: app/src/mini_player.rs:136 app/src/continue_tile.rs:124
 msgid "Pause"
 msgstr ""
 
-#: app/src/album_page.rs:1271 app/src/continue_tile.rs:126
+#: app/src/album_page.rs:1277 app/src/continue_tile.rs:126
 msgid "Resume"
 msgstr ""
 
-#: app/src/album_page.rs:1291 app/src/favorites_header.blp:108
+#: app/src/album_page.rs:1297 app/src/favorites_header.blp:108
 #: app/src/genre_page.blp:56 app/src/playlist_page.blp:127
 msgid "Shuffle"
 msgstr ""
@@ -1306,16 +1306,23 @@ msgctxt "song state"
 msgid "favorite"
 msgstr ""
 
+#. Translators: said by a screen reader after a song's name when the song
+#. is not downloaded and there is no connection; an adjective for the song.
+#: app/src/a11y.rs:72
+msgctxt "song state"
+msgid "not available offline"
+msgstr ""
+
 #. Translators: a screen reader's text for the position slider of the
 #. player, e.g. "1:23 of 2:18".
-#: app/src/a11y.rs:82
+#: app/src/a11y.rs:87
 #, rust-format
 msgid "{position} of {duration}"
 msgstr ""
 
 #. Translators: a screen reader's text for the volume slider, {n} a whole
 #. number from 0 to 100, e.g. "40%".
-#: app/src/a11y.rs:93
+#: app/src/a11y.rs:98
 #, no-c-format, rust-format
 msgid "{n}%"
 msgstr ""

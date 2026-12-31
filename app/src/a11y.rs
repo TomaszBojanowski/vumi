@@ -55,7 +55,7 @@ pub(crate) enum Now {
 
 /// A song row's name: `shown` (all the row shows, joined) and the states that
 /// hold, "Água de Beber, Astrud Gilberto, 2:18, playing, favorite".
-pub(crate) fn song(shown: &str, now: Now, favorite: bool) -> String {
+pub(crate) fn song(shown: &str, now: Now, favorite: bool, can_play: bool) -> String {
     let now = match now {
         // Translators: said by a screen reader after a song's name, "Song,
         // Artist, 2:18, playing"; an adjective for the song.
@@ -67,9 +67,14 @@ pub(crate) fn song(shown: &str, now: Now, favorite: bool) -> String {
     // Translators: said by a screen reader after a song's name when it is a
     // favourite; an adjective for the song.
     let favorite = favorite.then(|| pgettext("song state", "favorite"));
+    // Translators: said by a screen reader after a song's name when the song
+    // is not downloaded and there is no connection; an adjective for the song.
+    let offline = (!can_play).then(|| pgettext("song state", "not available offline"));
+    let states = [now, favorite, offline];
     join(
-        [Some(shown), now.as_deref(), favorite.as_deref()]
+        [Some(shown)]
             .into_iter()
+            .chain(states.iter().map(Option::as_deref))
             .flatten(),
     )
 }
@@ -130,18 +135,21 @@ mod tests {
     fn a_song_says_what_it_shows_then_its_states() {
         let shown = join(["Água de Beber", "Astrud Gilberto", "2:18"]);
         assert_eq!(
-            song(&shown, Now::Not, false),
+            song(&shown, Now::Not, false, true),
             "Água de Beber, Astrud Gilberto, 2:18"
         );
         assert_eq!(
-            song(&shown, Now::Playing, true),
+            song(&shown, Now::Playing, true, true),
             "Água de Beber, Astrud Gilberto, 2:18, playing, favorite"
         );
         assert_eq!(
-            song(&shown, Now::Paused, false),
+            song(&shown, Now::Paused, false, true),
             "Água de Beber, Astrud Gilberto, 2:18, paused"
         );
-        assert_eq!(song("City Sleep", Now::Not, true), "City Sleep, favorite");
+        assert_eq!(
+            song("City Sleep", Now::Not, true, false),
+            "City Sleep, favorite, not available offline"
+        );
     }
 
     #[test]

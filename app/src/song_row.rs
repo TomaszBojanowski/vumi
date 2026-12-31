@@ -124,7 +124,6 @@ impl SongRow {
         }
         imp.duration.set_visible(song.duration.is_some());
         self.show_playable();
-        self.speak();
     }
 
     /// Dimmed while the song cannot play (offline, not downloaded).
@@ -133,6 +132,7 @@ impl SongRow {
             .song()
             .is_none_or(|song| crate::downloads::can_play(&song.id));
         self.set_opacity(crate::downloads::opacity(playable));
+        self.speak();
     }
 
     /// The list item that shows the row: a screen reader hears its name,
@@ -157,7 +157,8 @@ impl SongRow {
 
     /// The name a screen reader hears for the row: all it shows, in order
     /// ("City Sleep, Boerd, 4:12"), then "playing" or "paused" for the
-    /// current song and "favorite" for a starred one (no star on these rows).
+    /// current song, "favorite" for a starred one (no star on these rows) and
+    /// "not available offline" for one that cannot play now.
     fn speak(&self) {
         let imp = self.imp();
         let Some(item) = imp.item.borrow().as_ref().and_then(|item| item.upgrade()) else {
@@ -192,6 +193,7 @@ impl SongRow {
             &crate::a11y::join(shown.into_iter().flatten()),
             imp.now.get(),
             favorite,
+            crate::downloads::can_play(&song.id),
         ));
     }
 

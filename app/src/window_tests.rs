@@ -451,6 +451,10 @@ const SCENARIOS: &[Scenario] = &[
         start_says_there_is_no_music,
     ),
     (
+        "a screen reader hears that a song is not available offline",
+        a_song_not_available_offline_says_so,
+    ),
+    (
         "a change of downloads leaves the next account alone",
         crate::downloads::tests::a_change_leaves_the_next_account_alone,
     ),
@@ -5539,4 +5543,34 @@ fn start_says_there_is_no_music() -> Outcome {
     is("with music", false)?;
     window.destroy();
     Ok(())
+}
+
+fn a_song_not_available_offline_says_so() -> Outcome {
+    let list = glib::Object::new::<crate::results_view::ResultsView>();
+    let window = window(&list);
+    list.show(&[], long_songs(&Music::start(&[]))[..1].to_vec(), None);
+    let row = || {
+        let rows = all(&list, &|widget| widget.is::<SongRow>());
+        rows.into_iter().next().and_downcast::<SongRow>()
+    };
+    run_until(LONG, || row().is_some_and(|row| row.is_mapped()));
+    let row = row().ok_or("no row")?;
+    let said = || {
+        let item = row.imp().item.borrow().as_ref()?.upgrade()?;
+        Some(item.accessible_label().to_string())
+    };
+    let connected = said();
+    crate::reconnect::set_offline(true);
+    let offline = said();
+    crate::reconnect::set_offline(false);
+    let again = said();
+    window.destroy();
+    check(
+        connected.as_deref() == Some("Song long0, Artist, Album al, 1:00") && again == connected,
+        format!("connected: {connected:?}, then {again:?}"),
+    )?;
+    check(
+        offline.as_deref() == Some("Song long0, Artist, Album al, 1:00, not available offline"),
+        format!("offline: {offline:?}"),
+    )
 }
