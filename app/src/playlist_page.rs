@@ -356,11 +356,11 @@ impl PlaylistPage {
         }
     }
 
-    /// The connection is back: a page that could not be loaded, or shows what
-    /// is downloaded, tries again.
+    /// The connection is back: a page without its songs, or with what is
+    /// downloaded, tries again.
     pub(crate) fn set_client(&self, client: subsonic::Client) {
         let imp = self.imp();
-        if imp.error_status.is_visible() || imp.from_disk.get() {
+        if imp.songs.borrow().is_none() || imp.from_disk.get() {
             imp.client.replace(Some(client.clone()));
             self.load(client, self.playlist_id());
         }

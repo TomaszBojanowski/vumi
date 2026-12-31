@@ -190,11 +190,11 @@ impl ArtistPage {
     }
 
     /// The connection is back: a page made offline fetches the artist (its
-    /// cards stay until the answer replaces them), and one that could not be
-    /// loaded tries again.
+    /// cards stay until the answer replaces them), and one without its albums
+    /// tries again: the answer it waits for may have gone with the connection.
     pub(crate) fn set_client(&self, client: subsonic::Client) {
         let imp = self.imp();
-        if imp.client.borrow().is_some() && !imp.error_status.is_visible() {
+        if imp.client.borrow().is_some() && imp.albums.first_child().is_some() {
             return;
         }
         imp.client.replace(Some(client.clone()));
@@ -222,7 +222,10 @@ impl ArtistPage {
                     if e.is_connection() {
                         crate::reconnect::request_failed();
                     }
-                    page.show_error(&error_message(&e));
+                    // The albums shown stay when they could not be fetched again.
+                    if page.imp().albums.first_child().is_none() {
+                        page.show_error(&error_message(&e));
+                    }
                 }
                 Err(_) => page.show_error(&gettext("Something went wrong. Please try again.")),
             }

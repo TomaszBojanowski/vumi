@@ -221,11 +221,11 @@ impl AlbumPage {
 
     /// The connection is back: the page gets the client and refreshes as at a
     /// normal open (the tracks shown, then the server's), so its rows, stars
-    /// and menus play and star again. One that could not be loaded tries again.
+    /// and menus play and star again. One without its tracks tries again: the
+    /// answer it waits for may have gone with the connection.
     pub(crate) fn set_client(&self, client: subsonic::Client) {
         let imp = self.imp();
-        let failed = imp.tracks_stack.visible_child_name().as_deref() == Some("error");
-        if imp.client.borrow().is_some() && !failed {
+        if imp.client.borrow().is_some() && imp.tracks_shown.get() {
             return;
         }
         imp.client.replace(Some(client.clone()));
@@ -317,8 +317,8 @@ impl AlbumPage {
                         )
                     })
                 }
-                // With the local copy on screen, a failed refresh needs no error page.
-                Ok(Err(_)) | Err(_) if local_album.is_some() => {}
+                // With the tracks on screen, a failed refresh needs no error page.
+                Ok(Err(_)) | Err(_) if page.imp().tracks_shown.get() => {}
                 Ok(Err(e)) => page.show_error(&error_message(&e)),
                 Err(_) => page.show_error(&gettext("Something went wrong. Please try again.")),
             }

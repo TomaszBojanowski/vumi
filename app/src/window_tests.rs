@@ -423,6 +423,10 @@ const SCENARIOS: &[Scenario] = &[
         a_failed_sync_says_so_once_if_asked_for,
     ),
     (
+        "a page still waiting when the connection breaks loads once it is back",
+        a_page_that_waited_loads_with_the_connection,
+    ),
+    (
         "a change of downloads leaves the next account alone",
         crate::downloads::tests::a_change_leaves_the_next_account_alone,
     ),
@@ -5195,4 +5199,53 @@ fn a_failed_sync_says_so_once_if_asked_for() -> Outcome {
     window.destroy();
     check(there, "Preferences say nothing")?;
     check(!covered, "a note under Preferences")
+}
+
+/// Pages that ask the server just before it goes: their answers, an error, come
+/// once it is back.
+fn a_page_that_waited_loads_with_the_connection() -> Outcome {
+    let music = Music::start(&["s1"]);
+    let (window, main) = synced_view(&music)?;
+    music.set(|state| {
+        state.down = |_| true;
+        state.delay = Duration::from_millis(1500);
+    });
+    let page = crate::album_page::AlbumPage::new(&album(), Some(music.client()), Vec::new());
+    main.imp().library_nav.push(&page);
+    main.open_artist_from(&main, "ar", "Artist", Some(music.client()));
+    let artist = main.imp().library_nav.visible_page();
+    let artist = artist.and_downcast::<ArtistPage>().ok_or("no artist")?;
+    let playlist = open_playlist(&main, &music)?;
+    run_until(Duration::from_millis(300), || false);
+    main.show_offline_message("gone");
+    music.set(|state| {
+        state.down = |_| false;
+        state.delay = Duration::ZERO;
+    });
+    connect(&main, &music);
+    run_until(Duration::from_millis(2500), || false);
+    let shown = [
+        ("the album", page.imp().rows.borrow().len() == 2, {
+            let part = page.imp().tracks_stack.visible_child_name();
+            part.as_deref() == Some("error")
+        }),
+        (
+            "the artist",
+            artist.imp().albums.first_child().is_some(),
+            artist.imp().error_status.is_visible(),
+        ),
+        (
+            "the playlist",
+            songs_of(&playlist) == ["s1"],
+            playlist.imp().error_status.is_visible(),
+        ),
+    ];
+    window.destroy();
+    for (page, content, error) in shown {
+        check(
+            content && !error,
+            format!("{page}: its content {content}, an error {error}"),
+        )?;
+    }
+    Ok(())
 }
