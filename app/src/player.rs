@@ -964,6 +964,11 @@ impl Player {
         self.radio_waits.set(None);
         if self.stream_start.get().is_some() {
             self.open_from(seconds);
+        } else if self.pending_switch().is_some() {
+            // GStreamer has the next track already, and would move that one.
+            self.continue_listen.set(true);
+            self.load_from(self.position.get(), self.is_playing(), Some(seconds));
+            self.notify_seeked(seconds.max(0.0));
         } else if self.seek_wait.get().is_some() {
             self.pending_seek.set(Some(seconds.max(0.0)));
             self.notify_seeked(seconds.max(0.0));
@@ -2875,6 +2880,31 @@ pub(crate) mod tests {
         if slider.get() != 0.0 {
             failures.push(format!("a jump after the end: at {}", slider.get()));
         }
+    }
+
+    /// With a real playbin (playbin_tests.rs runs it): about a second before the
+    /// end of a track GStreamer has the next one, and would move that. A jump
+    /// then still moves the track that plays.
+    pub(crate) fn a_jump_at_the_very_end_stays_in_the_track(failures: &mut Vec<String>) {
+        use crate::playbin_tests::{Server, run_until, silent_wav};
+        let server = Server::start(silent_wav(60));
+        let client = subsonic::Client::new(&server.url, "user", "password");
+        let player = get();
+        let long = Duration::from_secs(15);
+        player.play(client, songs(&["e1", "e2"]).into(), 0, QueueOf::Songs);
+        run_until(long, || player.position_secs().unwrap_or(0.0) >= 0.2);
+        player.seek(57.0);
+        let handed_over = run_until(long, || player.pending_switch().is_some());
+        player.seek(10.0);
+        run_until(Duration::from_millis(1500), || false);
+        let at = player.position_secs().unwrap_or(0.0);
+        let current = player.current().map(|song| song.id);
+        if !handed_over || current.as_deref() != Some("e1") || !(10.0..13.0).contains(&at) {
+            failures.push(format!(
+                "a jump at the very end: handed over {handed_over}, {current:?} at {at:.1} s"
+            ));
+        }
+        player.stop();
     }
 
     /// With a real playbin (playbin_tests.rs runs it): Volume Normalization
