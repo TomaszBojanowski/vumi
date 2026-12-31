@@ -550,6 +550,39 @@ mod albums {
 
         assert_eq!(client.all_albums().await.unwrap().len(), 500);
     }
+
+    /// Half a library would take the rest off the screen and out of the
+    /// database.
+    #[tokio::test]
+    async fn a_library_that_breaks_off_is_no_library() {
+        let (server, client) = start().await;
+        endpoint("getAlbumList2")
+            .and(query_param("offset", "0"))
+            .respond_with(album_page((0..500).map(|i| format!("album-{i}"))))
+            .mount(&server)
+            .await;
+        endpoint("getAlbumList2")
+            .and(query_param("offset", "500"))
+            .respond_with(ResponseTemplate::new(503))
+            .mount(&server)
+            .await;
+        assert!(client.all_albums().await.is_err());
+
+        let songs: Vec<Value> = (0..500)
+            .map(|i| json!({ "id": format!("song-{i}"), "title": "Song" }))
+            .collect();
+        endpoint("search3")
+            .and(query_param("songOffset", "0"))
+            .respond_with(ok_with(json!({ "searchResult3": { "song": songs } })))
+            .mount(&server)
+            .await;
+        endpoint("search3")
+            .and(query_param("songOffset", "500"))
+            .respond_with(ResponseTemplate::new(503))
+            .mount(&server)
+            .await;
+        assert!(client.all_songs().await.is_err());
+    }
 }
 
 mod artists {
