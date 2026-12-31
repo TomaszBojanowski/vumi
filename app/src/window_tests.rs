@@ -259,6 +259,10 @@ const SCENARIOS: &[Scenario] = &[
         an_artist_with_a_new_name_has_it_in_artists,
     ),
     (
+        "large counts of results have their thousands set apart",
+        large_counts_are_grouped,
+    ),
+    (
         "an open playlist follows its name and comment",
         an_open_playlist_follows_its_name_and_comment,
     ),
@@ -2915,6 +2919,19 @@ fn an_artist_with_a_new_name_has_it_in_artists() -> Outcome {
     main.load_cached(account);
     let shown = run_until(Duration::from_secs(3), || names() == ["New Name"]);
     check(shown, format!("Artists has {:?}", names()))
+}
+
+fn large_counts_are_grouped() -> Outcome {
+    let view: crate::results_view::ResultsView = glib::Object::new();
+    let song = |n: u32| subsonic::Song {
+        id: n.to_string(),
+        ..Default::default()
+    };
+    let window = window(&view);
+    view.show(&[], (0..1200).map(song).collect(), None);
+    let count = view.imp().songs_count.label();
+    window.destroy();
+    check(count == "1,200", format!("it says {count}"))
 }
 
 fn clear_works_before_any_cover_was_saved() -> Outcome {

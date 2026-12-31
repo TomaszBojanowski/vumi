@@ -15,6 +15,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use crate::album_card::AlbumCard;
+use crate::format;
 use crate::list_fill;
 use crate::main_view::MainView;
 use crate::player;
@@ -636,7 +637,8 @@ impl ResultsView {
             Edit::Restore { index, song } => entries.insert(*index as u32 + 1, &new(song)),
         }
         imp.songs.replace(Some(after.as_slice().into()));
-        imp.songs_count.set_label(&after.len().to_string());
+        imp.songs_count
+            .set_label(&format::grouped(after.len() as u32));
     }
 
     /// The songs listed, in order.
@@ -755,8 +757,10 @@ impl ResultsView {
         }
         imp.albums_section.set_visible(!albums.is_empty());
         imp.songs_title.set_visible(!songs.is_empty());
-        imp.albums_count.set_label(&albums.len().to_string());
-        imp.songs_count.set_label(&songs.len().to_string());
+        imp.albums_count
+            .set_label(&format::grouped(albums.len() as u32));
+        imp.songs_count
+            .set_label(&format::grouped(songs.len() as u32));
 
         let nothing = !found && albums.is_empty() && songs.is_empty();
         let mut new = Vec::with_capacity(songs.len() + 1);
