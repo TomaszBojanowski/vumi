@@ -196,6 +196,27 @@ template $VumiStartPage: Adw.Bin {
         };
       }
 
+      // The server has no album.
+      StackPage {
+        name: "empty";
+
+        child: Adw.StatusPage {
+          icon-name: "folder-music-symbolic";
+          title: _("No Music");
+          description: _("Albums from your server will appear here");
+
+          child: Button {
+            label: _("Sync Now");
+            action-name: "app.sync";
+            halign: center;
+
+            styles [
+              "pill",
+            ]
+          };
+        };
+      }
+
       // No album in the library and no answer from the server.
       StackPage {
         name: "offline";

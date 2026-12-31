@@ -447,6 +447,10 @@ const SCENARIOS: &[Scenario] = &[
         the_new_password_waits_out_the_refusals_of_the_old_one,
     ),
     (
+        "Start says there is no music only after a sync without any",
+        start_says_there_is_no_music,
+    ),
+    (
         "a change of downloads leaves the next account alone",
         crate::downloads::tests::a_change_leaves_the_next_account_alone,
     ),
@@ -471,6 +475,8 @@ struct State {
     /// What it answers to everything instead, if anything: a status line and
     /// a body.
     instead: Option<(&'static str, &'static str)>,
+    /// It has no music.
+    empty: bool,
     /// The songs of playlist "p", by id, its name and its comment.
     playlist: Vec<String>,
     name: &'static str,
@@ -499,6 +505,7 @@ impl Music {
                 down: |_| false,
                 delay: Duration::ZERO,
                 instead: None,
+                empty: false,
                 playlist: playlist.iter().map(|id| id.to_string()).collect(),
                 name: "Evening",
                 comment: "",
@@ -672,6 +679,7 @@ fn answer(mut stream: TcpStream, state: &Mutex<State>) {
             album("al"),
             album("al2")
         ),
+        "getAlbumList2" | "search3" if state.empty => String::new(),
         "getAlbumList2" => format!(
             r#","albumList2":{{"album":[{{{}}},{{{}}}]}}"#,
             album("al"),
@@ -5464,4 +5472,71 @@ fn a_song_that_failed_for_the_password_says_so() -> Outcome {
     )?;
     check(current.as_deref() == Some("s2"), "the queue is gone")?;
     check(other == "Could not play the song", format!("403: {other}"))
+}
+
+fn start_says_there_is_no_music() -> Outcome {
+    let music = Music::start(&[]);
+    music.set(|state| {
+        state.empty = true;
+        state.down = |endpoint| endpoint == "search3";
+    });
+    let main = MainView::new();
+    let window = window(&main);
+    // What the button there starts.
+    let actions = gio::SimpleActionGroup::new();
+    let sync = gio::SimpleAction::new("sync", None);
+    let view = main.downgrade();
+    sync.connect_activate(move |_, _| {
+        if let Some(view) = view.upgrade() {
+            view.sync_now();
+        }
+    });
+    actions.add_action(&sync);
+    window.insert_action_group("app", Some(&actions));
+    let start = main.imp().start_page.get();
+    let shown = || start.imp().state.visible_child_name().unwrap_or_default();
+    let is = |step: &str, empty: bool| {
+        let shown = shown();
+        check(
+            (shown == "empty") == empty,
+            format!("{step}: Start shows {shown}"),
+        )
+    };
+    main.show_connecting();
+    is("connecting", false)?;
+    connect(&main, &music);
+    is("the first sync", false)?;
+    run_until(LONG, || !main.is_syncing());
+    is("a sync that failed", false)?;
+    music.set(|state| state.down = |_| false);
+    main.sync_now();
+    is("another sync", false)?;
+    run_until(LONG, || !main.is_syncing());
+    is("a server without music", true)?;
+    let sync = all(&start, &|widget| {
+        let button = widget.downcast_ref::<gtk::Button>();
+        button.is_some_and(|button| button.is_mapped() && button.label().is_some())
+    });
+    let sync = sync.first().ok_or("no button")?;
+    tab_to(&window, sync)?;
+    music.set(|state| state.delay = Duration::from_millis(100));
+    press(gdk::Key::Return);
+    is("a sync from its button", false)?;
+    run_until(LONG, || !main.is_syncing());
+    run_until(Duration::from_millis(500), || false);
+    check(sync.has_focus(), "the button lost the keyboard")?;
+    music.set(|state| state.delay = Duration::ZERO);
+    main.show_offline_message("gone");
+    is("offline", false)?;
+    main.show_connecting();
+    is("connecting again", false)?;
+    connect(&main, &music);
+    run_until(LONG, || !main.is_syncing());
+    is("connected again", true)?;
+    music.set(|state| state.empty = false);
+    main.sync_now();
+    run_until(LONG, || !main.is_syncing());
+    is("with music", false)?;
+    window.destroy();
+    Ok(())
 }

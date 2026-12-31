@@ -326,6 +326,8 @@ mod imp {
         /// True once the server's own album list was shown (even an empty one):
         /// the local copy read at the same time must not replace it.
         pub synced: Cell<bool>,
+        /// The last sync got all it asked for; false while one runs.
+        pub sync_done: Cell<bool>,
         /// The note about a sync that failed (sync_ended).
         pub sync_note: glib::WeakRef<adw::Toast>,
     }
@@ -979,6 +981,7 @@ impl MainView {
         self.imp().sync_generation.set(generation);
         self.imp().stars_since.set(crate::favorites::changes());
         self.imp().stored_stars_since.set(library::star_changes());
+        self.imp().sync_done.set(false);
         self.set_syncing(true);
         self.imp().client.replace(Some(client.clone()));
         // Covers on the Start page can now come from the server too.
@@ -2459,12 +2462,18 @@ impl MainView {
         self.refresh_start_state();
     }
 
-    /// Start before the first album: syncing, or no connection.
+    /// Start without an album: syncing, no connection, or no music on the server.
     fn refresh_start_state(&self) {
         let imp = self.imp();
-        let offline = matches!(*imp.connection.borrow(), Connection::Offline(_));
-        imp.start_page
-            .show_state(imp.current.borrow().is_empty(), imp.syncing.get(), offline);
+        let connection = imp.connection.borrow();
+        let offline = matches!(*connection, Connection::Offline(_));
+        let synced = matches!(*connection, Connection::Connected { .. }) && imp.sync_done.get();
+        imp.start_page.show_state(
+            imp.current.borrow().is_empty(),
+            imp.syncing.get(),
+            offline,
+            synced,
+        );
     }
 
     /// The search field in the sidebar: results update while typing; going
@@ -2674,6 +2683,7 @@ impl MainView {
         self.set_connection(Connection::None);
         imp.server.replace(String::new());
         imp.synced.set(false);
+        imp.sync_done.set(false);
         // The stars changed in this session belonged to that account.
         crate::favorites::forget();
         imp.artists.replace(Vec::new());
@@ -2731,6 +2741,7 @@ impl MainView {
             let Some(view) = Self::in_sync(&view, generation) else {
                 return;
             };
+            let done = saved.is_ok();
             match saved {
                 Ok(albums) => {
                     eprintln!("Synced the stars in {:.2?}", started.elapsed());
@@ -2745,7 +2756,7 @@ impl MainView {
             view.sync_playlists();
             view.sync_artists();
             view.check_similar();
-            view.set_syncing(false);
+            view.sync_ended(done, false);
         });
     }
 
@@ -2755,6 +2766,7 @@ impl MainView {
     /// there; the note of the one before makes room.
     fn sync_ended(&self, done: bool, by_hand: bool) {
         let imp = self.imp();
+        imp.sync_done.set(done);
         self.set_syncing(false);
         if done || !by_hand {
             return;

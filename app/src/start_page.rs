@@ -129,11 +129,13 @@ glib::wrapper! {
 
 impl StartPage {
     /// With no album in the library yet: a spinner while the first sync
-    /// runs, a note when the server cannot be reached; the shelves otherwise.
-    pub(crate) fn show_state(&self, empty: bool, syncing: bool, offline: bool) {
+    /// runs, a note when the server cannot be reached, or has no music
+    /// (`synced`: it was asked, and gave all it has); the shelves otherwise.
+    pub(crate) fn show_state(&self, empty: bool, syncing: bool, offline: bool, synced: bool) {
         let name = match (empty, syncing, offline) {
             (true, true, _) => "syncing",
             (true, false, true) => "offline",
+            (true, false, false) if synced => "empty",
             _ => "content",
         };
         self.imp().state.set_visible_child_name(name);

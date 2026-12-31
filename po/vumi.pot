@@ -733,82 +733,82 @@ msgctxt "shortcut"
 msgid "Quit"
 msgstr ""
 
-#: app/src/main_view.rs:409
+#: app/src/main_view.rs:411
 msgid "No Favorites"
 msgstr ""
 
-#: app/src/main_view.rs:410
+#: app/src/main_view.rs:412
 msgid "Star albums and songs to see them here."
 msgstr ""
 
-#: app/src/main_view.rs:586 app/src/main_view.rs:677
+#: app/src/main_view.rs:588 app/src/main_view.rs:679
 msgid "Connecting…"
 msgstr ""
 
 #. Translators: {server} is the server software (e.g. navidrome), {version} its version.
-#: app/src/main_view.rs:621
+#: app/src/main_view.rs:623
 #, rust-format
 msgid "Connected to {server} {version}"
 msgstr ""
 
-#: app/src/main_view.rs:627 app/src/preferences.rs:311
+#: app/src/main_view.rs:629 app/src/preferences.rs:311
 msgid "Connected"
 msgstr ""
 
-#: app/src/main_view.rs:660
+#: app/src/main_view.rs:662
 msgid "Offline"
 msgstr ""
 
 #. Translators: the banner on every page while the server cannot be reached.
-#: app/src/main_view.rs:691
+#: app/src/main_view.rs:693
 msgid "Offline — showing the library saved on this computer"
 msgstr ""
 
-#: app/src/main_view.rs:692 app/src/main_view.rs:701
+#: app/src/main_view.rs:694 app/src/main_view.rs:703
 msgid "Retry"
 msgstr ""
 
 #. Translators: a button on the banner; it opens a dialog with the server's certificate.
-#: app/src/main_view.rs:699
+#: app/src/main_view.rs:701
 msgid "Check…"
 msgstr ""
 
-#: app/src/main_view.rs:1935
+#: app/src/main_view.rs:1938
 msgid "Recently Starred"
 msgstr ""
 
-#: app/src/main_view.rs:1936 app/src/song_menu.rs:506
+#: app/src/main_view.rs:1939 app/src/song_menu.rs:506
 msgid "Title"
 msgstr ""
 
-#: app/src/main_view.rs:1937 app/src/main_view.blp:593 app/src/song_menu.rs:507
+#: app/src/main_view.rs:1940 app/src/main_view.blp:593 app/src/song_menu.rs:507
 #: app/src/search_provider.rs:253
 msgid "Artist"
 msgstr ""
 
-#: app/src/main_view.rs:1943 app/src/main_view.blp:183
+#: app/src/main_view.rs:1946 app/src/main_view.blp:183
 msgid "Sort"
 msgstr ""
 
-#: app/src/main_view.rs:2186 app/src/album_page.rs:1269
+#: app/src/main_view.rs:2189 app/src/album_page.rs:1269
 #: app/src/now_playing.rs:328 app/src/mini_player.rs:140
 #: app/src/playlist_page.blp:121
 msgid "Play"
 msgstr ""
 
-#: app/src/main_view.rs:2301 app/src/song_menu.rs:584
+#: app/src/main_view.rs:2304 app/src/song_menu.rs:584
 msgid "Something went wrong"
 msgstr ""
 
-#: app/src/main_view.rs:2315 app/src/playlist_page.rs:168
+#: app/src/main_view.rs:2318 app/src/playlist_page.rs:168
 msgid "This playlist is empty"
 msgstr ""
 
-#: app/src/main_view.rs:2392 app/src/genre_page.rs:224
+#: app/src/main_view.rs:2395 app/src/genre_page.rs:224
 msgid "Could not play random songs"
 msgstr ""
 
-#: app/src/main_view.rs:2765
+#: app/src/main_view.rs:2777
 msgid "Could not update the library"
 msgstr ""
 
@@ -1479,10 +1479,22 @@ msgid "Albums will appear here in a moment"
 msgstr ""
 
 #: app/src/start_page.blp:205
-msgid "No Connection"
+msgid "No Music"
 msgstr ""
 
 #: app/src/start_page.blp:206
+msgid "Albums from your server will appear here"
+msgstr ""
+
+#: app/src/start_page.blp:209 app/src/preferences.blp:180
+msgid "Sync Now"
+msgstr ""
+
+#: app/src/start_page.blp:226
+msgid "No Connection"
+msgstr ""
+
+#: app/src/start_page.blp:227
 msgid "The library appears once the server can be reached"
 msgstr ""
 
@@ -1497,10 +1509,6 @@ msgstr ""
 #: app/src/preferences.blp:148 app/src/preferences.blp:161
 #: app/src/preferences.rs:399
 msgid "Log Out"
-msgstr ""
-
-#: app/src/preferences.blp:180
-msgid "Sync Now"
 msgstr ""
 
 #: app/src/preferences.blp:196
@@ -1971,11 +1979,11 @@ msgstr ""
 msgid "Bit Rate"
 msgstr ""
 
-#: app/src/song_menu.rs:577 app/src/start_page.rs:522
+#: app/src/song_menu.rs:577 app/src/start_page.rs:524
 msgid "Not enough similar songs"
 msgstr ""
 
-#: app/src/song_menu.rs:578 app/src/start_page.rs:525
+#: app/src/song_menu.rs:578 app/src/start_page.rs:527
 msgid "No similar songs found"
 msgstr ""
 
@@ -2002,16 +2010,16 @@ msgstr ""
 msgid "Password for {user} on {server}"
 msgstr ""
 
-#: app/src/start_page.rs:474
+#: app/src/start_page.rs:476
 msgid "Previous Albums"
 msgstr ""
 
-#: app/src/start_page.rs:474
+#: app/src/start_page.rs:476
 msgid "Next Albums"
 msgstr ""
 
 #. Translators: {title} is the title of the song that played last.
-#: app/src/start_page.rs:720
+#: app/src/start_page.rs:722
 #, rust-format
 msgid "Similar to “{title}”"
 msgstr ""
