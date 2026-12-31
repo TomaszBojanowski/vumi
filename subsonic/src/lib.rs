@@ -75,7 +75,7 @@ impl From<reqwest::Error> for Error {
             } else {
                 Error::BadResponse(text)
             }
-        } else if e.is_decode() {
+        } else if not_json(&e) {
             Error::BadResponse(describe(&e.without_url()))
         } else {
             match trust::insecure(&e) {
@@ -693,9 +693,7 @@ impl Download {
 
     /// The next piece; None after the last.
     pub async fn next(&mut self) -> Result<Option<impl AsRef<[u8]> + use<>>> {
-        // Broken off on the way: reqwest calls it a decoding error.
-        let broken = |e: reqwest::Error| Error::Unreachable(describe(&e.without_url()));
-        self.0.chunk().await.map_err(broken)
+        Ok(self.0.chunk().await?)
     }
 }
 

@@ -1873,4 +1873,13 @@ mod files {
             assert!(e.is_connection(), "got {e:?}");
         }
     }
+    /// Also of the library: the server or the network went meanwhile, it is
+    /// no other kind of server.
+    #[tokio::test]
+    async fn an_answer_cut_short_is_no_connection() {
+        let answer = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n\
+                      Content-Length: 1000\r\n\r\n{\"subsonic-response\": {";
+        let e = error(answering(answer.into()).album_list(10, 0).await);
+        assert!(e.is_connection(), "got {e:?}");
+    }
 }
