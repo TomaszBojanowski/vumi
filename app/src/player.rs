@@ -935,7 +935,17 @@ impl Player {
     /// Back to the start of the track, or to the previous track if we are at its start.
     pub(crate) fn previous(&self) {
         let position = self.position.get();
-        let back = self.position_secs().unwrap_or(0.0) > 3.0 || position == 0;
+        // The place Play would go on from counts too, while it can.
+        let goes_on = *self.state.borrow() != State::Ended
+            && self
+                .current()
+                .is_some_and(|song| crate::downloads::can_play(&song.id));
+        let at = if goes_on {
+            self.resume_position()
+        } else {
+            self.position_secs()
+        };
+        let back = at.unwrap_or(0.0) > 3.0 || position == 0;
         if back {
             self.new_command();
             self.seek(0.0);

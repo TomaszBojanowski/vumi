@@ -443,6 +443,17 @@ pub(crate) mod tests {
                 player.resume_position()
             ));
         }
+        // Previous goes to the start of the song, as while it plays.
+        player.previous();
+        if current() != "q2" || player.is_active() || player.resume_position() != Some(0.0) {
+            failures.push(format!(
+                "Previous after a start: {:?}, active {}, at {:?}",
+                current(),
+                player.is_active(),
+                player.resume_position()
+            ));
+        }
+        player.seek(12.0);
         player.toggle_pause();
         let goes_on = run_until(long, || {
             player.is_playing() && player.position_secs().is_some_and(|at| at >= 12.3)

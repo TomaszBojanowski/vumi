@@ -1133,8 +1133,32 @@ pub(crate) mod tests {
             check(what, plays(5 - there) && told.borrow().is_empty());
         }
 
+        // Previous with a song that has a place to go on from, and does not.
+        server.set_up(true);
+        let songs = player.queue();
+        player.play_from(client.clone(), songs, 2, 12.0, QueueOf::Songs);
+        player.stop();
+        player.previous();
+        check("Previous after Stop", plays(1));
+        player.reset();
+        let saved = crate::library::SavedQueue {
+            songs: ["d1", "d3"].map(String::from).to_vec(),
+            position: 1,
+            seconds: 12,
+            album_id: None,
+        };
+        let kept = crate::library::save_queue(&client.server_key(), &saved);
+        player.restore(client.server_key(), Some(client));
+        let restored = run_until(LONG, || player.resume_position() == Some(12.0));
+        server.set_up(false);
+        reconnect::set_offline(true);
+        player.previous();
+        let goes = kept.is_ok() && restored && plays(0);
+        check("Previous of a song that cannot play", goes);
+
         player.reset();
         server.set_up(true);
+        reconnect::set_offline(false);
         log_out();
         run_until(LONG, || entries().is_empty());
     }
