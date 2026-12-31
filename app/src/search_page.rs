@@ -16,7 +16,7 @@ use crate::shelf::{add_arrows, connect_arrows, connect_drag, connect_wheel};
 
 /// An artist in the row as shown: the id, the name, the number of albums, the
 /// picture.
-type ShownArtist = (String, String, u32, Option<String>);
+pub(crate) type ShownArtist = (String, String, u32, Option<String>);
 
 mod imp {
     use super::*;

@@ -16,6 +16,7 @@ use crate::album_page::AlbumPage;
 use crate::artist_card::ArtistCard;
 use crate::artist_page::{ArtistPage, LocalArtist};
 use crate::download_store::{Entry, Kind};
+use crate::search_page::ShownArtist;
 use crate::{APP_NAME, covers, error_message, library, list_fill, runtime, since_start};
 
 /// One artist in the Artists grid.
@@ -231,9 +232,9 @@ mod imp {
         /// The artists as the server lists them (with their pictures); empty
         /// until the sync, when the albums in memory stand in.
         pub artists: RefCell<Vec<subsonic::Artist>>,
-        /// What the grid shows now (id, album count, picture), so an unchanged
-        /// list is not put into the grid again.
-        pub artists_shown: RefCell<Vec<(String, String, u32, Option<String>)>>,
+        /// What the grid shows now, so an unchanged list is not put into the
+        /// grid again.
+        pub(crate) artists_shown: RefCell<Vec<ShownArtist>>,
         #[template_child]
         pub search_entry: gtk::TemplateChild<gtk::SearchEntry>,
         #[template_child]
@@ -1764,7 +1765,7 @@ impl MainView {
         let imp = self.imp();
 
         // (id, name, album count, picture)
-        let mut artists: Vec<(String, String, u32, Option<String>)> = {
+        let mut artists: Vec<ShownArtist> = {
             let listed = imp.artists.borrow();
             if listed.is_empty() {
                 // Grouped by artist id; albums without one are left out.
