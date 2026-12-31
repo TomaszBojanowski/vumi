@@ -243,6 +243,10 @@ const SCENARIOS: &[Scenario] = &[
         the_shelf_arrows_keep_the_keyboard_focus,
     ),
     (
+        "Sync Now in Preferences keeps the keyboard focus",
+        sync_now_keeps_the_keyboard_focus,
+    ),
+    (
         "an open playlist follows its name and comment",
         an_open_playlist_follows_its_name_and_comment,
     ),
@@ -2795,6 +2799,20 @@ fn the_shelf_arrows_keep_the_keyboard_focus() -> Outcome {
     }
     window.destroy();
     Ok(())
+}
+
+fn sync_now_keeps_the_keyboard_focus() -> Outcome {
+    let music = Music::start(&[]);
+    let (window, main) = synced_view(&music)?;
+    let dialog = crate::preferences::Preferences::new(&main);
+    dialog.present(Some(&main));
+    let sync = dialog.imp().sync_button.get();
+    let ready = run_until(LONG, || sync.is_mapped() && sync.is_sensitive());
+    check(ready, "Preferences did not open")?;
+    let focus = focus_stays(&window, &sync);
+    dialog.force_close();
+    window.destroy();
+    focus
 }
 
 fn clear_works_before_any_cover_was_saved() -> Outcome {

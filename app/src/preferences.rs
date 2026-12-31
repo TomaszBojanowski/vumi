@@ -51,6 +51,8 @@ mod imp {
         pub counts: RefCell<String>,
         pub synced_at: Cell<Option<i64>>,
         pub syncing: Cell<bool>,
+        /// Gives the keyboard back to the button once a sync has ended.
+        pub sync_focus: RefCell<Option<Box<dyn FnOnce()>>>,
         #[template_child]
         pub endless_radio: gtk::TemplateChild<adw::SwitchRow>,
         #[template_child]
@@ -450,8 +452,15 @@ impl Preferences {
     fn update_library(&self, main: &MainView) {
         let imp = self.imp();
         imp.syncing.set(main.is_syncing());
-        imp.sync_button
-            .set_sensitive(!main.is_syncing() && main.client().is_some());
+        let ready = !main.is_syncing() && main.client().is_some();
+        if !ready && imp.sync_button.is_sensitive() {
+            let give_focus_back = crate::a11y::keep_focus(&*imp.sync_button);
+            imp.sync_focus.replace(Some(Box::new(give_focus_back)));
+        }
+        imp.sync_button.set_sensitive(ready);
+        if ready && let Some(give_focus_back) = imp.sync_focus.take() {
+            give_focus_back();
+        }
         self.show_library();
 
         let server = main.server_key();
