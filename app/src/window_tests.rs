@@ -162,6 +162,14 @@ const SCENARIOS: &[Scenario] = &[
         pages_that_failed_load_once_the_server_is_back,
     ),
     (
+        "Sync pressed twice while offline makes one attempt",
+        sync_pressed_twice_offline_makes_one_attempt,
+    ),
+    (
+        "an artist opens from the library once the connection is lost",
+        an_artist_opens_from_the_library_once_the_connection_is_lost,
+    ),
+    (
         "a star keeps the keyboard focus",
         a_star_keeps_the_keyboard_focus,
     ),
@@ -2080,6 +2088,50 @@ fn pages_that_failed_load_once_the_server_is_back() -> Outcome {
     });
     window.destroy();
     check(back, "the artist stays on its error")
+}
+
+fn sync_pressed_twice_offline_makes_one_attempt() -> Outcome {
+    let music = Music::start(&[]);
+    let (window, main) = synced_view(&music)?;
+    let attempts = Rc::new(Cell::new(0));
+    let (view, made) = (main.downgrade(), attempts.clone());
+    main.set_reconnect(move |_| {
+        made.set(made.get() + 1);
+        if let Some(view) = view.upgrade() {
+            view.show_connecting();
+        }
+    });
+    main.show_offline_message("gone");
+    let session = main.session();
+    main.sync_now();
+    main.sync_now();
+    let waits = !main.is_syncing() && main.session() == session;
+    window.destroy();
+    check(attempts.get() == 1, format!("{} attempts", attempts.get()))?;
+    check(waits, "a sync has made the attempt's answer stale")
+}
+
+fn an_artist_opens_from_the_library_once_the_connection_is_lost() -> Outcome {
+    let music = Music::start(&[]);
+    let (window, main) = synced_view(&music)?;
+    music.set(|state| state.down = |_| true);
+    main.show_offline_message("gone");
+    main.open_artist_from(&main, "ar", "Artist", main.client());
+    let page = || {
+        let page = main.imp().library_nav.visible_page();
+        page.and_downcast::<ArtistPage>()
+    };
+    let shown = run_until(LONG, || {
+        page().is_some_and(|page| page.imp().albums.first_child().is_some())
+    });
+    check(shown, "the artist's albums are not there")?;
+
+    music.set(|state| state.down = |_| false);
+    connect(&main, &music);
+    let page = page().ok_or("no artist page")?;
+    let back = run_until(LONG, || page.imp().about_text.text().starts_with("Many"));
+    window.destroy();
+    check(back, "nothing more comes once the server is back")
 }
 
 /// Presses `button` from the keyboard; the focus once it can be pressed again.

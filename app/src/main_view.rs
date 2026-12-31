@@ -2751,8 +2751,9 @@ impl MainView {
         // while sync stores the client (borrow_mut).
         let client = self.imp().client.borrow().clone();
         match client {
-            // Offline: connecting comes first (then the usual sync).
-            _ if self.is_offline() => self.retry_now(false),
+            // Offline: connecting comes first (then the usual sync), also
+            // while an attempt is on its way: a sync would make it stale.
+            _ if self.is_offline() || self.imp().attempting.get() => self.retry_now(false),
             Some(client) => self.sync(client, true),
             None => {}
         }
