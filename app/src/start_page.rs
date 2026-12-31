@@ -672,6 +672,10 @@ impl StartPage {
                 Ok(Ok(songs)) => songs,
                 Ok(Err(e)) => {
                     eprintln!("Could not fetch similar songs: {e}");
+                    // Asked again once the server is back.
+                    if e.is_connection() {
+                        page.imp().similar_seed.replace(String::new());
+                    }
                     Vec::new()
                 }
                 Err(_) => Vec::new(),

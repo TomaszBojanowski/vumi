@@ -235,6 +235,10 @@ const SCENARIOS: &[Scenario] = &[
         genres_ask_again_for_missed_covers,
     ),
     (
+        "similar albums are asked for again after a lost connection",
+        similar_albums_are_asked_for_again,
+    ),
+    (
         "an open playlist follows its name and comment",
         an_open_playlist_follows_its_name_and_comment,
     ),
@@ -2706,6 +2710,43 @@ fn genres_ask_again_for_missed_covers() -> Outcome {
     let asked = run_until(Duration::from_secs(3), || covers() > before);
     window.destroy();
     check(asked, "the page of a genre does not ask")
+}
+
+fn similar_albums_are_asked_for_again() -> Outcome {
+    let music = Music::start(&[]);
+    music.set(|state| state.similar = true);
+    let (window, main) = synced_view(&music)?;
+    main.imp().views.set_visible_child_name("start");
+    let page = main.imp().start_page.get();
+    crate::similar::check(music.client(), vec!["s1".into()]);
+    let ready = run_until(LONG, || crate::similar::available() && page.is_mapped());
+    check(ready, "no similar songs")?;
+    music.set(|state| state.down = |endpoint| endpoint == "getSimilarSongs");
+    let account = music.client().server_key();
+    let songs = crate::library::load_album_songs(&account, "al").map_err(|e| e.to_string())?;
+    let player = crate::player::get();
+    player.play(
+        music.client(),
+        songs.into(),
+        0,
+        crate::player::QueueOf::Songs,
+    );
+    let found = || {
+        page.imp()
+            .similar
+            .borrow()
+            .as_ref()
+            .map(|songs| songs.len())
+    };
+    check(run_until(LONG, || found() == Some(0)), "nothing failed")?;
+
+    music.set(|state| state.down = |_| false);
+    let albums = main.imp().current.borrow().clone();
+    page.update(&albums, &account, Some(music.client()));
+    let asked = run_until(Duration::from_secs(3), || found() == Some(1));
+    player.reset();
+    window.destroy();
+    check(asked, "not asked again")
 }
 
 fn clear_works_before_any_cover_was_saved() -> Outcome {
