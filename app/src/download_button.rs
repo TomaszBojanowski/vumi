@@ -213,12 +213,13 @@ async fn ask(
     free: Option<u64>,
     metered: bool,
 ) -> bool {
-    // Translators: {size} is about how much the download takes, e.g. "1.4 GB".
-    let mut parts =
-        vec![gettext("It takes about {size}.").replace("{size}", &glib::format_size(size))];
+    let mut parts = vec![
+        // Translators: {size} is about how much the download takes, e.g. "1.4 GB".
+        gettext("It takes about {size}.").replace("{size}", &glib::format_size(size)),
+    ];
     if let Some(free) = free {
-        // Translators: {free} is the free space on the disk, e.g. "371 GB".
         parts.push(
+            // Translators: {free} is the free space on the disk, e.g. "371 GB".
             gettext("This computer has {free} free.").replace("{free}", &glib::format_size(free)),
         );
     }

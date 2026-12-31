@@ -48,8 +48,8 @@ pub(crate) fn forget() {
 
 /// Asks before the login goes out unencrypted to the server at `address`.
 pub(crate) async fn ask_unencrypted(parent: &impl IsA<gtk::Widget>, address: &str) -> bool {
-    // Translators: {address} is the address of the server.
     let body = gettext(
+        // Translators: {address} is the address of the server.
         "Others on the network could see what you play and get into your account on {address}.\n\nConnect this way only on a network you trust, such as your home network.",
     );
     let alert = question(
@@ -69,8 +69,8 @@ pub(crate) async fn ask(parent: &impl IsA<gtk::Widget>, refused: &Refused) -> bo
     let (heading, body, fingerprint) = if changed {
         (
             gettext("Server Certificate Has Changed"),
-            // Translators: {address} is the address of the server.
             gettext(
+                // Translators: {address} is the address of the server.
                 "{address} now has a different certificate. If it was renewed or the server was set up again, this is normal. If not, someone may be posing as your server. Your login details were not sent.\n\nTrust it only if the new fingerprint is the same as on the server.",
             ),
             gettext("New Fingerprint (SHA-256)"),
@@ -88,8 +88,8 @@ pub(crate) async fn ask(parent: &impl IsA<gtk::Widget>, refused: &Refused) -> bo
     } else {
         (
             gettext("Unknown Server Certificate"),
-            // Translators: {address} is the address of the server.
             gettext(
+                // Translators: {address} is the address of the server.
                 "This computer does not recognize the certificate of {address}. If you created it yourself, this is normal. If not, someone may be posing as your server to get into your account.",
             ) + "\n\n"
                 + &compare,
