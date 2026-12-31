@@ -398,6 +398,14 @@ impl Player {
         self.change_state(state, false);
     }
 
+    /// The paused track plays again. The server hears it here and not in
+    /// change_state: a new track goes from Paused to Playing too, and tells of
+    /// itself (begin_listen).
+    fn resumed(&self) {
+        self.set_state(State::Playing);
+        self.report("playing", None);
+    }
+
     /// set_state; `waits_for_server` (server_gone) is known to the listeners
     /// along with the new state.
     fn change_state(&self, state: State, waits_for_server: bool) {
@@ -405,7 +413,6 @@ impl Player {
         let old = self.state.replace(state);
         let report = match (&old, &*self.state.borrow()) {
             (State::Playing, State::Paused) => Some("paused"),
-            (State::Paused, State::Playing) => Some("playing"),
             (State::Playing | State::Paused, State::Ended | State::Failed(_) | State::Idle) => {
                 Some("stopped")
             }
@@ -869,13 +876,13 @@ impl Player {
         match state {
             // The jump on its way starts the sound by the state it finds.
             State::Playing if self.seek_wait.get().is_some() => self.set_state(State::Paused),
-            State::Paused if self.seek_wait.get().is_some() => self.set_state(State::Playing),
+            State::Paused if self.seek_wait.get().is_some() => self.resumed(),
             State::Playing => {
                 let _ = self.playbin.set_state(gst::State::Paused);
                 self.set_state(State::Paused);
             }
             State::Paused => match self.playbin.set_state(gst::State::Playing) {
-                Ok(_) => self.set_state(State::Playing),
+                Ok(_) => self.resumed(),
                 Err(_) => self.fail(gettext("Could not start playback")),
             },
             State::Ended if self.needs_server_at(self.in_queue(0)) => {}
@@ -2860,6 +2867,51 @@ pub(crate) mod tests {
                 "the gain turned on: before {before}, the next track {next}, with it {after}"
             ));
         }
+    }
+
+    /// With a real playbin (playbin_tests.rs runs it): another track started
+    /// from a pause: the server is not told that the paused one plays again.
+    pub(crate) fn another_track_after_a_pause_is_all_the_server_hears(failures: &mut Vec<String>) {
+        use crate::playbin_tests::{Server, run_until, silent_wav};
+        use gtk::gio::prelude::*;
+        let settings = crate::settings();
+        let _ = settings.set_boolean("report-listens", true);
+        let server = Server::start(silent_wav(60));
+        let client = subsonic::Client::new(&server.url, "user", "password");
+        let player = get();
+        player.report_support.set(Some(true));
+        let long = Duration::from_secs(15);
+        let reports = || -> Vec<(String, String)> {
+            let of = |request: &str, key: &str| {
+                let rest = request.split_once(&format!("{key}="))?.1;
+                Some(rest.split(['&', ' ']).next()?.to_owned())
+            };
+            let requests = server.requests().into_iter();
+            requests
+                .filter(|request| request.contains("/reportPlayback"))
+                .filter_map(|request| Some((of(&request, "mediaId")?, of(&request, "state")?)))
+                .collect()
+        };
+        let told = |id: &str, state: &str| reports().contains(&(id.into(), state.into()));
+        player.play(client.clone(), songs(&["h1"]).into(), 0, QueueOf::Songs);
+        run_until(long, || player.position_secs().unwrap_or(0.0) >= 0.2);
+        player.toggle_pause();
+        let paused = run_until(long, || told("h1", "paused"));
+        player.play(client, songs(&["h2"]).into(), 0, QueueOf::Songs);
+        let started = run_until(long, || told("h2", "starting"));
+        run_until(Duration::from_millis(300), || false);
+        let again = told("h1", "playing");
+        // Resumed itself, it is told.
+        player.toggle_pause();
+        run_until(long, || told("h2", "paused"));
+        player.toggle_pause();
+        let resumed = run_until(long, || told("h2", "playing"));
+        if !paused || !started || again || !resumed {
+            failures.push(format!("another track after a pause: {:?}", reports()));
+        }
+        player.stop();
+        let _ = settings.set_boolean("report-listens", false);
+        player.report_support.set(None);
     }
 
     /// With a real playbin (playbin_tests.rs runs it): in lower quality the
