@@ -415,6 +415,10 @@ const SCENARIOS: &[Scenario] = &[
         a_letter_takes_the_keyboard_to_its_first_card,
     ),
     (
+        "a sync that could not save the albums does not count",
+        a_sync_without_its_albums_does_not_count,
+    ),
+    (
         "a change of downloads leaves the next account alone",
         crate::downloads::tests::a_change_leaves_the_next_account_alone,
     ),
@@ -5094,4 +5098,37 @@ fn a_letter_takes_the_keyboard_to_its_first_card() -> Outcome {
     }
     window.destroy();
     Ok(())
+}
+
+fn a_sync_without_its_albums_does_not_count() -> Outcome {
+    let music = Music::start(&[]);
+    music.set(|state| state.scanned = Some(1));
+    let database = |sql: &str| {
+        crate::library::with_connection(|conn| conn.execute_batch(sql)).map_err(|e| e.to_string())
+    };
+    database(
+        "CREATE TRIGGER fails BEFORE INSERT ON albums BEGIN SELECT RAISE(ABORT, 'no room'); END",
+    )?;
+    let (window, main) = main_view(&music);
+    let ended = run_until(LONG, || !main.is_syncing());
+    let shown = main.imp().current.borrow().len();
+    database("DROP TRIGGER fails")?;
+    let last_scan = crate::library::last_scan(&music.client().server_key());
+    window.destroy();
+    check(ended && shown == 2, format!("{shown} albums on screen"))?;
+    check(
+        last_scan == Ok(None),
+        format!("synced, says the database: {last_scan:?}"),
+    )?;
+
+    // The next start, without another scan on the server.
+    let main = MainView::new();
+    let window = self::window(&main);
+    main.load_cached(music.client().server_key());
+    connect(&main, &music);
+    run_until(LONG, || !main.is_syncing());
+    let albums = crate::library::load_albums(&music.client().server_key());
+    window.destroy();
+    let albums = albums.map_err(|e| e.to_string())?.len();
+    check(albums == 2, format!("then {albums} albums in the library"))
 }

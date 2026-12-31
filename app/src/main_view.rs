@@ -1043,17 +1043,30 @@ impl MainView {
                     view.imp().synced.set(true);
                     let to_save = albums.clone();
                     let since = view.imp().stored_stars_since.get();
-                    runtime().spawn_blocking(move || {
-                        let saved = library::save_albums(&server, &to_save)
-                            .and_then(|()| library::keep_stars(&server, since));
-                        if let Err(e) = saved {
-                            eprintln!("Could not save the library database: {e}");
-                        }
+                    let saving = runtime().spawn_blocking(move || {
+                        library::save_albums(&server, &to_save)
+                            .and_then(|()| library::keep_stars(&server, since))
                     });
                     view.show_albums(albums);
-                    // Songs next, in the background: album pages open already filled.
-                    view.sync_songs();
                     view.sync_playlists();
+                    let saved = match saving.await {
+                        Ok(Ok(())) => true,
+                        Ok(Err(e)) => {
+                            eprintln!("Could not save the library database: {e}");
+                            false
+                        }
+                        Err(_) => false,
+                    };
+                    if view.imp().sync_generation.get() != generation {
+                        return;
+                    }
+                    // Songs next, in the background: album pages open already filled. Once
+                    // they are stored the sync counts, so not without the albums.
+                    if saved {
+                        view.sync_songs();
+                    } else {
+                        view.set_syncing(false);
+                    }
                 }
                 Ok(Err(e)) if !stale => {
                     view.show_offline(&e);
