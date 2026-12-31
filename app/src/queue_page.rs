@@ -407,9 +407,8 @@ impl QueuePage {
             self.fill(&queue);
             imp.shown.replace(Some(queue));
         }
-        // The player reports every change, the volume too: the rows are gone
-        // through only when the queue, the current track or the play state
-        // is another one.
+        // The player reports every change: the rows are gone through only when
+        // the queue, the current track or the play state is another one.
         let state = (
             player.has_place().then(|| player.position()),
             player.is_playing(),

@@ -580,7 +580,7 @@ button.syncing > image {
   padding: 0 4px;
 }
 
-/* Preferences, the Server row: the dot before "Connected". Its colour comes
+/* Preferences, the Account row: the dot before "Connected". Its colour comes
    from the "success" class. */
 .connection-dot {
   min-width: 8px;

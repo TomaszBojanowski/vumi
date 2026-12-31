@@ -2111,7 +2111,7 @@ impl MainView {
             }
 
             // A width limit, or the card would ask for the whole name in one
-            // line and the flow box would give every card that width. No
+            // line and the grid would give every card that width. No
             // minimum in characters: it grows with the text size and made
             // the cards wider than a 360 px window with Large Text. A long
             // name takes two lines before it is cut with "…", so names

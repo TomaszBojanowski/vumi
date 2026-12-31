@@ -1,5 +1,5 @@
 //! The Start page: shelves that answer "what shall I listen to now":
-//! "Continue Listening", "Recently Added" and "Similar to …".
+//! "Continue Listening", "Recently Added" and "Similar to …"; and the Tuner.
 
 use adw::subclass::prelude::*;
 use gettextrs::gettext;
