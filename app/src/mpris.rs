@@ -92,7 +92,7 @@ pub(crate) fn start(app: &adw::Application) {
 }
 
 fn register(connection: &gio::DBusConnection, app: glib::WeakRef<adw::Application>) {
-    // Every jump of the position is announced once, from Player::seek.
+    // Every jump of the position is announced once, from Player::notify_seeked.
     {
         let connection = connection.clone();
         player::get().connect_seeked(move |seconds| emit_seeked(&connection, seconds));
@@ -335,21 +335,20 @@ fn emit_changed() {
         let Some(connection) = cell.get() else {
             return;
         };
-        let player = player::get();
-        let loaded = player.current().is_some();
         let changed = glib::VariantDict::new(None);
-        changed.insert_value("PlaybackStatus", &status().to_variant());
-        changed.insert_value(
+        for property in [
+            "PlaybackStatus",
             "LoopStatus",
-            &loop_status(&player::repeat_mode()).to_variant(),
-        );
-        changed.insert_value("Metadata", &metadata());
-        changed.insert_value("CanGoNext", &player.has_next().to_variant());
-        changed.insert_value("CanGoPrevious", &loaded.to_variant());
-        changed.insert_value("CanPlay", &loaded.to_variant());
-        changed.insert_value("CanPause", &loaded.to_variant());
-        changed.insert_value("CanSeek", &loaded.to_variant());
-        changed.insert_value("Volume", &player.volume().to_variant());
+            "Metadata",
+            "CanGoNext",
+            "CanGoPrevious",
+            "CanPlay",
+            "CanPause",
+            "CanSeek",
+            "Volume",
+        ] {
+            changed.insert_value(property, &get_property(PLAYER, property));
+        }
         properties_changed(connection, &changed);
         // The cover of a new track is often still downloading at this point:
         // fetch it, and send the metadata again once it is there.
