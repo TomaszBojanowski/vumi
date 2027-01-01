@@ -70,13 +70,34 @@ template $VumiLoginPage: Adw.NavigationPage {
             }
           }
 
-          Adw.PreferencesGroup login_group {
-            Adw.EntryRow user_row {
-              title: _("Username");
+          Box {
+            orientation: vertical;
+            spacing: 6;
+
+            Adw.PreferencesGroup login_group {
+              Adw.EntryRow user_row {
+                title: _("Username");
+              }
+
+              Adw.PasswordEntryRow password_row {
+                title: _("Password");
+              }
             }
 
-            Adw.PasswordEntryRow password_row {
-              title: _("Password");
+            // Shown while password_row is for an API key.
+            Label key_hint {
+              accessible-role: alert;
+              label: _("This server takes an API key instead of a password: create one in your account on the server and enter it here.");
+              xalign: 0;
+              wrap: true;
+              margin-start: 12;
+              margin-end: 12;
+              visible: false;
+
+              styles [
+                "caption",
+                "dim-label",
+              ]
             }
           }
 

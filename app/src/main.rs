@@ -558,7 +558,7 @@ fn add_logout(
         let login = login_page.clone();
         gtk::glib::spawn_future_local(async move {
             let result = crate::runtime()
-                .spawn(async move { crate::secrets::delete_password(&url, &user).await })
+                .spawn(async move { crate::secrets::delete_login(&url, &user).await })
                 .await;
             let error = match result {
                 Ok(Ok(())) => return,
@@ -568,10 +568,10 @@ fn add_logout(
             // The address and the user stay, so the password left in the
             // keyring would log in again at the next start: the login
             // page says so, as for a keyring it cannot read.
-            eprintln!("Could not remove the saved password: {error}");
+            eprintln!("Could not remove the saved login: {error}");
             login.show_error(&gettext("Could not remove the password from the keyring"));
         });
-        login_page.clear_password();
+        login_page.forget();
         nav.replace(&[login_page.clone().upcast()]);
     });
     app.add_action(&logout);
@@ -679,8 +679,8 @@ fn auto_connect(
         let (saved_url, saved_user) = (url.clone(), user.clone());
         let result = runtime()
             .spawn(async move {
-                let password = match secrets::load_password(&url, &user).await {
-                    Ok(Some(password)) => password,
+                let login = match secrets::load_login(&url, &user).await {
+                    Ok(Some(login)) => login,
                     Ok(None) => return Saved::Missing,
                     Err(e) => {
                         eprintln!("Could not read the keyring: {e}");
@@ -691,13 +691,13 @@ fn auto_connect(
                     Ok(server) => server,
                     Err(e) => return Saved::NoServer(e),
                 };
-                let client = server.client(&user, &password);
-                let ping = client.ping().await;
+                let client = server.client(&user, login.clone());
+                let ping = server.log_in(&client).await;
                 Saved::Ping {
                     client,
                     ping: Box::new(ping),
                     address: server.address,
-                    password,
+                    login,
                 }
             })
             .await;
@@ -708,13 +708,13 @@ fn auto_connect(
         if main.session() != session {
             return;
         }
-        let mut refused = false;
+        let mut refused = None;
         let to_login = match result {
             Ok(Saved::Ping {
                 client,
                 ping,
                 address,
-                password,
+                login,
             }) => match *ping {
                 Ok(response) => {
                     // From http to https, with a certificate the user trusted:
@@ -725,18 +725,18 @@ fn auto_connect(
                             client.server_key(),
                         );
                         let old = Some(saved_url);
-                        login_page::save_account(&main, address, saved_user, password, old);
+                        login_page::save_account(&main, address, saved_user, login, old);
                         main.load_cached(client.server_key());
                     }
                     main.show_connected(&response, client);
                     false
                 }
-                // The saved password no longer fits (changed on the server
-                // while Vumi was offline, say): the login page says why it
-                // is there, with the password to type again.
-                Err(e @ subsonic::Error::WrongCredentials) => {
-                    login_page.ask_again(&error_message(&e));
-                    refused = true;
+                // The saved password or API key no longer fits (changed on
+                // the server while Vumi was offline, say): the login page
+                // says why it is there, and asks for it again.
+                Err(e) if e.is_refused_login() => {
+                    login_page.ask_again(&e);
+                    refused = Some(e);
                     true
                 }
                 Err(e) => {
@@ -764,9 +764,10 @@ fn auto_connect(
             // queue comes back with the account.
             resume::save_now();
             let player = player::get();
-            if refused && (player.is_active() || player.is_checking() || player.waits_for_server())
+            if let Some(e) = refused
+                && (player.is_active() || player.is_checking() || player.waits_for_server())
             {
-                player.password_refused();
+                player.login_refused(&e);
             }
             player.reset();
             main.log_out();
@@ -783,13 +784,13 @@ enum Saved {
     Unreadable,
     /// No server to send the password to.
     NoServer(subsonic::Error),
-    /// The server's answer to the saved password.
+    /// The server's answer to the saved login.
     Ping {
         client: subsonic::Client,
         ping: Box<Result<subsonic::Response, subsonic::Error>>,
         /// The server's address: the saved one, or the https one it has now.
         address: String,
-        password: String,
+        login: subsonic::Login,
     },
 }
 
@@ -798,6 +799,11 @@ fn error_message(e: &subsonic::Error) -> String {
     use subsonic::Error::*;
     match e {
         WrongCredentials => gettext("Wrong username or password."),
+        WrongApiKey => gettext("Wrong API key."),
+        // What to do about NeedsApiKey the login page says.
+        LoginNotSupported | NeedsApiKey => gettext(
+            "The server supports no secure way to log in to this account. Update the server, or use an account created on the server itself.",
+        ),
         Unreachable(_) => {
             gettext("Cannot reach the server. Check the address and your connection.")
         }
@@ -829,6 +835,7 @@ pub(crate) fn error_note(e: &subsonic::Error) -> String {
     use subsonic::Error::*;
     match e {
         WrongCredentials => gettext("Wrong username or password"),
+        WrongApiKey | NeedsApiKey | LoginNotSupported => gettext("The server refused the login"),
         Unreachable(_) | NotSecure(_) | Certificate(_) => gettext("Cannot reach the server"),
         InvalidAddress(_) => gettext("Invalid server address"),
         Unavailable(_) => gettext("Server temporarily unavailable"),

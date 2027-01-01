@@ -115,7 +115,7 @@ pub(crate) fn set_lost_handler(handler: impl Fn() + 'static) {
 /// A request to the server failed with `e`. A refused login too makes the main
 /// view ask the server, at once: that leads to the login page.
 pub(crate) fn answer_failed(e: &subsonic::Error) {
-    if matches!(e, subsonic::Error::WrongCredentials) {
+    if e.is_refused_login() {
         server_lost();
     } else if e.is_connection() {
         request_failed();

@@ -13,13 +13,24 @@ pub use trust::{Refused, Trust};
 const API_VERSION: &str = "1.16.1";
 const CLIENT_NAME: &str = "vumi";
 
-/// Subsonic error code for a wrong username or password.
+/// Subsonic error codes about the login: a wrong username or password, a server
+/// that takes no token (41, and 42 in OpenSubsonic), a wrong API key.
 const WRONG_CREDENTIALS: i32 = 40;
+const NO_TOKENS: [i32; 2] = [41, 42];
+const WRONG_API_KEY: i32 = 44;
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     #[error("wrong username or password")]
     WrongCredentials,
+    #[error("wrong API key")]
+    WrongApiKey,
+    /// The server takes no token, and it does take an API key.
+    #[error("the server accepts only an API key")]
+    NeedsApiKey,
+    /// The server does not take the kind of login it was given (Login).
+    #[error("the server does not support this kind of login")]
+    LoginNotSupported,
     #[error("server error {code}: {message}")]
     Server { code: i32, message: String },
     #[error("cannot reach the server: {0}")]
@@ -43,6 +54,17 @@ pub enum Error {
 pub type Result<T> = std::result::Result<T, Error>;
 
 impl Error {
+    /// True when the server is there and does not let the account in.
+    pub fn is_refused_login(&self) -> bool {
+        matches!(
+            self,
+            Error::WrongCredentials
+                | Error::WrongApiKey
+                | Error::NeedsApiKey
+                | Error::LoginNotSupported
+        )
+    }
+
     /// True when the server is not there for us: it does not answer, or not
     /// over a connection that is secure enough.
     pub fn is_connection(&self) -> bool {
@@ -89,7 +111,7 @@ impl From<reqwest::Error> for Error {
 
 /// The error with every cause under it ("error sending request: operation
 /// timed out"): the top line alone rarely says what went wrong. The URL is
-/// already gone (it carries the login token); the causes below never have it.
+/// already gone (it carries the login); the causes below never have it.
 fn describe(e: &reqwest::Error) -> String {
     let mut text = e.to_string();
     let mut source = std::error::Error::source(e);
@@ -101,12 +123,27 @@ fn describe(e: &reqwest::Error) -> String {
     text
 }
 
+/// What an account logs in with. Without Debug: it is a secret.
+#[derive(Clone, PartialEq)]
+pub enum Login {
+    /// Never sent: the server gets a token made of it.
+    Password(Arc<str>),
+    /// OpenSubsonic's apiKeyAuthentication: sent as it is, in every address.
+    ApiKey(Arc<str>),
+}
+
+impl From<&str> for Login {
+    fn from(password: &str) -> Self {
+        Login::Password(password.into())
+    }
+}
+
 /// Cheap to clone: everything inside is shared (Arc), nothing is copied.
 #[derive(Clone)]
 pub struct Client {
     base_url: Arc<str>,
     user: Arc<str>,
-    password: Arc<str>,
+    login: Login,
     http: reqwest::Client,
     /// For ping_fresh: keeps no connection (made on the first check).
     fresh: Arc<std::sync::OnceLock<reqwest::Client>>,
@@ -151,7 +188,10 @@ fn redirects(address: &str, trust: &Trust) -> reqwest::redirect::Policy {
             return attempt.follow();
         };
         let first = &attempt.previous()[0];
-        if !first.query_pairs().any(|(key, _)| key == "u") {
+        if !first
+            .query_pairs()
+            .any(|(key, _)| key == "u" || key == "apiKey")
+        {
             return attempt.stop();
         }
         let downgrade = from.scheme() == "https" && attempt.url().scheme() != "https";
@@ -204,6 +244,13 @@ pub struct Response {
     pub playlist: Option<PlaylistWithSongs>,
     pub scan_status: Option<ScanStatus>,
     pub starred2: Option<Starred>,
+    pub token_info: Option<TokenInfo>,
+}
+
+/// Whose API key it is (tokenInfo).
+#[derive(Deserialize)]
+pub struct TokenInfo {
+    pub username: String,
 }
 
 /// What the server says about the scan of its library (getScanStatus).
@@ -347,23 +394,23 @@ impl LibrarySong {
 impl Client {
     /// A client that accepts what the computer trusts, and no other
     /// certificate.
-    pub fn new(base_url: &str, user: &str, password: &str) -> Self {
-        Self::with_trust(base_url, user, password, &Trust::default())
+    pub fn new(base_url: &str, user: &str, login: impl Into<Login>) -> Self {
+        Self::with_trust(base_url, user, login, &Trust::default())
     }
 
     /// A client that also accepts the certificate `trust` has for the address.
-    pub fn with_trust(base_url: &str, user: &str, password: &str, trust: &Trust) -> Self {
+    pub fn with_trust(base_url: &str, user: &str, login: impl Into<Login>, trust: &Trust) -> Self {
         let address = base_url.trim_end_matches('/');
         let http = http_client(address, trust, true);
-        Self::on(http, address, user, password, trust)
+        Self::on(http, address, user, login.into(), trust)
     }
 
     /// A client on the connections of `http`, made for the same address.
-    fn on(http: reqwest::Client, address: &str, user: &str, password: &str, trust: &Trust) -> Self {
+    fn on(http: reqwest::Client, address: &str, user: &str, login: Login, trust: &Trust) -> Self {
         Self {
             base_url: address.into(),
             user: user.into(),
-            password: password.into(),
+            login,
             http,
             fresh: Arc::default(),
             extensions: Arc::default(),
@@ -372,23 +419,28 @@ impl Client {
         }
     }
 
-    /// The user name the client logs in with.
+    /// The user name of the account.
     pub fn user(&self) -> &str {
         &self.user
     }
 
     /// Subsonic token auth: t = md5(password + salt), so the password never goes over the wire.
+    /// An API key goes alone: with a user name beside it a server refuses it.
     fn auth_params(&self) -> Vec<(&'static str, String)> {
-        let salt = salt();
-        let token = format!("{:x}", md5::compute(format!("{}{}", self.password, salt)));
-        vec![
-            ("u", self.user.to_string()),
-            ("t", token),
-            ("s", salt),
+        let mut params = match &self.login {
+            Login::Password(password) => {
+                let salt = salt();
+                let token = format!("{:x}", md5::compute(format!("{password}{salt}")));
+                vec![("u", self.user.to_string()), ("t", token), ("s", salt)]
+            }
+            Login::ApiKey(key) => vec![("apiKey", key.to_string())],
+        };
+        params.extend([
             ("v", API_VERSION.to_string()),
             ("c", CLIENT_NAME.to_string()),
             ("f", "json".to_string()),
-        ]
+        ]);
+        params
     }
 
     /// Builds a full endpoint URL with auth and extra query parameters.
@@ -482,6 +534,8 @@ fn checked(response: Response) -> Result<Response> {
     }
     Err(match response.error {
         Some(e) if e.code == WRONG_CREDENTIALS => Error::WrongCredentials,
+        Some(e) if e.code == WRONG_API_KEY => Error::WrongApiKey,
+        Some(e) if NO_TOKENS.contains(&e.code) => Error::LoginNotSupported,
         Some(e) => Error::Server {
             code: e.code,
             message: e.message,
@@ -500,6 +554,13 @@ fn playlist_in(response: Response) -> Result<PlaylistWithSongs> {
 impl Client {
     pub async fn ping(&self) -> Result<Response> {
         self.call("ping", &[]).await
+    }
+
+    /// The name of the user the API key belongs to.
+    pub async fn key_owner(&self) -> Result<String> {
+        let response = self.call("tokenInfo", &[]).await?;
+        let owner = response.token_info.map(|info| info.username);
+        owner.ok_or_else(|| Error::BadResponse("missing user in response".into()))
     }
 
     /// Like ping(), always on a new connection: for checks whether the server

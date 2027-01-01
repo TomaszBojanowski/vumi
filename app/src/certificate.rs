@@ -46,12 +46,24 @@ pub(crate) fn forget() {
     crate::settings().reset(KEY);
 }
 
-/// Asks before the login goes out unencrypted to the server at `address`.
-pub(crate) async fn ask_unencrypted(parent: &impl IsA<gtk::Widget>, address: &str) -> bool {
-    let body = gettext(
-        // Translators: {address} is the address of the server.
-        "Others on the network could see what you play and get into your account on {address}.\n\nConnect this way only on a network you trust, such as your home network.",
-    );
+/// Asks before the login, an API key or not, goes out unencrypted to the
+/// server at `address`.
+pub(crate) async fn ask_unencrypted(
+    parent: &impl IsA<gtk::Widget>,
+    address: &str,
+    key: bool,
+) -> bool {
+    let body = if key {
+        gettext(
+            // Translators: {address} is the address of the server.
+            "Your API key for {address} would be sent in plain text with every request. Anyone on the network could read it and use your account until you delete the key on the server.\n\nConnect this way only on a network you trust, such as your home network.",
+        )
+    } else {
+        gettext(
+            // Translators: {address} is the address of the server.
+            "Others on the network could see what you play and get into your account on {address}.\n\nConnect this way only on a network you trust, such as your home network.",
+        )
+    };
     let alert = question(
         &gettext("Connection Is Not Encrypted"),
         &body.replace("{address}", &host_and_port(address)),

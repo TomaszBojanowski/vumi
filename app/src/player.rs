@@ -575,8 +575,8 @@ impl Player {
                         player.server_gone();
                     }
                 }
-                Ok(Err(subsonic::Error::WrongCredentials)) => {
-                    player.password_refused();
+                Ok(Err(e)) if e.is_refused_login() => {
+                    player.login_refused(&e);
                     // The main view leads to the login page.
                     crate::reconnect::server_lost();
                 }
@@ -624,10 +624,14 @@ impl Player {
         self.stop_saying(gettext("Could not play the song"));
     }
 
-    /// The server no longer takes the saved password: playback stops, saying so.
-    pub(crate) fn password_refused(&self) {
+    /// The server no longer takes the saved login: playback stops, saying so.
+    pub(crate) fn login_refused(&self, error: &subsonic::Error) {
         self.checking.set(false);
-        self.stop_saying(gettext("The saved password no longer works"));
+        self.stop_saying(if matches!(error, subsonic::Error::WrongApiKey) {
+            gettext("The saved API key no longer works")
+        } else {
+            gettext("The saved password no longer works")
+        });
     }
 
     fn stop_saying(&self, message: String) {
@@ -1210,7 +1214,7 @@ impl Player {
                 }
             }
             // Only the short error text, and only in the log: the debug details
-            // may contain the stream URL, and with it the login token. The user
+            // may contain the stream URL, and with it the login. The user
             // is told in words of Vumi's own (stream_failed): GStreamer's
             // ("Internal data stream error") say nothing to them.
             gst::MessageView::Error(err) => {
@@ -1606,8 +1610,8 @@ pub(crate) fn send_unsent_listens(client: subsonic::Client) {
                 .spawn(async move { request.scrobble(&song, true, Some(time as u64)).await })
                 .await;
             match result {
-                Ok(Err(subsonic::Error::WrongCredentials)) | Err(_) => break,
-                Ok(Err(e)) if e.is_connection() => break,
+                Err(_) => break,
+                Ok(Err(e)) if e.is_connection() || e.is_refused_login() => break,
                 Ok(Err(e)) => eprintln!("The server refused the listen of {id}: {e}"),
                 Ok(Ok(())) => {}
             }
