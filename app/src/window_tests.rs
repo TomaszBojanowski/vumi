@@ -448,6 +448,10 @@ const SCENARIOS: &[Scenario] = &[
         a_genre_page_scrolls_as_one_page,
     ),
     (
+        "an artist's page is laid out like an album's",
+        an_artist_page_is_like_an_albums,
+    ),
+    (
         "an artist's name is in the bar once the large one is scrolled away",
         an_artists_name_is_said_once,
     ),
@@ -5750,6 +5754,53 @@ fn a_genre_page_scrolls_as_one_page() -> Outcome {
         check(
             seen,
             format!("after {} keys: {bounds:?} of {height}", step + 1),
+        )?;
+    }
+    window.destroy();
+    Ok(())
+}
+
+fn an_artist_page_is_like_an_albums() -> Outcome {
+    let music = Music::start(&[]);
+    music.set(|state| (state.with_covers, state.cover_side) = (true, 320));
+    let nav = adw::NavigationView::new();
+    let window = window(&nav);
+    let page = ArtistPage::new("ar", "Artist", Some(music.client()), LocalArtist::default());
+    nav.push(&page);
+    let imp = page.imp();
+    // The server has no photo: the first album gives the page its colour.
+    let tint = || imp.backdrop.get()?.imp().color.get();
+    check(
+        run_until(LONG, || tint().is_some()),
+        "the page has no colour",
+    )?;
+    for (width, above) in [(1000, false), (360, true)] {
+        window.set_default_size(width, 800);
+        run_until(LONG, || window.width() == width);
+        run_until(Duration::from_millis(300), || false);
+        let bounds = |widget: &gtk::Widget| widget.compute_bounds(&page).ok_or("no bounds");
+        let (photo, name) = (
+            bounds(imp.avatar.upcast_ref())?,
+            bounds(imp.name.upcast_ref())?,
+        );
+        check(
+            (photo.y() + photo.height() <= name.y()) == above,
+            format!("{width} px: the photo {photo:?}, the name {name:?}"),
+        )?;
+        let cards = all(&imp.albums.get(), &|widget| widget.is::<AlbumCard>());
+        let card = cards
+            .first()
+            .and_then(|card| card.downcast_ref::<AlbumCard>());
+        let cover = bounds(card.ok_or("no album")?.imp().cover.upcast_ref())?;
+        let heading = imp.albums_section.first_child().ok_or("no heading")?;
+        let heading = bounds(&heading)?;
+        check(
+            (cover.x() - heading.x()).abs() <= 1.0,
+            format!(
+                "{width} px: Albums at {}, its covers at {}",
+                heading.x(),
+                cover.x()
+            ),
         )?;
     }
     window.destroy();
