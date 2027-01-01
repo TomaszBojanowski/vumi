@@ -18,7 +18,9 @@ use crate::artist_page::{ArtistPage, LocalArtist};
 use crate::download_store::{Entry, Kind};
 use crate::large_player::LargePlayer;
 use crate::search_page::ShownArtist;
-use crate::{APP_NAME, covers, error_message, library, list_fill, runtime, since_start};
+use crate::{
+    APP_NAME, covers, error_message, library, list_fill, runtime, since_start, tiled_cover,
+};
 
 /// One artist in the Artists grid.
 pub(crate) struct ArtistItem {
@@ -2164,13 +2166,18 @@ impl MainView {
             let cover_place = crate::cover_image::Square::new();
             cover_place.set_valign(gtk::Align::Start);
             cover_place.set_child(Some(&cover_frame));
-            if let Some(id) = playlist.cover_art.clone() {
-                covers::load_for(&cover, client.clone(), id, |cover, texture| {
+            tiled_cover::load_playlist_for(
+                &cover,
+                client.clone(),
+                playlist.cover_art.clone(),
+                Vec::new(),
+                tiled_cover::pixels(self, 96),
+                |cover, texture| {
                     if texture.is_some() {
                         cover.set_texture(texture.as_ref());
                     }
-                });
-            }
+                },
+            );
 
             // A width limit, or the card would ask for the whole name in one
             // line and the grid would give every card that width. No

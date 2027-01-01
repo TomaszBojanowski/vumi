@@ -98,6 +98,12 @@ listview.song-list > row > box.song-row:drop(active) {
   margin-right: 10px;
 }
 
+/* A playlist has no cards: the room album pages have. */
+.narrow.playlist-songs listview.song-list > row {
+  margin-left: 12px;
+  margin-right: 12px;
+}
+
 /* The queue panel is narrow: less room around its list. */
 listview.song-list.queue-list > row {
   margin-left: 12px;

@@ -1,4 +1,5 @@
-//! Playlist page: a compact header and the tracks, played in playlist order.
+//! Playlist page: a header as on album pages and the tracks, played in playlist
+//! order.
 //! The layout lives in playlist_page.blp; this file only holds the behaviour.
 //!
 //! Where the user may, the page changes the playlist: the header's ⋮ renames
@@ -12,7 +13,7 @@ use adw::prelude::*;
 use adw::subclass::prelude::*;
 use gettextrs::gettext;
 use gtk::{gio, glib};
-use std::cell::{Cell, RefCell};
+use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::{HashSet, VecDeque};
 use std::rc::Rc;
 
@@ -20,7 +21,11 @@ use crate::download_store::{Key, Kind, Wanted};
 use crate::main_view::MainView;
 use crate::playlist_edit::{self, Edit, Rights};
 use crate::results_view::{Editing, ResultsView};
-use crate::{covers, download_button, downloads, error_message, player, reconnect, runtime};
+use crate::tint_layer::TintLayer;
+use crate::{
+    covers, download_button, downloads, error_message, page_title, player, reconnect, runtime,
+    tiled_cover, tint,
+};
 
 /// A change waiting to go to the server, with its number (for Undo).
 struct Queued {
@@ -55,7 +60,13 @@ mod imp {
         #[template_child]
         pub narrow: gtk::TemplateChild<adw::Breakpoint>,
         #[template_child]
-        pub cover: gtk::TemplateChild<crate::cover_image::CoverImage>,
+        pub cover: gtk::TemplateChild<gtk::Picture>,
+        #[template_child]
+        pub toolbar: gtk::TemplateChild<adw::ToolbarView>,
+        #[template_child]
+        pub bar: gtk::TemplateChild<adw::HeaderBar>,
+        /// The layer under the page in the colour of its cover.
+        pub backdrop: OnceCell<TintLayer>,
         #[template_child]
         pub name: gtk::TemplateChild<gtk::Label>,
         #[template_child]
@@ -65,7 +76,7 @@ mod imp {
         #[template_child]
         pub unavailable: gtk::TemplateChild<gtk::Label>,
         #[template_child]
-        pub actions: gtk::TemplateChild<gtk::Box>,
+        pub actions: gtk::TemplateChild<adw::WrapBox>,
         #[template_child]
         pub play_button: gtk::TemplateChild<gtk::Button>,
         #[template_child]
@@ -105,8 +116,6 @@ mod imp {
         /// The main view the page was in when it was last changed: changes
         /// can still be sent, and undone, once the page is closed.
         pub main: glib::WeakRef<MainView>,
-        /// Watching the text size (follow_text_size), until disposed.
-        pub text_settings: RefCell<Vec<glib::SignalHandlerId>>,
     }
 
     #[glib::object_subclass]
@@ -119,7 +128,6 @@ mod imp {
         fn class_init(klass: &mut Self::Class) {
             // These are used in this template, so their types must exist.
             ResultsView::static_type();
-            crate::cover_image::CoverImage::static_type();
             crate::cover_image::Square::static_type();
             klass.bind_template();
         }
@@ -129,14 +137,7 @@ mod imp {
         }
     }
 
-    impl ObjectImpl for PlaylistPage {
-        fn dispose(&self) {
-            let settings = self.obj().settings();
-            for handler in self.text_settings.take() {
-                settings.disconnect(handler);
-            }
-        }
-    }
+    impl ObjectImpl for PlaylistPage {}
     impl WidgetImpl for PlaylistPage {}
     impl NavigationPageImpl for PlaylistPage {}
 }
@@ -160,6 +161,12 @@ impl PlaylistPage {
         let imp = page.imp();
 
         page.show_name(name);
+        imp.results.set_header_top(&imp.header.get());
+        let list = imp.results.imp();
+        page_title::follow(&imp.bar, &list.scroller, &*list.header, &imp.name);
+        if let Some(backdrop) = TintLayer::under(&imp.toolbar.get()) {
+            let _ = imp.backdrop.set(backdrop);
+        }
         imp.playlist_id.replace(id.to_string());
         imp.client.replace(client.clone());
         imp.results.set_empty(
@@ -195,8 +202,6 @@ impl PlaylistPage {
         let results = imp.results.get();
         imp.narrow
             .connect_unapply(move |_| results.set_narrow(false));
-        page.narrow_below();
-        page.follow_text_size();
         // Offline nothing can be changed: the controls follow the connection.
         let weak = page.downgrade();
         reconnect::watch_offline(move |offline| {
@@ -276,59 +281,6 @@ impl PlaylistPage {
         imp.actions.append(&more);
         imp.more.replace(Some(more));
         self.set_online(!reconnect::is_offline());
-    }
-
-    /// The header stacks (the cover above the text, as on album pages) when
-    /// the page is narrower than the cover and the text side by side need:
-    /// the cover, the actions row (Play, Shuffle, ⋮) and the margins, in this
-    /// language and text size (about 410 px in Polish and 380 in English with
-    /// GNOME's default font, Adwaita Sans 11). Measured side by side and with
-    /// ⋮ shown, whatever the header and ⋮ show now. The page's own width
-    /// decides, so the sidebar and the queue count.
-    fn narrow_below(&self) {
-        let imp = self.imp();
-        let header = imp.header.get();
-        let orientation = header.orientation();
-        header.set_orientation(gtk::Orientation::Horizontal);
-        let more = imp.more.borrow().clone();
-        let shown = more.as_ref().is_some_and(|more| more.is_visible());
-        if let Some(more) = &more {
-            more.set_visible(true);
-        }
-        let (need, _, _, _) = header.measure(gtk::Orientation::Horizontal, -1);
-        if let Some(more) = &more {
-            more.set_visible(shown);
-        }
-        header.set_orientation(orientation);
-        let condition = format!("max-width: {}px", need - 1);
-        if imp
-            .narrow
-            .condition()
-            .is_some_and(|now| now.to_str().as_str() == condition)
-        {
-            return;
-        }
-        match adw::BreakpointCondition::parse(&condition) {
-            Ok(condition) => imp.narrow.set_condition(Some(&condition)),
-            Err(e) => eprintln!("Could not set the playlist header's breakpoint: {e}"),
-        }
-    }
-
-    /// The text size can change while the page is open (Large Text, another
-    /// interface font): the header is measured again at once, as artist cards
-    /// do. The labels already have the new font then, also when the page is
-    /// covered by another one.
-    fn follow_text_size(&self) {
-        let settings = self.settings();
-        let mut handlers = self.imp().text_settings.borrow_mut();
-        for property in ["gtk-xft-dpi", "gtk-font-name"] {
-            let page = self.downgrade();
-            handlers.push(settings.connect_notify_local(Some(property), move |_, _| {
-                if let Some(page) = page.upgrade() {
-                    page.narrow_below();
-                }
-            }));
-        }
     }
 
     /// Online, changes can be made; offline the controls are off, the ⋮
@@ -424,13 +376,16 @@ impl PlaylistPage {
         imp.comment.set_label(comment);
         imp.comment.set_visible(!comment.trim().is_empty());
 
-        if let Some(cover) = playlist.cover_art.clone() {
-            covers::load_for(&imp.cover.get(), client.clone(), cover, |cover, texture| {
-                if texture.is_some() {
-                    cover.set_texture(texture.as_ref());
-                }
-            });
-        }
+        let songs = tiled_cover::candidates(playlist.entry.iter().filter_map(covers::song_cover));
+        let side = tiled_cover::pixels(self, tiled_cover::PAGE);
+        let own = playlist.cover_art.clone();
+        tiled_cover::load_playlist_for(self, client.clone(), own, songs, side, |page, texture| {
+            let imp = page.imp();
+            covers::show(&imp.cover, texture.as_ref());
+            if let Some(backdrop) = imp.backdrop.get() {
+                backdrop.set_page(texture.as_ref().and_then(tint::dominant_color));
+            }
+        });
 
         self.show_name(&playlist.name);
         self.show_songs(playlist, client);
@@ -460,7 +415,7 @@ impl PlaylistPage {
         self.show_details(&playlist.entry);
         let songs: Rc<[subsonic::Song]> = playlist.entry.as_slice().into();
         imp.songs.replace(Some(songs));
-        imp.results.show(&[], playlist.entry, client);
+        imp.results.show_under(true, &[], playlist.entry, client);
     }
 
     /// How many songs and how long, under the name; without any there is
@@ -664,7 +619,7 @@ impl PlaylistPage {
                         let before = imp.server_songs.borrow().clone();
                         imp.songs.replace(Some(before.as_slice().into()));
                         self.show_details(&before);
-                        imp.results.show(&[], before, Some(client));
+                        imp.results.show_under(true, &[], before, Some(client));
                     }
                 }
                 let text = gettext("Could not change the playlist");
