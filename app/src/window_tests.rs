@@ -973,7 +973,7 @@ fn the_size_is_kept_when_the_app_quits() -> Outcome {
 
 fn the_arrow_keys_move_the_position_slider() -> Outcome {
     let card = crate::now_playing::NowPlaying::new();
-    let slider = card.imp().progress.get();
+    let slider = card.imp().controls.imp().progress.get();
     let position = slider.adjustment();
     position.set_upper(240.0);
     position.set_value(100.0);
@@ -997,8 +997,9 @@ fn the_card_has_the_colours_of_the_cover() -> Outcome {
     imp.revealer
         .set_transition_type(gtk::RevealerTransitionType::None);
     imp.revealer.set_reveal_child(true);
-    imp.progress.adjustment().set_upper(240.0);
-    imp.progress.adjustment().set_value(100.0);
+    let controls = imp.controls.imp();
+    controls.progress.adjustment().set_upper(240.0);
+    controls.progress.adjustment().set_value(100.0);
     let cover = (231, 52, 41);
     imp.card.set_color(Some(cover));
     run_until(LONG, || imp.card.has_css_class("tint-drawn"));
@@ -1020,9 +1021,9 @@ fn the_card_has_the_colours_of_the_cover() -> Outcome {
         (pixels[i + 2], pixels[i + 1], pixels[i])
     };
     let part = |widget: &gtk::Widget| widget.compute_bounds(&*imp.card).ok_or("not laid out");
-    let trough = imp.progress.first_child().ok_or("no trough")?;
+    let trough = controls.progress.first_child().ok_or("no trough")?;
     let line = part(&trough)?;
-    let play = part(imp.play_pause.upcast_ref())?;
+    let play = part(controls.play_pause.upcast_ref())?;
     let drawn = [
         at(line.x() + 10.0, line.y() - 3.0),
         at(line.x() + 10.0, line.y() + line.height() / 2.0),

@@ -36,6 +36,7 @@ mod play_row;
 #[cfg(test)]
 mod playbin_tests;
 mod player;
+mod player_controls;
 mod playlist_edit;
 mod playlist_page;
 mod preferences;
