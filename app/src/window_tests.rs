@@ -1,7 +1,9 @@
 //! Tests with real pages in a real window, against a small Subsonic server.
 //! They need a display, and would open windows on the developer's own, so they
 //! run only with VUMI_WINDOW_TESTS set (CI sets it, under a headless
-//! compositor); without a display they then fail.
+//! compositor); without a display they then fail. Set to a part ("2/3": the
+//! second of three, to run them side by side) or to words of a name, it runs
+//! only those.
 
 use adw::prelude::*;
 use adw::subclass::prelude::ObjectSubclassIsExt;
@@ -30,9 +32,9 @@ const LONG: Duration = Duration::from_secs(10);
 
 #[test]
 fn pages_in_a_window() {
-    if std::env::var_os("VUMI_WINDOW_TESTS").is_none() {
+    let Ok(wanted) = std::env::var("VUMI_WINDOW_TESTS") else {
         return;
-    }
+    };
     let _alone = ONE_AT_A_TIME.lock();
     let _settings = settings_in_memory();
     let context = glib::MainContext::default();
@@ -44,7 +46,10 @@ fn pages_in_a_window() {
     KEYBOARD.set(Some(keyboard));
 
     let mut failures = Vec::new();
-    for (name, scenario) in SCENARIOS {
+    for (index, (name, scenario)) in SCENARIOS.iter().enumerate() {
+        if !is_wanted(&wanted, index, name) {
+            continue;
+        }
         eprintln!("window test: {name}");
         if let Err(failure) = scenario() {
             eprintln!("{name}: {failure}");
@@ -55,6 +60,14 @@ fn pages_in_a_window() {
     }
     KEYBOARD.set(None);
     assert!(failures.is_empty(), "failed: {failures:#?}");
+}
+
+fn is_wanted(wanted: &str, index: usize, name: &str) -> bool {
+    let number = |text: &str| text.parse::<usize>().expect("not a part");
+    match wanted.split_once('/') {
+        Some((part, parts)) => index % number(parts) + 1 == number(part),
+        None => wanted == "1" || name.contains(wanted),
+    }
 }
 
 type Outcome = Result<(), String>;
