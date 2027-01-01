@@ -391,7 +391,7 @@ template $VumiMainView: Adw.NavigationPage {
               Adw.NavigationPage {
                 title: _("Favorites");
 
-                // Takes the colour of the first cover in the header, as an
+                // Takes the colour of the cover in the header, as an
                 // album page takes its cover's (main_view.rs).
                 child: Adw.ToolbarView favorites_toolbar {
               [top]
@@ -407,7 +407,7 @@ template $VumiMainView: Adw.NavigationPage {
 
               // Starred albums and songs, from the local database
               // (main_view.rs). The bin tells the page when it is narrow:
-              // its header gets smaller then.
+              // its header stacks then.
               content: Adw.BreakpointBin {
                 width-request: 300;
                 height-request: 200;
@@ -415,7 +415,7 @@ template $VumiMainView: Adw.NavigationPage {
                 child: $VumiResultsView favorites {};
 
                 Adw.Breakpoint favorites_narrow {
-                  condition ("max-width: 520sp")
+                  condition ("max-width: 600sp")
                 }
 
                 // Large text in a narrow window: the toggles of the sort

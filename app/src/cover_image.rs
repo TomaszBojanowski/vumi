@@ -5,10 +5,9 @@
 //! one. GTK's own downscaling is soft where the picture is much smaller than
 //! its source (it goes through mipmaps), which showed in the small playlist
 //! covers. The cover fills the widget, never stretched: its frame has its shape
-//! (Square below), and where it cannot (the collage of Favorites) the edges
-//! are cropped. The downscaling runs in the background, not while the frame
-//! is drawn: a new cover shows once it is ready, a resized one keeps its
-//! former copy until then.
+//! (Square below), and where it cannot the edges are cropped. The downscaling
+//! runs in the background, not while the frame is drawn: a new cover shows once
+//! it is ready, a resized one keeps its former copy until then.
 //!
 //! `Square` is a square place for a cover: of its child's own size, or
 //! (set_grows) as wide as it is given and as tall as that. A cover that is not

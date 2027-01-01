@@ -3,31 +3,29 @@ using Adw 1;
 
 translation-domain "vumi";
 
-// What stands at the top of the Favorites page: covers of the starred
-// albums, the name of the page, how much it holds, and Play Songs / Shuffle.
+// What stands at the top of the Favorites page, as on album pages: a cover for
+// all they hold, the name of the page, how much there is, and Play Songs /
+// Shuffle.
 template $VumiFavoritesHeader: Box {
-  orientation: vertical;
-  spacing: 18;
+  spacing: 24;
 
-  Box top_row {
-    spacing: 24;
+  // The star stays underneath until there is a cover.
+  $VumiSquare cover_frame {
+    width-request: 240;
+    height-request: 240;
+    valign: start;
 
-    // Up to four covers (favorites_header.rs); the star stays underneath
-    // until there is one.
-    Overlay collage_frame {
-      width-request: 200;
-      height-request: 200;
-      valign: center;
+    child: Overlay {
       overflow: hidden;
 
       styles [
-        "playlist-cover",
-        "collage",
+        "card",
+        "album-cover",
       ]
 
       child: Image {
         icon-name: "starred-symbolic";
-        pixel-size: 64;
+        pixel-size: 80;
 
         styles [
           "dim-label",
@@ -35,86 +33,80 @@ template $VumiFavoritesHeader: Box {
       };
 
       [overlay]
-      Grid collage {
-        row-homogeneous: true;
-        column-homogeneous: true;
+      Picture cover {
+        content-fit: cover;
       }
+    };
+  }
+
+  Box text {
+    orientation: vertical;
+    spacing: 6;
+    valign: center;
+
+    // The small heading over the page's name, in normal case.
+    Label kind {
+      label: _("Collection");
+      xalign: 0;
+
+      styles [
+        "caption-heading",
+        "dim-label",
+      ]
     }
 
-    // The buttons are the last thing here; in a narrow window they go under
-    // the whole row instead (favorites_header.rs), where they have the room.
-    Box text {
-      orientation: vertical;
-      spacing: 6;
-      valign: center;
-      hexpand: true;
+    Label name {
+      label: _("Favorites");
+      xalign: 0;
+      wrap: true;
+      wrap-mode: word_char;
 
-      // The small heading over the page's name, in normal case.
-      Label {
-        label: _("Collection");
-        xalign: 0;
+      styles [
+        "title-1",
+        "album-title",
+      ]
+    }
 
-        styles [
-          "caption-heading",
-          "dim-label",
-        ]
-      }
+    Label summary {
+      xalign: 0;
+      wrap: true;
 
-      Label name {
-        label: _("Favorites");
-        xalign: 0;
-        wrap: true;
+      styles [
+        "dim-label",
+      ]
+    }
 
-        styles [
-          "title-1",
-        ]
-      }
+    // Large text in a narrow window takes two lines.
+    Adw.WrapBox buttons {
+      child-spacing: 6;
+      line-spacing: 6;
+      margin-top: 6;
 
-      Label summary {
-        xalign: 0;
-        wrap: true;
+      Button play_button {
+        valign: center;
 
         styles [
-          "dim-label",
+          "pill",
+          "suggested-action",
+          "album-pill",
         ]
+
+        child: Adw.ButtonContent {
+          icon-name: "media-playback-start-symbolic";
+          label: _("Play Songs");
+        };
       }
 
-      Box controls {
-        orientation: vertical;
-        margin-top: 6;
+      Button shuffle_button {
+        icon-name: "media-playlist-shuffle-symbolic";
+        tooltip-text: _("Shuffle");
+        valign: center;
 
-        // Large text in a narrow window takes two lines.
-        Adw.WrapBox buttons {
-          child-spacing: 12;
-          line-spacing: 6;
-
-          Button play_button {
-            valign: center;
-
-            styles [
-              "pill",
-              "suggested-action",
-              "album-pill",
-            ]
-
-            child: Adw.ButtonContent {
-              icon-name: "media-playback-start-symbolic";
-              label: _("Play Songs");
-            };
-          }
-
-          Button shuffle_button {
-            icon-name: "media-playlist-shuffle-symbolic";
-            tooltip-text: _("Shuffle");
-            valign: center;
-
-            styles [
-              "circular",
-              "flat",
-              "album-action",
-            ]
-          }
-        }
+        styles [
+          "circular",
+          "flat",
+          "album-action",
+        ]
       }
     }
   }

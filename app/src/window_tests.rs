@@ -276,6 +276,10 @@ const SCENARIOS: &[Scenario] = &[
         start_shows_an_albums_new_title_and_cover,
     ),
     (
+        "Favorites have a cover of all albums, above the text in a narrow page",
+        favorites_have_one_cover_above_the_text,
+    ),
+    (
         "the Favorites covers missed before are asked for again",
         favorites_ask_again_for_missed_covers,
     ),
@@ -3490,6 +3494,68 @@ fn start_shows_an_albums_new_title_and_cover() -> Outcome {
     window.destroy();
     check(first, "the album is not there three times")?;
     check(then, format!("after a sync: {shown:?}"))
+}
+
+fn favorites_have_one_cover_above_the_text() -> Outcome {
+    let music = Music::start(&[]);
+    music.set(|state| state.cover_side = 320);
+    let (window, main) = synced_view(&music)?;
+    main.imp().views.set_visible_child_name("favorites");
+    let account = music.client().server_key();
+    crate::library::set_starred(&account, false, "t2", true).map_err(|e| e.to_string())?;
+    main.refresh_favorites();
+    let songs = || {
+        main.imp()
+            .favorites
+            .songs()
+            .is_some_and(|songs| songs.len() == 1)
+    };
+    check(run_until(LONG, songs), "no starred song")?;
+    let imp = main.imp();
+    let header = imp.favorites_header.get().ok_or("no Favorites")?.imp();
+    let tint = || imp.favorites_layer.get()?.imp().color.get();
+    let starred = |covers: &[&str]| -> Vec<_> {
+        let album = |cover: &&str| {
+            Arc::new(subsonic::Album {
+                cover_art: Some(cover.to_string()),
+                ..album()
+            })
+        };
+        covers.iter().map(album).collect()
+    };
+    for (covers, wanted) in [
+        (&["a", "b", "c", "d"][..], ["a", "b", "c", "d"]),
+        (&["c", "d"], ["c"; 4]),
+    ] {
+        let of = imp.favorites_header.get().ok_or("no Favorites")?;
+        of.set_content(&starred(covers), &[], Some(music.client()));
+        let wanted = Some(wanted.map(colour));
+        run_until(LONG, || corners(&header.cover) == wanted);
+        check(
+            corners(&header.cover) == wanted,
+            format!("{covers:?}: {:?}", corners(&header.cover)),
+        )?;
+        check(tint().is_some(), "the page has no colour")?;
+    }
+    for (width, above) in [(1100, false), (360, true)] {
+        window.set_default_size(width, 800);
+        run_until(LONG, || window.width() == width);
+        run_until(Duration::from_millis(300), || false);
+        let bounds = |widget: &gtk::Widget| widget.compute_bounds(&window).ok_or("no bounds");
+        let cover = bounds(header.cover_frame.upcast_ref())?;
+        let text = bounds(header.text.upcast_ref())?;
+        check(
+            (cover.y() + cover.height() <= text.y()) == above && cover.width() == 240.0,
+            format!("{width} px: the cover {cover:?}, the text {text:?}"),
+        )?;
+        let middle = |of: &gtk::graphene::Rect| of.x() + of.width() / 2.0;
+        check(
+            !above || (middle(&cover) - middle(&text)).abs() <= 1.0,
+            format!("{width} px: not centred, {cover:?} and {text:?}"),
+        )?;
+    }
+    window.destroy();
+    Ok(())
 }
 
 fn favorites_ask_again_for_missed_covers() -> Outcome {
