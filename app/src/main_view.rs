@@ -16,6 +16,7 @@ use crate::album_page::AlbumPage;
 use crate::artist_card::ArtistCard;
 use crate::artist_page::{ArtistPage, LocalArtist};
 use crate::download_store::{Entry, Kind};
+use crate::large_player::LargePlayer;
 use crate::search_page::ShownArtist;
 use crate::{APP_NAME, covers, error_message, library, list_fill, runtime, since_start};
 
@@ -178,6 +179,8 @@ mod imp {
         pub split: gtk::TemplateChild<adw::OverlaySplitView>,
         #[template_child]
         pub queue_split: gtk::TemplateChild<adw::OverlaySplitView>,
+        /// Made when it is first opened.
+        pub large_player: OnceCell<LargePlayer>,
         #[template_child]
         pub views: gtk::TemplateChild<adw::ViewStack>,
         #[template_child]
@@ -1184,14 +1187,46 @@ impl MainView {
         }
     }
 
-    /// Slides the sidebar in, with the full now-playing card.
-    pub(crate) fn show_sidebar(&self) {
-        self.imp().split.set_show_sidebar(true);
+    /// The song that plays over the whole window: another page beside this
+    /// view.
+    pub(crate) fn open_large_player(&self) {
+        let Some(nav) = self.window_nav() else {
+            return;
+        };
+        let here = nav.visible_page().is_some_and(|page| page == *self);
+        if !here || crate::player::get().current().is_none() {
+            return;
+        }
+        let page = self
+            .imp()
+            .large_player
+            .get_or_init(|| LargePlayer::new(self));
+        nav.push(page);
+        page.imp().controls.imp().play_pause.grab_focus();
+    }
+
+    /// Back from the large player, if it is open: what opens next is in this
+    /// view.
+    pub(crate) fn leave_large_player(&self) {
+        if let Some(nav) = self.window_nav()
+            && nav
+                .visible_page()
+                .is_some_and(|page| page.is::<LargePlayer>())
+        {
+            nav.pop();
+        }
+    }
+
+    /// The navigation around this whole view.
+    fn window_nav(&self) -> Option<adw::NavigationView> {
+        self.ancestor(adw::NavigationView::static_type())
+            .and_downcast()
     }
 
     /// Opens an album page in the Albums section, e.g. the album that plays
-    /// (from the sidebar card, which belongs to no section).
+    /// (from the large player, which belongs to no section).
     pub(crate) fn open_album(&self, album: subsonic::Album) {
+        self.leave_large_player();
         let imp = self.imp();
         imp.views.set_visible_child_name("library");
         self.open_album_on(&imp.library_nav.get(), album);
@@ -1211,6 +1246,7 @@ impl MainView {
             // that one is not a section.
             .filter(|nav| nav.is_ancestor(self));
         section.unwrap_or_else(|| {
+            self.leave_large_player();
             imp.views.set_visible_child_name("library");
             if imp.queue_split.is_collapsed() {
                 imp.queue_split.set_show_sidebar(false);
@@ -2609,6 +2645,7 @@ impl MainView {
 
     /// GNOME Shell's search goes on here: the same text in the search field.
     pub(crate) fn search_for(&self, text: &str) {
+        self.leave_large_player();
         self.imp().search_entry.set_text(text);
         self.run_search(text);
     }
@@ -2651,6 +2688,7 @@ impl MainView {
 
     /// Ctrl+F: to the search field, sliding the sidebar in on narrow windows.
     pub(crate) fn focus_search(&self) {
+        self.leave_large_player();
         let imp = self.imp();
         if imp.split.is_collapsed() {
             imp.split.set_show_sidebar(true);
@@ -2930,6 +2968,23 @@ impl MainView {
         split.set_show_sidebar(!split.shows_sidebar());
     }
 
+    /// Opens the queue from the large player. Once this view is laid out: the
+    /// window may have got narrower meanwhile, which hides the queue
+    /// (setup_queue).
+    pub(crate) fn show_queue(&self) {
+        self.leave_large_player();
+        let frames = Cell::new(0);
+        self.add_tick_callback(move |view, _| {
+            if frames.replace(frames.get() + 1) == 0 {
+                return glib::ControlFlow::Continue;
+            }
+            if !view.imp().queue_split.shows_sidebar() {
+                view.toggle_queue();
+            }
+            glib::ControlFlow::Break
+        });
+    }
+
     /// Whether the queue has no room beside the content (main_view.blp).
     fn is_narrow(&self) -> bool {
         self.imp().window_bin.current_breakpoint().is_some()
@@ -2998,13 +3053,16 @@ impl MainView {
         });
     }
 
-    /// Whether the now-playing card is on screen.
+    /// Whether the now-playing card, or the large player, is on screen.
     pub(crate) fn shows_player(&self) -> bool {
-        self.imp()
-            .player_slot
-            .child()
-            .and_downcast::<crate::now_playing::NowPlaying>()
-            .is_some_and(|player| player.imp().card.is_mapped())
+        let imp = self.imp();
+        let large = imp.large_player.get().is_some_and(|page| page.is_mapped());
+        large
+            || imp
+                .player_slot
+                .child()
+                .and_downcast::<crate::now_playing::NowPlaying>()
+                .is_some_and(|player| player.imp().card.is_mapped())
     }
 
     /// The queue panel is pinned (main_view.blp), so it stays as it was left.

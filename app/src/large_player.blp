@@ -1,0 +1,163 @@
+using Gtk 4.0;
+using Adw 1;
+
+translation-domain "vumi";
+
+// The song that plays, over the whole window: a cover as large as the window
+// allows, with the names and the controls of the sidebar's card.
+template $VumiLargePlayer: Adw.NavigationPage {
+  title: _("Now Playing");
+
+  // Around the header bar too: its colour starts at the top of the window.
+  child: Adw.BreakpointBin {
+    width-request: 360;
+    height-request: 294;
+
+    child: $VumiTintPlayer colors {
+      styles [
+        "large-player",
+        "on-cover",
+      ]
+
+      Adw.ToolbarView {
+        hexpand: true;
+
+        [top]
+        Adw.HeaderBar {}
+
+        content: ScrolledWindow {
+          hscrollbar-policy: never;
+
+          child: $VumiLargeBody body {
+            margin-top: 6;
+            margin-bottom: 18;
+            margin-start: 24;
+            margin-end: 24;
+            vexpand: true;
+
+            Button cover_button {
+              tooltip-text: _("Go to Album");
+
+              styles [
+                "cover-button",
+              ]
+
+              child: $VumiSquare cover_frame {
+                child: Overlay {
+                  overflow: hidden;
+
+                  styles [
+                    "card",
+                    "album-cover",
+                  ]
+
+                  child: Image {
+                    icon-name: "audio-x-generic-symbolic";
+                    pixel-size: 80;
+
+                    styles [
+                      "dim-label",
+                    ]
+                  };
+
+                  [overlay]
+                  Picture cover {
+                    content-fit: cover;
+                  }
+                };
+              };
+            }
+
+            Box text {
+              orientation: vertical;
+              spacing: 18;
+
+              Box {
+                spacing: 12;
+
+                // As tall with a title of one line as with two (fit_names).
+                Box names {
+                  orientation: vertical;
+                  spacing: 4;
+                  hexpand: true;
+
+                  Label title {
+                    xalign: 0;
+                    wrap: true;
+                    wrap-mode: word_char;
+                    lines: 2;
+                    ellipsize: end;
+
+                    styles [
+                      "title-1",
+                    ]
+                  }
+
+                  // These two look like text and work like links.
+                  Button artist_button {
+                    halign: start;
+                    tooltip-text: _("Go to Artist");
+
+                    styles [
+                      "flat",
+                      "artist-link",
+                    ]
+
+                    child: Label artist {
+                      xalign: 0;
+                      ellipsize: end;
+
+                      styles [
+                        "title-4",
+                      ]
+                    };
+                  }
+
+                  Button album_button {
+                    halign: start;
+                    tooltip-text: _("Go to Album");
+
+                    styles [
+                      "flat",
+                      "artist-link",
+                    ]
+
+                    child: Label album {
+                      xalign: 0;
+                      ellipsize: end;
+
+                      styles [
+                        "dim-label",
+                        "large-player-album",
+                      ]
+                    };
+                  }
+                }
+
+                Adw.Bin star_slot {
+                  valign: center;
+                }
+              }
+
+              $VumiPlayerControls controls {
+                spacing: 18;
+              }
+            }
+          };
+        };
+      }
+    };
+
+    // The lowest windows: all the buttons on screen, with less room around them.
+    Adw.Breakpoint {
+      condition ("max-height: 330sp")
+
+      setters {
+        body.margin-top: 0;
+        body.margin-bottom: 6;
+        text.spacing: 9;
+        controls.spacing: 9;
+      }
+    }
+  };
+}

@@ -88,6 +88,22 @@ const SCENARIOS: &[Scenario] = &[
         the_card_has_the_colours_of_the_cover,
     ),
     (
+        "the large player opens from the cover and closes with Escape",
+        the_large_player_opens_from_the_cover,
+    ),
+    (
+        "the large player leads to the album, the artist and the queue",
+        the_large_player_leads_on,
+    ),
+    (
+        "the large player has room for its buttons in every window",
+        the_large_player_keeps_its_buttons,
+    ),
+    (
+        "the large player's cover is as sharp as its place",
+        the_large_cover_is_sharp,
+    ),
+    (
         "a closed queue leaves the content as it is in a narrower window",
         a_closed_queue_leaves_the_content_as_it_is,
     ),
@@ -529,6 +545,9 @@ struct State {
     covers: u32,
     /// The albums have covers.
     with_covers: bool,
+    /// The pixels of every cover's side as the server has it; 0: what it
+    /// sends for them is no picture.
+    cover_side: u32,
     /// How many times it was asked whether it is there.
     pings: u32,
     /// The server gives songs similar to any.
@@ -558,6 +577,7 @@ impl Music {
                 scanned: None,
                 covers: 0,
                 with_covers: false,
+                cover_side: 0,
                 pings: 0,
                 similar: false,
                 genres: |_| &[],
@@ -669,6 +689,21 @@ fn answer(mut stream: TcpStream, state: &Mutex<State>) {
         return;
     }
     let mut state = state.lock().expect("the server's state");
+    if endpoint == "getCoverArt" && state.cover_side > 0 {
+        state.covers += 1;
+        let size = all("size").first().and_then(|size| size.parse().ok());
+        let side = size.unwrap_or(u32::MAX).min(state.cover_side);
+        drop(state);
+        let png = cover_png(&all("id").concat(), side as usize);
+        let _ = write!(
+            stream,
+            "HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nContent-Length: {}\r\n\
+             Connection: close\r\n\r\n",
+            png.len()
+        );
+        let _ = stream.write_all(&png);
+        return;
+    }
     let genres = state.genres;
     let songs_json = |ids: &[String]| songs_json(ids, genres);
     let with_covers = state.with_covers;
@@ -792,6 +827,16 @@ fn answer(mut stream: TcpStream, state: &Mutex<State>) {
     );
 }
 
+/// The cover `id`: one colour of its own.
+fn cover_png(id: &str, side: usize) -> glib::Bytes {
+    let [r, g, b, ..] = md5::compute(id).0;
+    let pixels = [b, g, r, 255].repeat(side * side);
+    let format = gdk::MemoryFormat::B8g8r8a8;
+    let (side, stride) = (side as i32, side * 4);
+    gdk::MemoryTexture::new(side, side, format, &glib::Bytes::from_owned(pixels), stride)
+        .save_to_png_bytes()
+}
+
 fn refusal(code: u8) -> &'static str {
     match code {
         10 => r#"{"subsonic-response":{"status":"failed","version":"1.16.1","error":{"code":10}}}"#,
@@ -807,7 +852,7 @@ fn songs_json(ids: &[String], genres: fn(&str) -> &'static [&'static str]) -> St
             let names = genres(id).iter().map(|name| format!(r#"{{"name":"{name}"}}"#));
             let genres = names.collect::<Vec<_>>().join(",");
             format!(
-                r#"{{"id":"{id}","title":"Song {id}","album":"Album {album}","albumId":"{album}","artist":"Artist","duration":60,"genres":[{genres}]}}"#
+                r#"{{"id":"{id}","title":"Song {id}","album":"Album {album}","albumId":"{album}","artist":"Artist","artistId":"ar","duration":60,"genres":[{genres}]}}"#
             )
         })
         .collect::<Vec<_>>()
@@ -1034,6 +1079,257 @@ fn the_card_has_the_colours_of_the_cover() -> Outcome {
     let wanted =
         [player.card, player.played, player.button].map(|(r, g, b)| (r as u8, g as u8, b as u8));
     check(drawn == wanted, format!("{drawn:?}, not {wanted:?}"))
+}
+
+/// The main view in the navigation of a window, with both players, while the
+/// album "al" plays.
+fn playing_view(music: &Music) -> Result<(adw::Window, adw::NavigationView, MainView), String> {
+    let nav = adw::NavigationView::new();
+    let main = MainView::new();
+    nav.push(&main);
+    main.set_now_playing(&crate::now_playing::NowPlaying::new());
+    let mini = crate::mini_player::MiniPlayer::new();
+    let weak = main.downgrade();
+    mini.connect_open(move || {
+        if let Some(main) = weak.upgrade() {
+            main.open_large_player();
+        }
+    });
+    main.set_mini_player(&mini);
+    let pick = main.downgrade();
+    crate::covers::set_song_cover(move |song| {
+        pick.upgrade().and_then(|main| main.song_cover(song))
+    });
+    let window = window(&nav);
+    connect(&main, music);
+    let songs = || crate::library::load_album_songs(&music.client().server_key(), "al");
+    let synced = run_until(LONG, || {
+        !main.is_syncing() && songs().is_ok_and(|songs| songs.len() == 2)
+    });
+    check(synced, "the library did not sync")?;
+    let songs = songs().map_err(|e| e.to_string())?;
+    let of = crate::player::QueueOf::Songs;
+    crate::player::get().play(music.client(), songs.into(), 0, of);
+    Ok((window, nav, main))
+}
+
+fn large_player(nav: &adw::NavigationView) -> Result<crate::large_player::LargePlayer, String> {
+    let page = || {
+        nav.visible_page()
+            .and_downcast::<crate::large_player::LargePlayer>()
+    };
+    run_until(LONG, || page().is_some_and(|page| page.width() > 0));
+    // The page has slid in.
+    run_until(Duration::from_millis(400), || false);
+    page().ok_or_else(|| "no large player".to_owned())
+}
+
+fn the_large_player_opens_from_the_cover() -> Outcome {
+    let music = Music::start(&[]);
+    let (window, nav, main) = playing_view(&music)?;
+    let cover = button(&main, "Expand Player")?;
+    let in_main = || nav.visible_page().as_ref() == Some(main.upcast_ref());
+    run_until(LONG, || cover.is_mapped());
+    tab_to(&window, &cover)?;
+    press(gdk::Key::Return);
+    let page = large_player(&nav)?;
+    let play = page.imp().controls.imp().play_pause.get();
+    let focused = focus(&window).is_some_and(|focus| focus == play);
+    let shown = main.shows_player();
+    let length = page.imp().controls.imp().total.label();
+    press(gdk::Key::Escape);
+    run_until(LONG, || in_main() && !page.is_mapped());
+    let back = (
+        in_main(),
+        focus(&window).is_some_and(|focus| focus == cover),
+    );
+    // A double click, and again.
+    main.open_large_player();
+    main.open_large_player();
+    let depth = nav.navigation_stack().n_items();
+    large_player(&nav)?;
+    // The music goes: so does the page.
+    crate::player::get().reset();
+    let gone = run_until(LONG, in_main);
+    let empty = page.imp().cover.paintable().is_none();
+
+    // A narrow window: from its bar.
+    let songs = crate::library::load_album_songs(&music.client().server_key(), "al");
+    let songs = songs.map_err(|e| e.to_string())?;
+    let of = crate::player::QueueOf::Songs;
+    crate::player::get().play(music.client(), songs.into(), 0, of);
+    window.set_default_size(360, 700);
+    run_until(LONG, || main.bar_height() > 0);
+    let mini = main.imp().mini_slot.child();
+    let mini = mini.and_downcast::<crate::mini_player::MiniPlayer>();
+    let text = mini.ok_or("no bar")?.imp().text.get();
+    run_until(LONG, || text.is_mapped());
+    text.grab_focus();
+    press(gdk::Key::Return);
+    large_player(&nav).map_err(|e| format!("from the bar: {e}"))?;
+    crate::player::get().reset();
+    window.destroy();
+    check(focused, "the keyboard is not on Pause")?;
+    check(shown, "a change of Repeat would be said in a toast")?;
+    check(length == "1:00", format!("the song is {length} long"))?;
+    check(
+        back == (true, true),
+        format!("back, on the cover: {back:?}"),
+    )?;
+    check(depth == 2, format!("{depth} pages after a double click"))?;
+    check(gone, "it stays without a song")?;
+    check(empty, "its cover stays in memory")
+}
+
+fn the_large_player_leads_on() -> Outcome {
+    let music = Music::start(&[]);
+    let (window, nav, main) = playing_view(&music)?;
+    let in_library = || main.imp().library_nav.visible_page();
+    let open = || {
+        main.open_large_player();
+        large_player(&nav)
+    };
+    let album = |page: &adw::NavigationPage| {
+        page.downcast_ref::<crate::album_page::AlbumPage>()
+            .is_some_and(|page| page.album_id() == "al")
+    };
+    let page = open()?;
+    for button in [&page.imp().cover_button, &page.imp().album_button] {
+        main.imp().library_nav.pop();
+        main.open_large_player();
+        large_player(&nav)?;
+        button.emit_clicked();
+        let there = || main.is_mapped() && in_library().is_some_and(|page| album(&page));
+        check(run_until(LONG, there), "not at the album")?;
+    }
+    open()?.imp().artist_button.emit_clicked();
+    let artist = || main.is_mapped() && in_library().is_some_and(|page| page.is::<ArtistPage>());
+    check(run_until(LONG, artist), "not at the artist")?;
+
+    let queue = main.imp().queue_split.get();
+    for (width, height) in [(1100, 800), (360, 700)] {
+        // The window takes its size while the page covers the main view.
+        let page = open()?;
+        window.set_default_size(width, height);
+        run_until(LONG, || window.width() == width);
+        run_until(Duration::from_millis(300), || false);
+        queue.set_show_sidebar(false);
+        page.imp().controls.imp().queue_button.emit_clicked();
+        run_until(LONG, || main.is_mapped() && queue.shows_sidebar());
+        run_until(Duration::from_millis(500), || false);
+        let shown = main.is_mapped() && queue.shows_sidebar();
+        check(shown, format!("no queue at {width} px"))?;
+        // Already there: it stays.
+        open()?.imp().controls.imp().queue_button.emit_clicked();
+        run_until(Duration::from_millis(600), || false);
+        check(
+            queue.shows_sidebar(),
+            format!("the queue went at {width} px"),
+        )?;
+    }
+    // A search takes the page away too.
+    open()?;
+    main.focus_search();
+    let there = run_until(LONG, || {
+        nav.visible_page().as_ref() == Some(main.upcast_ref())
+    });
+    crate::player::get().reset();
+    window.destroy();
+    check(there, "the search field is under the large player")
+}
+
+fn the_large_player_keeps_its_buttons() -> Outcome {
+    let music = Music::start(&[]);
+    music.set(|state| {
+        state.with_covers = true;
+        state.cover_side = 3000;
+    });
+    let (window, nav, main) = playing_view(&music)?;
+    main.open_large_player();
+    let page = large_player(&nav)?;
+    let controls = page.imp().controls.imp();
+    let buttons: [&gtk::Widget; 6] = [
+        controls.queue_button.upcast_ref(),
+        controls.repeat_button.upcast_ref(),
+        controls.previous.upcast_ref(),
+        controls.play_pause.upcast_ref(),
+        controls.next.upcast_ref(),
+        controls.volume_button.upcast_ref(),
+    ];
+    let places = || -> Vec<gtk::graphene::Rect> {
+        let place = |widget: &&gtk::Widget| widget.compute_bounds(&page);
+        buttons.iter().filter_map(place).collect()
+    };
+    let title = page.imp().title.get();
+    let mut covers = Vec::new();
+    for (width, height) in [
+        (360, 294),
+        (360, 740),
+        (700, 360),
+        (1280, 800),
+        (1280, 1000),
+    ] {
+        window.set_default_size(width, height);
+        run_until(LONG, || {
+            (window.width(), window.height()) == (width, height)
+        });
+        run_until(Duration::from_millis(300), || false);
+        title.set_label("Short");
+        run_until(Duration::from_millis(100), || false);
+        let before = places();
+        for at in &before {
+            let (right, bottom) = (at.x() + at.width(), at.y() + at.height());
+            let fits = at.x() >= 0.0 && right <= width as f32 && bottom <= height as f32;
+            check(fits, format!("{width}x{height}: a button at {at:?}"))?;
+        }
+        title.set_label(&"A title that is rather long ".repeat(8));
+        run_until(Duration::from_millis(100), || false);
+        let moved = places() != before;
+        check(
+            !moved,
+            format!("{width}x{height}: a long title moves the buttons"),
+        )?;
+        covers.push(page.imp().body.imp().side.get());
+    }
+    crate::player::get().reset();
+    window.destroy();
+    // None in the smallest window, as wide as a phone, beside the text in a low
+    // one, and growing.
+    let grows = covers[0] == 0 && covers[1] == 312 && covers[3] > 400 && covers[4] > covers[3];
+    check(grows && covers[2] >= 240, format!("the covers: {covers:?}"))
+}
+
+fn the_large_cover_is_sharp() -> Outcome {
+    let mut sides = Vec::new();
+    for pixels in [3000, 500] {
+        let music = Music::start(&[]);
+        music.set(|state| {
+            state.with_covers = true;
+            state.cover_side = pixels;
+        });
+        let (window, nav, main) = playing_view(&music)?;
+        window.set_default_size(1280, 1000);
+        main.open_large_player();
+        let page = large_player(&nav)?;
+        let pixels = || {
+            let texture = page.imp().cover.paintable().and_downcast::<gdk::Texture>();
+            texture.map_or(0, |texture| texture.width())
+        };
+        run_until(LONG, || pixels() > 320);
+        run_until(Duration::from_millis(300), || false);
+        sides.push((page.imp().body.imp().side.get(), pixels()));
+        crate::player::get().reset();
+        window.destroy();
+    }
+    let (large, small) = (sides[0], sides[1]);
+    check(
+        large.0 > 640 && large.1 >= large.0,
+        format!("a cover of {} px from {} pixels", large.0, large.1),
+    )?;
+    check(
+        small == (500, 500),
+        format!("a small picture is blown up: {small:?}"),
+    )
 }
 
 fn a_closed_queue_leaves_the_content_as_it_is() -> Outcome {

@@ -23,6 +23,7 @@ mod genre_card;
 mod genre_page;
 mod genres;
 mod headed_grid;
+mod large_player;
 mod library;
 mod list_fill;
 mod login_page;
@@ -203,12 +204,12 @@ fn build_ui(app: &adw::Application) {
     // The now-playing card lives at the bottom of the sidebar.
     main.set_now_playing(&NowPlaying::new());
 
-    // Narrow windows: a compact bar that opens the sidebar with the full card.
+    // Narrow windows: a compact bar that opens the large player.
     let mini = MiniPlayer::new();
     let main_weak = main.downgrade();
     mini.connect_open(move || {
         if let Some(main) = main_weak.upgrade() {
-            main.show_sidebar();
+            main.open_large_player();
         }
     });
     main.set_mini_player(&mini);
@@ -501,7 +502,8 @@ fn add_playback_actions(app: &adw::Application, main: &MainView, toasts: &adw::T
             toast.dismiss();
         }
         if main.shows_player() {
-            main.announce(&text, gtk::AccessibleAnnouncementPriority::Medium);
+            let said = toasts.upcast_ref::<gtk::Widget>();
+            said.announce(&text, gtk::AccessibleAnnouncementPriority::Medium);
         } else {
             let toast = text_toast(&toasts, &text, None);
             said.set(Some(&toast));

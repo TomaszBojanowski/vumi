@@ -98,7 +98,16 @@ pub(crate) async fn load(client: Option<subsonic::Client>, id: String) -> Option
     if let Some(texture) = memory_get(&key) {
         return Some(texture);
     }
+    let texture = load_at(client, id, size).await;
+    if let Some(texture) = &texture {
+        memory_put(key, texture.clone());
+    }
+    texture
+}
 
+/// load() at a size of its own, from the disk or the server.
+async fn load_at(client: Option<subsonic::Client>, id: String, size: u32) -> Option<gdk::Texture> {
+    let server = SERVER.lock().map(|s| s.clone()).unwrap_or_default();
     let result = runtime()
         .spawn(async move {
             let path = cache_path(&server, &id, size);
@@ -157,11 +166,7 @@ pub(crate) async fn load(client: Option<subsonic::Client>, id: String) -> Option
     {
         crate::reconnect::answer_failed(e);
     }
-    let texture = result.ok().and_then(Result::ok).flatten();
-    if let Some(texture) = &texture {
-        memory_put(key, texture.clone());
-    }
-    texture
+    result.ok().and_then(Result::ok).flatten()
 }
 
 /// Covers come back often (the Start page, the album grid, the player card,
@@ -240,6 +245,36 @@ pub(crate) fn load_for<W>(
     let owner = owner.downgrade();
     glib::spawn_future_local(async move {
         let texture = load(client, id).await;
+        if let Some(owner) = owner.upgrade() {
+            apply(&owner, texture);
+        }
+    });
+}
+
+/// The sizes the large player asks for: near enough to one another that a cover is
+/// never brought down to much less than it is, which would make it soft.
+const LARGE: [u32; 4] = [640, 960, 1440, 2160];
+
+/// The size to ask for where a cover takes `pixels` of the screen.
+pub(crate) fn large_size(pixels: u32) -> u32 {
+    let enough = LARGE.into_iter().find(|size| *size >= pixels);
+    enough.unwrap_or(LARGE[LARGE.len() - 1])
+}
+
+/// load_for() at a size of large_size(). Not kept in memory: one takes the room
+/// of dozens of others.
+pub(crate) fn load_large_for<W>(
+    owner: &W,
+    client: Option<subsonic::Client>,
+    id: String,
+    size: u32,
+    apply: impl FnOnce(&W, Option<gdk::Texture>) + 'static,
+) where
+    W: IsA<glib::Object>,
+{
+    let owner = owner.downgrade();
+    glib::spawn_future_local(async move {
+        let texture = load_at(client, id, size).await;
         if let Some(owner) = owner.upgrade() {
             apply(&owner, texture);
         }
