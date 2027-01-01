@@ -458,7 +458,7 @@ fn tile_state(album_id: &str, in_player: Option<(&str, bool)>) -> TileState {
 /// The album in the player, if it was started as that album and its track
 /// is in progress (playing or paused), and whether it plays. Radio and other
 /// lists of songs have none.
-fn album_in_player() -> Option<(String, bool)> {
+pub(crate) fn album_in_player() -> Option<(String, bool)> {
     let player = crate::player::get();
     let song = player.current()?;
     if !player.is_active() || !player.is_album_song(&song) {

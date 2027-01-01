@@ -457,6 +457,22 @@ progressbar.download-progress > trough > progress {
   min-height: 8px;
 }
 
+/* Play on an album's cover (cover_play.rs). The light edge is for dark covers,
+   where the dark circle would be lost. */
+button.cover-play {
+  min-width: 40px;
+  min-height: 40px;
+  margin: 8px;
+  padding: 0;
+  opacity: 0;
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 35%), 0 1px 4px rgb(0 0 0 / 40%);
+  transition: opacity 120ms ease-out;
+}
+
+button.cover-play.shown {
+  opacity: 1;
+}
+
 /* Album cards on the Start page shelves: a flat button around the card,
    without padding of its own (the card's 6 px margin is enough), so the
    covers stand 24 px apart. */

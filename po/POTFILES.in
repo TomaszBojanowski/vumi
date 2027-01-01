@@ -26,6 +26,7 @@ app/src/artist_page.blp
 app/src/genre_page.rs
 app/src/genre_page.blp
 app/src/now_playing.blp
+app/src/cover_play.rs
 app/src/large_player.blp
 app/src/player_controls.blp
 app/src/player_controls.rs
