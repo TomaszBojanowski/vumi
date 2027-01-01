@@ -3,9 +3,8 @@
 //! agents (Last.fm and the like) thinner ones, sometimes none. So a radio starts
 //! only with enough songs, the "Similar to …" shelf shows only with enough
 //! albums, and while the server gives none at all, or says it has no such call,
-//! the features are hidden. That
-//! is checked again after every sync: they come back by themselves (AudioMuse-AI
-//! installed later, say).
+//! the features are hidden. That is checked again after every sync: they come
+//! back by themselves (AudioMuse-AI installed later, say).
 
 use std::cell::{Cell, RefCell};
 
@@ -50,11 +49,12 @@ pub(crate) fn shelf_shows(albums: usize) -> bool {
 }
 
 /// How many songs the server gave; None: it could not be asked. Ampache without
-/// a Last.fm key, and a server that does not know the call, say so in an error.
+/// a Last.fm key says so in an error; a server that does not know the call, in
+/// one too or with HTTP 404.
 fn given(answer: &subsonic::Result<Vec<subsonic::Song>>) -> Option<usize> {
     match answer {
         Ok(songs) => Some(songs.len()),
-        Err(subsonic::Error::Server { .. }) => Some(0),
+        Err(subsonic::Error::Server { .. } | subsonic::Error::BadResponse(_)) => Some(0),
         Err(_) => None,
     }
 }
@@ -197,6 +197,8 @@ mod tests {
             message: "Server must upgrade".into(),
         };
         assert_eq!(given(&Err(refused)), Some(0));
+        let unknown = subsonic::Error::BadResponse("HTTP 404 Not Found".into());
+        assert_eq!(given(&Err(unknown)), Some(0));
         let gone = subsonic::Error::Unreachable("timed out".into());
         assert_eq!(given(&Err(gone)), None);
         let proxy = subsonic::Error::Unavailable("HTTP 502".into());
