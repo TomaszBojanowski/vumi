@@ -153,12 +153,7 @@ impl PlayerControls {
         });
         // The timer runs only while the card is on screen: a hidden window
         // or a folded sidebar shows no position.
-        self.connect_map(|controls| {
-            if player::get().is_playing() {
-                controls.start_timer();
-            }
-            controls.tick();
-        });
+        self.connect_map(|controls| controls.update());
         self.connect_unmap(|controls| controls.stop_timer());
     }
 

@@ -41,8 +41,6 @@ mod imp {
         pub controls: gtk::TemplateChild<PlayerControls>,
         #[template_child]
         pub star_slot: gtk::TemplateChild<adw::Bin>,
-        /// The song whose star is in `star_slot`.
-        pub star_song: RefCell<Option<String>>,
         /// The cover on screen, so it is only reloaded when the album changes.
         pub cover_id: RefCell<Option<String>>,
     }
@@ -94,20 +92,9 @@ impl NowPlaying {
             }
         });
 
-        // The cover opens the album that is playing.
-        let bar_weak = bar.downgrade();
-        imp.cover_button.connect_clicked(move |_| {
-            let Some(bar) = bar_weak.upgrade() else {
-                return;
-            };
-            let Some(song) = player::get().current() else {
-                return;
-            };
-            let Some(album) = crate::main_view::album_of(&song) else {
-                return;
-            };
-            if let Some(main) = MainView::of(&bar) {
-                main.open_album(album);
+        imp.cover_button.connect_clicked(|button| {
+            if let Some(main) = MainView::of(button) {
+                main.open_large_player();
             }
         });
         imp.cover_button.set_cursor_from_name(Some("pointer"));
@@ -123,8 +110,8 @@ impl NowPlaying {
 
     /// The card on a low window: a small cover beside the title and the
     /// artist instead of one as wide as the sidebar, so the sidebar's
-    /// sections keep their room (main_view.blp, low_window). The album stays
-    /// a click on the cover away.
+    /// sections keep their room (main_view.blp, low_window). The large player,
+    /// a click on the cover away, has the album.
     pub(crate) fn set_compact(&self, compact: bool) {
         let imp = self.imp();
         if compact {
@@ -161,23 +148,13 @@ impl NowPlaying {
         imp.title.set_label(&song.title);
         imp.artist.set_label(song.artist.as_deref().unwrap_or(""));
         imp.album.set_label(song.album.as_deref().unwrap_or(""));
-        // The cover button is "Go to Album"; a screen reader also hears the song.
+        // The cover button is "Expand Player"; a screen reader also hears the song.
         imp.cover_button
             .update_property(&[gtk::accessible::Property::Description(&crate::a11y::join(
                 [song.title.as_str(), song.artist.as_deref().unwrap_or("")],
             ))]);
 
-        // A star for the song, made anew only when the song changes: a rebuild
-        // while it waits for the server would lose that wait.
-        if imp.star_song.borrow().as_deref() != Some(song.id.as_str()) {
-            imp.star_song.replace(Some(song.id.clone()));
-            let star = crate::favorites::star_button(
-                song.starred.is_some(),
-                player.client(),
-                crate::favorites::Favorite::Song(song.id.clone()),
-            );
-            adw::prelude::BinExt::set_child(&imp.star_slot.get(), Some(&star));
-        }
+        crate::favorites::show_star(&imp.star_slot, &song, player.client());
 
         // A new cover, and a new colour, only when the album changes: the
         // album's cover, the one its page shows (covers::song_cover).

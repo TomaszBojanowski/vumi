@@ -319,11 +319,11 @@ button.artists-letter {
   font-size: 1.1em;
 }
 
-.now-playing-card button.repeating {
+.player-buttons button.repeating {
   background-color: alpha(currentColor, 0.15);
 }
 
-.now-playing-card button.repeating:hover {
+.player-buttons button.repeating:hover {
   background-color: alpha(currentColor, 0.22);
 }
 
@@ -339,6 +339,39 @@ button.artists-letter {
 
 .now-playing-card .player-buttons {
   margin: 0 4px 10px;
+}
+
+/* The large player: larger buttons, the outer ones in line with the cover by
+   their icons. */
+.large-player .player-buttons {
+  margin: 0 -12px;
+}
+
+.large-player .player-buttons button,
+.large-player .star-button {
+  min-width: 40px;
+  min-height: 40px;
+}
+
+.large-player .star-button {
+  margin-right: -12px;
+}
+
+.large-player .player-buttons button.now-playing-play {
+  min-width: 64px;
+  min-height: 64px;
+}
+
+.large-player.light button.now-playing-play {
+  color: white;
+}
+
+.large-player button.cover-button {
+  border-radius: 12px;
+}
+
+.large-player-album {
+  font-weight: normal;
 }
 
 /* Compact now-playing bar under the content on narrow windows. */

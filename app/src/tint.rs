@@ -190,29 +190,35 @@ fn rgb((r, g, b): (u8, u8, u8)) -> Rgb {
     (r.into(), g.into(), b.into())
 }
 
+/// The most of a cover's colour at the top of a page, in percent, and how much
+/// of it is left at the middle stop of its gradient. Softer in the light style,
+/// or dark covers drown the title.
+fn page_most(dark: bool) -> (u32, f32) {
+    if dark { (60, 0.5) } else { (35, 0.43) }
+}
+
 /// The colour from the top of a page down, fading into the page's own
 /// background (album pages, Favorites): full at the top, less at 240 px, gone
-/// at 440 px. Softer in the light style, or dark covers drown the title.
+/// at 440 px.
 pub(crate) fn page_stops(color: (u8, u8, u8), dark: bool) -> [Stop; 3] {
-    let (most, middle) = if dark { (60, 0.5) } else { (35, 0.43) };
-    let top = surface_share(rgb(color), most, dark) as f32 / 100.0;
+    let top = surface_share(rgb(color), page_most(dark).0, dark) as f32 / 100.0;
     let (r, g, b) = color;
-    let with = |alpha: f32| {
-        [
-            f32::from(r) / 255.0,
-            f32::from(g) / 255.0,
-            f32::from(b) / 255.0,
-            alpha,
-        ]
-    };
+    let [r, g, b] = [r, g, b].map(|v| f32::from(v) / 255.0);
+    page_fade([r, g, b, top], dark)
+}
+
+/// The stops of a page gradient that is `top` at its top.
+pub(crate) fn page_fade(top: [f32; 4], dark: bool) -> [Stop; 3] {
+    let [r, g, b, alpha] = top;
+    let with = |share: f32| [r, g, b, alpha * share];
     [
         Stop {
             at: 0.0,
-            rgba: with(top),
+            rgba: with(1.0),
         },
         Stop {
             at: 240.0,
-            rgba: with(top * middle),
+            rgba: with(page_most(dark).1),
         },
         Stop {
             at: 440.0,
@@ -221,8 +227,9 @@ pub(crate) fn page_stops(color: (u8, u8, u8), dark: bool) -> [Stop; 3] {
     ]
 }
 
-/// The colours of the now-playing card.
+/// The colours of the now-playing card, and of the large player.
 pub(crate) struct Player {
+    /// What the line and the button stand on.
     pub(crate) card: Rgb,
     /// The played part of the progress line, against the card and the rest
     /// of the line.
@@ -232,8 +239,30 @@ pub(crate) struct Player {
 }
 
 pub(crate) fn player(color: (u8, u8, u8), dark: bool) -> Player {
-    let color = rgb(color);
-    let card = mix(color, surface_share(color, 30, dark), style(dark).window);
+    let share = surface_share(rgb(color), 30, dark);
+    player_on(rgb(color), share, dark)
+}
+
+/// The large player's: its controls stand where the page's colour is half gone
+/// (page_stops, over the whole height), or lower, down to the window's own. In
+/// the light style the button is as strong as the played part of the line, with a
+/// light icon.
+pub(crate) fn large_player(color: (u8, u8, u8), dark: bool) -> Player {
+    let (color, window) = (rgb(color), style(dark).window);
+    let (most, middle) = page_most(dark);
+    let share = (surface_share(color, most, dark) as f32 * middle) as u32;
+    // The lighter end in the dark style, where the button is lighter still.
+    let darker = luminance(mix(color, share, window)) < luminance(window);
+    let player = player_on(color, if dark && darker { 0 } else { share }, dark);
+    Player {
+        button: if dark { player.button } else { player.played },
+        ..player
+    }
+}
+
+/// On a surface of `share` percent of the cover's colour.
+fn player_on(color: Rgb, share: u32, dark: bool) -> Player {
+    let card = mix(color, share, style(dark).window);
     let trough = text_on(card, TROUGH, dark);
     let text = style(dark).text;
     let most = if dark { 30 } else { 70 };
@@ -368,6 +397,24 @@ mod tests {
                 "play: {case}"
             );
             assert!(contrast(button, card) >= BUTTON, "play on the card: {case}");
+
+            let large = large_player(cover, dark);
+            let half = (page_stops(cover, dark)[1].rgba[3] * 100.0) as u32;
+            let half = mix(rgb(cover), half, style(dark).window);
+            for under in [half, style(dark).window] {
+                let case = format!("large player on {under:?}: {case}");
+                assert!(text_reads(under, dark), "{case}");
+                assert!(contrast(large.played, under) >= PART, "played: {case}");
+                // In the light style as strong as the line.
+                let button = if dark { BUTTON } else { PART };
+                assert!(contrast(large.button, under) >= button, "play: {case}");
+            }
+            let icon = if dark {
+                text_on(large.button, 1.0, dark)
+            } else {
+                (255.0, 255.0, 255.0)
+            };
+            assert!(contrast(icon, large.button) >= PART, "play icon: {case}");
 
             let [r, g, b, _] = card_color(cover, dark).map(|v| (f64::from(v) * 255.0).round());
             assert!(text_reads((r, g, b), dark), "Tuner: {case}");

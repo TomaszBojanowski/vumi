@@ -135,6 +135,22 @@ fn flip_buttons(key: &str, starred: bool) {
     SYNCING.with(|syncing| syncing.set(false));
 }
 
+/// A star for `song` in `slot`, which bears the song's id as its name: made anew
+/// only for another song, as a rebuild while it waits for the server would lose
+/// that wait.
+pub(crate) fn show_star(slot: &adw::Bin, song: &subsonic::Song, client: Option<subsonic::Client>) {
+    if slot.widget_name() == song.id {
+        return;
+    }
+    slot.set_widget_name(&song.id);
+    let star = star_button(
+        song.starred.is_some(),
+        client,
+        Favorite::Song(song.id.clone()),
+    );
+    adw::prelude::BinExt::set_child(slot, Some(&star));
+}
+
 /// Without a connection the star is shown but cannot be changed. `client` is
 /// None when it was not there yet: once it is, the star uses the player's.
 pub(crate) fn star_button(

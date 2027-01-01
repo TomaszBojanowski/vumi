@@ -1,5 +1,5 @@
 //! Compact now-playing bar for narrow windows: cover, title and play/pause.
-//! It follows the player like the sidebar card; a click opens the sidebar.
+//! It follows the player like the sidebar card; a click opens the large player.
 
 use adw::subclass::prelude::*;
 use gettextrs::gettext;
@@ -79,7 +79,7 @@ impl MiniPlayer {
 
     /// Runs `f` when the bar is clicked (the play/pause button keeps its own
     /// click), and when Enter or Space is pressed on its text, which takes the
-    /// keyboard focus and is a button to a screen reader ("Show Player").
+    /// keyboard focus and is a button to a screen reader ("Expand Player").
     pub(crate) fn connect_open(&self, f: impl Fn() + 'static) {
         let f = std::rc::Rc::new(f);
         let click = gtk::GestureClick::new();
@@ -101,7 +101,7 @@ impl MiniPlayer {
         });
         let text = self.imp().text.get();
         text.add_controller(keys);
-        text.update_property(&[gtk::accessible::Property::Label(&gettext("Show Player"))]);
+        text.update_property(&[gtk::accessible::Property::Label(&gettext("Expand Player"))]);
     }
 
     /// Its height once it has slid in; 0 when nothing plays.

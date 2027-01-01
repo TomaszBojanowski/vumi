@@ -73,22 +73,30 @@ mod imp {
             // The gradient line ends at the last stop, wherever the layer
             // ends: below it the layer stays transparent, as in CSS.
             let stops = tint::page_stops(color, adw::StyleManager::default().is_dark());
-            let end = stops[stops.len() - 1].at;
-            let color_stops: Vec<gsk::ColorStop> = stops
-                .iter()
-                .map(|stop| {
-                    let [r, g, b, a] = stop.rgba;
-                    gsk::ColorStop::new(stop.at / end, gdk::RGBA::new(r, g, b, a))
-                })
-                .collect();
-            snapshot.append_linear_gradient(
-                &graphene::Rect::new(0.0, 0.0, width, height),
-                &graphene::Point::new(0.0, 0.0),
-                &graphene::Point::new(0.0, end),
-                &color_stops,
-            );
+            let end = stops[2].at;
+            append_page(snapshot, width, height, end, &stops);
         }
     }
+}
+
+/// The gradient of a page, from its top to `end` pixels down.
+fn append_page(
+    snapshot: &gtk::Snapshot,
+    width: f32,
+    height: f32,
+    end: f32,
+    stops: &[tint::Stop; 3],
+) {
+    let color_stops = stops.map(|stop| {
+        let [r, g, b, a] = stop.rgba;
+        gsk::ColorStop::new(stop.at / stops[2].at, gdk::RGBA::new(r, g, b, a))
+    });
+    snapshot.append_linear_gradient(
+        &graphene::Rect::new(0.0, 0.0, width, height),
+        &graphene::Point::new(0.0, 0.0),
+        &graphene::Point::new(0.0, end),
+        &color_stops,
+    );
 }
 
 glib::wrapper! {
@@ -336,6 +344,8 @@ mod player_imp {
         pub(super) from: Cell<Option<PlayerColors>>,
         pub progress: Cell<f64>,
         pub animation: RefCell<Option<adw::TimedAnimation>>,
+        /// Not a card but a whole page, its colour fading as on an album's.
+        pub page: Cell<bool>,
         /// What stands on the card and has its colours drawn here too.
         pub line: glib::WeakRef<gtk::Scale>,
         pub play: glib::WeakRef<gtk::Button>,
@@ -393,10 +403,17 @@ mod player_imp {
                 }
             };
             let rgba = |[r, g, b, a]: Rgba| gdk::RGBA::new(r, g, b, a);
-            if colors.card[3] > 0.0 {
-                fill(obj.upcast_ref(), CARD_RADIUS, rgba(colors.card));
+            if self.page.get() {
+                let (width, height) = (obj.width() as f32, obj.height() as f32);
+                let dark = adw::StyleManager::default().is_dark();
+                let stops = tint::page_fade(colors.card, dark);
+                append_page(snapshot, width, height, height, &stops);
+            } else {
+                if colors.card[3] > 0.0 {
+                    fill(obj.upcast_ref(), CARD_RADIUS, rgba(colors.card));
+                }
+                edge(obj.upcast_ref(), CARD_RADIUS, 0.08);
             }
-            edge(obj.upcast_ref(), CARD_RADIUS, 0.08);
             // GtkRange: the scale holds the trough, and that the played part.
             let trough = self.line.upgrade().and_then(|line| line.first_child());
             if let Some(trough) = trough {
@@ -438,24 +455,38 @@ impl TintPlayer {
         self.imp().play.set(Some(play));
     }
 
+    /// Makes it a whole page (the large player).
+    pub(crate) fn fill_page(&self) {
+        self.imp().page.set(true);
+    }
+
     /// The colours to end up with: none is the card's background, and the
     /// text's colour on it.
     fn target(&self) -> PlayerColors {
         if let Some(color) = self.imp().color.get().filter(|_| tint::enabled()) {
-            let player = tint::player(color, adw::StyleManager::default().is_dark());
+            let dark = adw::StyleManager::default().is_dark();
             let rgba = |(r, g, b)| [r, g, b, 255.0].map(|v: f64| (v / 255.0) as f32);
+            let (card, player) = if self.imp().page.get() {
+                let player = tint::large_player(color, dark);
+                (tint::page_stops(color, dark)[0].rgba, player)
+            } else {
+                let player = tint::player(color, dark);
+                (rgba(player.card), player)
+            };
             return PlayerColors {
-                card: rgba(player.card),
+                card,
                 played: rgba(player.played),
                 button: rgba(player.button),
             };
         }
         let rgba = |c: gdk::RGBA| [c.red(), c.green(), c.blue(), c.alpha()];
         let text = self.color();
+        // As with a cover's colour: a strong one under the large player's icon.
+        let strong = self.imp().page.get() && !adw::StyleManager::default().is_dark();
         PlayerColors {
             card: [0.0; 4],
             played: rgba(text),
-            button: rgba(faded(text, 0.15)),
+            button: rgba(faded(text, if strong { 1.0 } else { 0.15 })),
         }
     }
 
