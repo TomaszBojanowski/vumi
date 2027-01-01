@@ -5006,6 +5006,9 @@ fn song_menu(root: &impl IsA<gtk::Widget>, title: &str) -> Result<gtk::PopoverMe
     // The answer of the server may put new rows in place of the one clicked.
     for _ in 0..5 {
         run_until(LONG, || find().is_some());
+        // The compositor opens a menu for the last key pressed, and not for one
+        // pressed in the window of an earlier test.
+        press(gdk::Key::Shift_L);
         let more = find().and_downcast::<gtk::Button>();
         more.ok_or_else(|| format!("no menu of {title}"))?
             .emit_clicked();
