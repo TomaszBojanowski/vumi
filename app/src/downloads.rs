@@ -693,7 +693,7 @@ fn failed(id: String, failure: Failure) {
         Failure::Connection(e) => {
             eprintln!("A download broke off: {e}");
             with(|state| *state.tries.entry(id).or_default() += 1);
-            reconnect::request_failed();
+            reconnect::answer_failed(&e);
             glib::timeout_add_local_once(RETRY_DELAY, go_on);
             changed();
         }
@@ -716,7 +716,8 @@ fn failed(id: String, failure: Failure) {
 }
 
 enum Failure {
-    /// The server went away, or broke off.
+    /// The server went away, or broke off, or no longer takes the login: the
+    /// other songs would fail too.
     Connection(subsonic::Error),
     /// The server is there, the song is not, or not whole.
     Song(String),
@@ -767,7 +768,7 @@ async fn receive(
     part: &store::Part,
 ) -> Result<(), Failure> {
     let refused = |e: subsonic::Error| match e {
-        e if e.is_connection() => Failure::Connection(e),
+        e if e.is_connection() || e.is_refused_login() => Failure::Connection(e),
         e => Failure::Song(e.to_string()),
     };
     let rate = lower.then_some(quality::LOWER);
