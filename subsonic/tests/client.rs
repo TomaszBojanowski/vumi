@@ -1167,6 +1167,30 @@ mod playlists {
     }
 
     #[tokio::test]
+    async fn the_new_order_is_asked_for_when_the_answer_has_no_playlist() {
+        let (server, client) = start().await;
+        extensions(&server, false).await;
+        endpoint("createPlaylist")
+            .respond_with(ok_with(json!({})))
+            .expect(1)
+            .mount(&server)
+            .await;
+        endpoint("getPlaylist")
+            .and(query_param("id", "playlist-1"))
+            .respond_with(playlist_with(&["song-3", "song-1"]))
+            .expect(1)
+            .mount(&server)
+            .await;
+
+        let playlist = client
+            .set_playlist_songs("playlist-1", &["song-3", "song-1"])
+            .await;
+
+        let songs = playlist.unwrap().entry;
+        assert_eq!(ids(&songs, |s| &s.id), ["song-3", "song-1"]);
+    }
+
+    #[tokio::test]
     async fn a_new_playlist_from_many_songs_goes_in_a_post_body_too() {
         let (server, client) = start().await;
         extensions(&server, true).await;
