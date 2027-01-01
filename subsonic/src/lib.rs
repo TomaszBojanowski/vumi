@@ -456,8 +456,7 @@ impl Client {
         endpoint: &str,
         extra: &[(&'static str, String)],
     ) -> Result<reqwest::Url> {
-        let led_to = self.led_to.lock().unwrap_or_else(PoisonError::into_inner);
-        self.build_url_at(led_to.as_deref().unwrap_or(&self.base_url), endpoint, extra)
+        self.build_url_at(&self.address_led_to(), endpoint, extra)
     }
 
     /// build_url() at the server address `base_url`.
@@ -510,7 +509,7 @@ impl Client {
             .error_for_status()?
             .json()
             .await?;
-        checked(envelope.response)
+        self.checked(envelope.response)
     }
 
     /// call() through `http`.
@@ -525,7 +524,7 @@ impl Client {
         let led_to = (*answer.url() != url).then(|| address_of(answer.url(), endpoint));
         let envelope: Envelope = answer.json().await?;
         *self.led_to.lock().unwrap_or_else(PoisonError::into_inner) = led_to.flatten();
-        checked(envelope.response)
+        self.checked(envelope.response)
     }
 }
 
@@ -554,6 +553,23 @@ fn playlist_in(response: Response) -> Result<PlaylistWithSongs> {
 }
 
 impl Client {
+    /// checked(), for an answer to this client: of a wrong API key some servers
+    /// say what they say of a wrong password.
+    fn checked(&self, response: Response) -> Result<Response> {
+        match checked(response) {
+            Err(Error::WrongCredentials) if matches!(self.login, Login::ApiKey(_)) => {
+                Err(Error::WrongApiKey)
+            }
+            result => result,
+        }
+    }
+
+    /// Where the server's redirects led the last call, or else its address.
+    fn address_led_to(&self) -> String {
+        let led_to = self.led_to.lock().unwrap_or_else(PoisonError::into_inner);
+        led_to.as_deref().unwrap_or(&self.base_url).to_owned()
+    }
+
     pub async fn ping(&self) -> Result<Response> {
         self.call("ping", &[]).await
     }

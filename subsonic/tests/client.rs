@@ -5,7 +5,7 @@
 use std::collections::HashMap;
 
 use serde_json::{Value, json};
-use subsonic::{Client, Error, Starrable};
+use subsonic::{Client, Error, Login, Starrable};
 use wiremock::matchers::{method, path, path_regex, query_param, query_param_is_missing};
 use wiremock::{Match, Mock, MockBuilder, MockServer, Request, ResponseTemplate};
 
@@ -1558,6 +1558,21 @@ mod errors {
         assert!(matches!(e, Error::WrongCredentials), "got {e:?}");
         let e = error(client.album("album-1").await);
         assert!(matches!(e, Error::Server { code: 70, .. }), "got {e:?}");
+    }
+
+    #[tokio::test]
+    async fn a_wrong_api_key_is_not_a_wrong_password() {
+        let (server, _) = start().await;
+        Mock::given(query_param("apiKey", "key"))
+            .respond_with(raw(
+                r#"{"subsonic-response": {"status": "failed", "version": "1.16.1", "error": {"code": 40}}}"#,
+            ))
+            .mount(&server)
+            .await;
+
+        let client = Client::new(&server.uri(), "user", Login::ApiKey("key".into()));
+        let e = error(client.ping().await);
+        assert!(matches!(e, Error::WrongApiKey), "got {e:?}");
     }
 
     #[tokio::test]

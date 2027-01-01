@@ -32,7 +32,8 @@ impl Server {
     pub async fn log_in(&self, client: &Client) -> Result<Response> {
         match client.ping().await {
             Err(Error::LoginNotSupported)
-                if matches!(client.login, Login::Password(_)) && self.takes_api_keys().await? =>
+                if matches!(client.login, Login::Password(_))
+                    && self.takes_api_keys(&client.address_led_to()).await? =>
             {
                 Err(Error::NeedsApiKey)
             }
@@ -40,9 +41,10 @@ impl Server {
         }
     }
 
-    /// Asked without the login, as OpenSubsonic allows.
-    async fn takes_api_keys(&self) -> Result<bool> {
-        let url = without_login(&self.address, "getOpenSubsonicExtensions")?;
+    /// Asked without the login, as OpenSubsonic allows, where the answer to the
+    /// login came from: a question without it follows no redirect.
+    async fn takes_api_keys(&self, address: &str) -> Result<bool> {
+        let url = without_login(address, "getOpenSubsonicExtensions")?;
         let answer = self.http.get(url).send().await;
         let answer = match answer.and_then(reqwest::Response::error_for_status) {
             Ok(answer) => answer.json::<Envelope>().await,
