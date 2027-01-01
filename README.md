@@ -147,7 +147,17 @@ flatpak install --user vumi-X.Y.Z.flatpak
 ### Server
 
 You need a Navidrome server, or another server that speaks the Subsonic or
-OpenSubsonic API (tested with Navidrome 0.66). See [OpenSubsonic support](docs/opensubsonic.md).
+OpenSubsonic API. Vumi is developed with Navidrome and has been tested with these servers:
+
+| Server | Version | What to enter as the password |
+|---|---|---|
+| Navidrome | 0.66.0 | Your password |
+| Gonic | 0.23.0 | Your password |
+| LMS (Lightweight Music Server) | 3.85.0 | The API key from the server’s Subsonic API settings |
+| Ampache | 8.6.0 | Your Subsonic password; it is not the one for the website |
+| Nextcloud Music | 3.3.1, on Nextcloud 35.0.4 | An API password from the Music settings; Vumi asks for it a second time, as an API key |
+
+See [OpenSubsonic support](docs/opensubsonic.md) for what works differently on each of them.
 
 **Self-signed certificates:** if your server uses a certificate you created yourself,
 Vumi shows its fingerprint the first time you connect. Compare it with the one on the server:
