@@ -808,8 +808,17 @@ fn seconds_of(path: &Path) -> Option<u64> {
         .ok()?;
     let ready = playbin.set_state(gst::State::Paused).is_ok()
         && playbin.state(gst::ClockTime::from_seconds(10)).0.is_ok();
+    // An MP3 made while it was sent does not say how long it is: it is played to
+    // its end, without a sound and as fast as it goes.
+    let to_the_end = || {
+        let _ = playbin.set_state(gst::State::Playing);
+        let ends = [gst::MessageType::Eos, gst::MessageType::Error];
+        let wait = gst::ClockTime::from_seconds(60);
+        playbin.bus()?.timed_pop_filtered(wait, &ends)?;
+        playbin.query_position::<gst::ClockTime>()
+    };
     let seconds = ready
-        .then(|| playbin.query_duration::<gst::ClockTime>())
+        .then(|| playbin.query_duration().or_else(to_the_end))
         .flatten()
         .map(|length| length.seconds());
     let _ = playbin.set_state(gst::State::Null);
@@ -846,6 +855,21 @@ pub(crate) mod tests {
 
     fn key(id: &str) -> Key {
         Key::new(Kind::Album, id)
+    }
+
+    #[test]
+    fn an_mp3_that_does_not_say_how_long_it_is_is_measured() {
+        gst::init().unwrap();
+        // Frames of silence, 128 kbps at 44.1 kHz: 1152 samples each.
+        let mut frame = vec![0; 417];
+        frame[..3].copy_from_slice(&[0xff, 0xfb, 0x90]);
+        let path = std::env::temp_dir().join(format!("vumi-{}.mp3", std::process::id()));
+        for seconds in [24, 12] {
+            std::fs::write(&path, frame.repeat(seconds * 44_100 / 1152 + 1)).unwrap();
+            let measured = seconds_of(&path).expect("no length");
+            assert!(measured.abs_diff(seconds as u64) <= 1, "{measured} s");
+        }
+        std::fs::remove_file(&path).unwrap();
     }
 
     /// A server with songs of 24 s and an account of its own.
