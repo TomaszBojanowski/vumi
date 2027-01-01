@@ -169,6 +169,8 @@ fn http_client(address: &str, trust: &Trust, keep: bool) -> reqwest::Client {
         .connect_timeout(Duration::from_secs(5))
         .read_timeout(ANSWER_TIMEOUT)
         .use_preconfigured_tls(trust::tls_config(address, trust))
+        // It would take the login in the address to where a redirect leads.
+        .referer(false)
         .redirect(redirects(address, trust));
     if !keep {
         builder = builder.pool_max_idle_per_host(0);
