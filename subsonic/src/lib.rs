@@ -1066,8 +1066,11 @@ impl Client {
         }
         let mut params = vec![("playlistId", id.to_string())];
         params.extend(song_ids.iter().map(|id| ("songId", id.to_string())));
-        let response = self.call_long("createPlaylist", &params).await?;
-        playlist_in(response)
+        match self.call_long("createPlaylist", &params).await?.playlist {
+            Some(playlist) => Ok(playlist),
+            // Ampache answers without it here.
+            None => self.playlist(id).await,
+        }
     }
 
     /// Takes the song at `index` (from 0, in playlist order) out of a playlist.
