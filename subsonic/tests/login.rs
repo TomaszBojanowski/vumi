@@ -371,6 +371,21 @@ async fn a_refused_token_leads_to_an_api_key_and_nothing_goes_again() {
     assert!(last.contains("apiKey=the+key"), "{last}");
 }
 
+/// http://nas sends to http://nas:8080, where the server is.
+#[tokio::test]
+async fn a_server_behind_a_redirect_is_asked_about_api_keys() {
+    LazyLock::force(&CERTIFICATES);
+    let (front, server) = (Server::http(), Server::http());
+    front.redirect_to(&server.url("http"));
+    server.take_no_tokens(true);
+    let found = find_server(&front.url("http"), &Trust::default()).await;
+    let found = found.unwrap();
+    let error = found.log_in(&found.client("user", "password")).await;
+    let error = error.err().unwrap();
+    assert!(matches!(error, Error::NeedsApiKey), "{error}");
+    assert_eq!(of_a_password(&server).len(), 1);
+}
+
 #[tokio::test]
 async fn without_api_keys_a_refused_token_is_the_end() {
     LazyLock::force(&CERTIFICATES);

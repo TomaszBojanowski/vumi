@@ -21,9 +21,9 @@ genres, downloads, a certificate created by the user, and playing downloaded mus
 
 Vumi sends a token made from your password and a random salt, never the password itself.
 
-If the server answers that it does not accept tokens (error 41 or 42), Vumi sends nothing of your login again.
-It asks the server whether it supports `apiKeyAuthentication`, and if it does, asks you for an API key. A
-server with neither does not work with Vumi.
+If the server answers that it does not accept tokens (error 41 or 42), Vumi does not try your password in any
+other way. It asks the server whether it supports `apiKeyAuthentication`, and if it does, asks you for an API
+key. A server with neither does not work with Vumi.
 
 An API key is part of every address Vumi opens on the server. Over HTTPS nobody on the way can read it. Over
 plain HTTP anyone on the network can, so Vumi asks before it sends the key. The key is kept in the keyring.
