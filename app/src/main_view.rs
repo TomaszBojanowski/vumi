@@ -1954,7 +1954,7 @@ impl MainView {
 
     /// The Favorites page gets its header: the first thing in its list, so it
     /// scrolls away with the albums and the songs. In a narrow page the
-    /// header is smaller.
+    /// cover is above the text.
     fn setup_favorites(&self) {
         let imp = self.imp();
         let header = crate::favorites_header::FavoritesHeader::new();
@@ -1992,7 +1992,7 @@ impl MainView {
         imp.favorites.set_songs_end(&sort);
         let _ = imp.favorites_sort.set(sort);
 
-        // A narrow page: a smaller header, less room around the list, the
+        // A narrow page: the header stacks, less room around the list, the
         // sort switch under the heading, and no dates on the rows.
         // One breakpoint applies at a time: the one for large text does all
         // the other does.
@@ -2011,7 +2011,7 @@ impl MainView {
                 move |_| view.set_favorites_narrow(false, gtk::Orientation::Horizontal)
             ));
         }
-        // The page takes the colour of the header's first cover, fading
+        // The page takes the colour of the header's cover, fading
         // into its own background below the header.
         if imp.favorites_layer.get().is_none()
             && let Some(layer) = crate::tint_layer::TintLayer::under(&imp.favorites_toolbar.get())
@@ -2036,7 +2036,7 @@ impl MainView {
         }
         imp.favorites_is_narrow.set(narrow);
         if let Some(header) = imp.favorites_header.get() {
-            header.set_compact(narrow);
+            header.set_stacked(narrow);
         }
         imp.favorites.set_narrow(narrow);
         self.set_favorite_dates();
