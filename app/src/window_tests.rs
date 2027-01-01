@@ -328,6 +328,10 @@ const SCENARIOS: &[Scenario] = &[
         a_star_that_fails_checks_the_connection,
     ),
     (
+        "a playlist page has a header like an album's",
+        a_playlist_page_has_one_header,
+    ),
+    (
         "a playlist in a narrow window has narrow margins",
         a_narrow_playlist_has_narrow_margins,
     ),
@@ -3835,10 +3839,64 @@ fn a_narrow_playlist_has_narrow_margins() -> Outcome {
         let row = rows.iter().find_map(|row| row.upgrade())?.parent()?;
         Some(row.compute_bounds(&results)?.x())
     };
-    let narrow = run_until(LONG, || window.width() == 360 && edge() == Some(10.0));
+    let narrow = run_until(LONG, || window.width() == 360 && edge() == Some(12.0));
     let edge = edge();
     window.destroy();
     check(narrow, format!("{edge:?} px from the edge"))
+}
+
+fn a_playlist_page_has_one_header() -> Outcome {
+    let music = Music::start(&["a", "b", "c", "d"]);
+    music.set(|state| state.cover_side = 320);
+    // As in the app: the cover of the album the song is on.
+    crate::covers::set_song_cover(|song| Some(song.id.clone()));
+    let name = "For a quiet evening at home, slowly";
+    let page = PlaylistPage::new("p", name, Some(music.client()));
+    let nav = adw::NavigationView::new();
+    let window = window(&nav);
+    nav.push(&page);
+    let (imp, list) = (page.imp(), page.imp().results.get());
+    // The server has no cover for the playlist.
+    let wanted = Some(["a", "b", "c", "d"].map(colour));
+    run_until(LONG, || corners(&imp.cover) == wanted);
+    crate::covers::set_song_cover(|song| song.cover_art.clone());
+    check(
+        corners(&imp.cover) == wanted,
+        format!("{:?}", corners(&imp.cover)),
+    )?;
+    let tint = imp.backdrop.get().and_then(|layer| layer.imp().color.get());
+    check(tint.is_some(), "the page has no colour")?;
+    for width in [800, 360] {
+        window.set_default_size(width, 800);
+        run_until(LONG, || window.width() == width);
+        run_until(Duration::from_millis(300), || false);
+        let bounds = |widget: &gtk::Widget| widget.compute_bounds(&page).ok_or("no bounds");
+        let header = bounds(imp.header.upcast_ref())?;
+        let (play, songs) = (
+            bounds(imp.play_button.upcast_ref())?,
+            bounds(list.imp().songs_title.upcast_ref())?,
+        );
+        let from = if width == 360 {
+            play.y() + play.height()
+        } else {
+            header.y() + 240.0
+        };
+        let gap = songs.y() - from;
+        check(gap == 24.0, format!("{width} px: {gap} px above the songs"))?;
+        let name = imp.name.layout();
+        check(
+            header.x() >= 12.0 && !name.is_ellipsized(),
+            format!(
+                "{width} px: {} px from the edge, {:?}",
+                header.x(),
+                name.text()
+            ),
+        )?;
+    }
+    // The header goes away with the songs, and the bar takes the name.
+    check(!imp.bar.shows_title(), "the name is there twice")?;
+    window.destroy();
+    Ok(())
 }
 
 fn the_queue_comes_back_with_the_connection() -> Outcome {

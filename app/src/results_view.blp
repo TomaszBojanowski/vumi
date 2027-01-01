@@ -111,6 +111,9 @@ template $VumiResultsView: Adw.Bin {
         // Scrollable itself, so the list inside still knows what is on screen.
         child: Adw.ClampScrollable {
           maximum-size: 1000;
+          // More than a page's header can need: below that the width would follow
+          // what the line about its download says (download_button.rs).
+          tightening-threshold: 480;
 
           // Only rows on screen exist; they are reused while scrolling. The
           // first row holds "header" above, the others one song each. The

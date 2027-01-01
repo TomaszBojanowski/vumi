@@ -65,6 +65,66 @@ pub(crate) fn load_for<W>(
     });
 }
 
+/// load_for(), for a playlist: its `own` cover, as the server has it, comes before
+/// one made of the `songs`' (candidates; none where they are not known).
+pub(crate) fn load_playlist_for<W>(
+    owner: &W,
+    client: Option<subsonic::Client>,
+    own: Option<String>,
+    songs: Vec<String>,
+    side: usize,
+    apply: impl FnOnce(&W, Option<gdk::Texture>) + 'static,
+) where
+    W: IsA<glib::Object>,
+{
+    covers::update_size();
+    let owner = owner.downgrade();
+    glib::spawn_future_local(async move {
+        let texture = load_playlist(client, own, songs, side).await;
+        if let Some(owner) = owner.upgrade() {
+            apply(&owner, texture);
+        }
+    });
+}
+
+async fn load_playlist(
+    client: Option<subsonic::Client>,
+    own: Option<String>,
+    songs: Vec<String>,
+    side: usize,
+) -> Option<gdk::Texture> {
+    let own = match own {
+        Some(id) => covers::load(client.clone(), id).await,
+        None => None,
+    };
+    let Some(own) = own else {
+        return load(client, songs, side).await;
+    };
+    let cover = own.clone();
+    let repeated = runtime().spawn_blocking(move || repeated_tile(&cover));
+    match repeated.await.ok()? {
+        Some(tile) => load(client, songs, side).await.or(Some(tile)),
+        None => Some(own),
+    }
+}
+
+/// The first tile of a cover that Navidrome made of two or three albums: it fills
+/// the four places with them again, the last one with the first.
+fn repeated_tile(cover: &gdk::Texture) -> Option<gdk::Texture> {
+    /// Enough to tell pictures apart.
+    const SIDE: usize = 40;
+    let (pixels, width, height) = pixels_of(cover);
+    let half = width / 2;
+    if width != height || half < SIDE {
+        return None;
+    }
+    let tile = |x: usize, y: usize| part(&pixels, width, (x * half, y * half), half);
+    let small = |x, y| downscale(&tile(x, y), half, half, SIDE, SIDE);
+    let first = small(0, 0);
+    let repeated = alike(&first, &small(1, 1)) && !alike(&first, &small(1, 0));
+    repeated.then(|| memory_texture(tile(0, 0), half as i32, half as i32))
+}
+
 async fn load(
     client: Option<subsonic::Client>,
     ids: Vec<String>,
@@ -207,6 +267,19 @@ mod tests {
         assert_eq!((width, height), (4, 4));
         let at = |x: usize, y: usize| pixels[(y * 4 + x) * 4];
         assert_eq!([at(0, 0), at(3, 1), at(1, 3), at(2, 2)], [1, 2, 3, 4]);
+    }
+
+    /// Navidrome's covers of two and of three albums, of four, and a plain one.
+    #[test]
+    fn a_cover_with_its_first_tile_again_gives_that_tile() {
+        let cover = |shades: [u8; 4]| together(&shades.map(|shade| flat(40, shade)), 40);
+        for shades in [[10, 90, 90, 10], [10, 90, 200, 11]] {
+            let tile = repeated_tile(&cover(shades)).map(|tile| pixels_of(&tile));
+            assert_eq!(tile, Some((flat(40, 10), 40, 40)), "{shades:?}");
+        }
+        for shades in [[10, 90, 200, 50], [10; 4]] {
+            assert!(repeated_tile(&cover(shades)).is_none(), "{shades:?}");
+        }
     }
 
     #[test]

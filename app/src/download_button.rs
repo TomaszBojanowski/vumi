@@ -24,9 +24,9 @@ pub(crate) fn for_actions<F: Future<Output = Option<Wanted>> + 'static>(
         .valign(gtk::Align::Center)
         .css_classes(["circular", "flat", "album-action"])
         .build();
-    // Always there, or the page would move when a download begins. It wraps, and
-    // the bar is narrower than Play (style.css): a wider line would give the
-    // whole page another width (Adw.Clamp goes by what its child needs).
+    // It wraps, in a word too, and the bar is narrower than Play (style.css): a
+    // wider line would give the whole page another width (Adw.Clamp goes by what
+    // its child needs).
     let line = adw::WrapBox::builder()
         .child_spacing(8)
         .margin_top(6)
@@ -39,6 +39,7 @@ pub(crate) fn for_actions<F: Future<Output = Option<Wanted>> + 'static>(
     let label = gtk::Label::builder()
         .css_classes(["dim-label", "numeric"])
         .wrap(true)
+        .wrap_mode(gtk::pango::WrapMode::WordChar)
         .xalign(0.0)
         .build();
     let bar = gtk::ProgressBar::builder()
@@ -68,6 +69,20 @@ pub(crate) fn for_actions<F: Future<Output = Option<Wanted>> + 'static>(
         })
         .sync_create()
         .build();
+    // Beside the cover it keeps its room while it says nothing, or the buttons would
+    // move when a download begins. Under the cover (centred) they stay anyway.
+    let make_room = glib::clone!(
+        #[weak]
+        line,
+        #[weak]
+        label,
+        move |actions: &gtk::Widget| {
+            let beside = actions.halign() != gtk::Align::Center;
+            line.set_visible(beside || !label.label().is_empty());
+        }
+    );
+    let actions = actions.upcast_ref::<gtk::Widget>();
+    actions.connect_halign_notify(make_room.clone());
 
     {
         let key = key.clone();
@@ -84,6 +99,7 @@ pub(crate) fn for_actions<F: Future<Output = Option<Wanted>> + 'static>(
         });
     }
     let weak = button.downgrade();
+    let weak_actions = actions.downgrade();
     let show = move || {
         let Some(button) = weak.upgrade() else {
             return false;
@@ -101,6 +117,9 @@ pub(crate) fn for_actions<F: Future<Output = Option<Wanted>> + 'static>(
             bar.set_fraction(here as f64 / all as f64);
         }
         label.set_label(&status.map(status_text).unwrap_or_default());
+        if let Some(actions) = weak_actions.upgrade() {
+            make_room(&actions);
+        }
         true
     };
     show();
