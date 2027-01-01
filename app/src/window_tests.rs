@@ -520,8 +520,12 @@ const SCENARIOS: &[Scenario] = &[
         a_server_without_passwords_gets_an_api_key,
     ),
     (
-        "the saved login goes in the kind it was, and never in the other",
-        a_saved_login_keeps_its_kind,
+        "a refused login says whether it was the password or the API key",
+        a_refused_login_says_which_one,
+    ),
+    (
+        "a refused login stops the downloads at the first song",
+        a_refused_login_stops_the_downloads,
     ),
     (
         "Start says there is no music only after a sync without any",
@@ -3127,7 +3131,7 @@ fn a_server_without_passwords_gets_an_api_key() -> Outcome {
 }
 
 /// A server that stops taking passwords, and one that takes the saved key no more.
-fn a_saved_login_keeps_its_kind() -> Outcome {
+fn a_refused_login_says_which_one() -> Outcome {
     let music = Music::start(&[]);
     let (window, main) = synced_view(&music)?;
     let player = crate::player::get();
@@ -3165,6 +3169,39 @@ fn a_saved_login_keeps_its_kind() -> Outcome {
     });
     let mixed = mixed.next().cloned();
     check(mixed.is_none(), format!("sent: {mixed:?}"))
+}
+
+fn a_refused_login_stops_the_downloads() -> Outcome {
+    let music = Music::start(&["s1", "s2", "t1", "t2"]);
+    let (window, main) = synced_view(&music)?;
+    let attempts = Rc::new(Cell::new(0));
+    let made = attempts.clone();
+    main.set_reconnect(move |_| made.set(made.get() + 1));
+    let weak = main.downgrade();
+    crate::reconnect::set_lost_handler(move || {
+        if let Some(main) = weak.upgrade() {
+            main.server_lost();
+        }
+    });
+    let page = PlaylistPage::new("p", "Evening", Some(music.client()));
+    window.set_content(Some(&page));
+    let loaded = run_until(LONG, || songs_of(&page).len() == 4);
+    check(loaded, "no playlist")?;
+    music.set(|state| state.instead = Some(REFUSED));
+    button(&page, "Download")?.emit_clicked();
+    run_until(LONG, || attempts.get() > 0);
+    run_until(Duration::from_millis(500), || false);
+    let state = music.state.lock().expect("the server's state");
+    let asked = state.requests.iter().filter(|r| r.contains("/stream"));
+    let asked = asked.count();
+    drop(state);
+    crate::reconnect::set_lost_handler(|| {});
+    crate::downloads::log_out();
+    window.destroy();
+    check(
+        (asked, attempts.get()) == (1, 1),
+        format!("songs asked for: {asked}, new logins: {}", attempts.get()),
+    )
 }
 
 fn a_failed_login_gives_the_keyboard_focus_back() -> Outcome {
