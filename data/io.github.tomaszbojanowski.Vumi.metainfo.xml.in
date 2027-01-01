@@ -116,7 +116,7 @@
   </screenshots>
 
   <releases>
-    <release version="0.8.2" date="2026-12-31">
+    <release version="0.8.2" date="2027-01-01">
       <description>
         <ul>
           <li>If your password is changed on the server, Vumi asks for the new one and keeps your queue.</li>
