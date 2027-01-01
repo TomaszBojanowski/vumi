@@ -10,7 +10,7 @@ use std::sync::Arc;
 use crate::genre_card::GenreCard;
 use crate::genre_page::GenrePage;
 use crate::main_view::{MainView, back_to};
-use crate::{library, list_fill, runtime};
+use crate::{library, list_fill, runtime, tiled_cover};
 
 /// Fewer genres than this are all in sight soon enough without letters.
 const LETTERS_FROM: usize = 30;
@@ -19,8 +19,13 @@ const LETTERS_FROM: usize = 30;
 #[derive(Clone, PartialEq)]
 pub(crate) struct GenreItem {
     pub(crate) name: String,
-    /// By artist; the first one gives the card its cover.
+    /// By artist; the first ones give the card its cover.
     pub(crate) albums: Vec<Arc<subsonic::Album>>,
+}
+
+/// What the one cover of `albums` is made of.
+pub(crate) fn covers_of(albums: &[Arc<subsonic::Album>]) -> Vec<String> {
+    tiled_cover::candidates(albums.iter().filter_map(|album| album.cover_art.clone()))
 }
 
 /// The cards a grid of cards holds now.
@@ -30,10 +35,40 @@ pub(crate) fn cards<T: IsA<gtk::Widget>>(grid: &gtk::GridView) -> impl Iterator<
 }
 
 impl MainView {
-    /// Cards shown without a connection ask for the covers they lack.
-    pub(crate) fn retry_genre_covers(&self, client: &subsonic::Client) {
-        for card in cards::<GenreCard>(&self.imp().genres_grid) {
-            card.retry_cover(client.clone());
+    /// Cards shown without a connection may lack covers, or some of the four.
+    pub(crate) fn retry_genre_covers(&self) {
+        cards::<GenreCard>(&self.imp().genres_grid).for_each(|card| card.ask_again());
+        self.show_near_genres();
+    }
+
+    /// show_near_genres(), once what has changed is laid out.
+    fn follow_genres(&self) {
+        if self.imp().genres_pending.replace(true) {
+            return;
+        }
+        let view = self.downgrade();
+        glib::idle_add_local_once(move || {
+            if let Some(view) = view.upgrade() {
+                view.imp().genres_pending.set(false);
+                view.show_near_genres();
+            }
+        });
+    }
+
+    /// The cards on screen, and half a screen around it, have their covers; the
+    /// others give them back: the grid keeps up to 180 cards.
+    fn show_near_genres(&self) {
+        let grid = self.imp().genres_grid.get();
+        let (shown, height) = (grid.is_mapped(), grid.height() as f32);
+        for card in cards::<GenreCard>(&grid) {
+            let near = card.compute_bounds(&grid).is_some_and(|place| {
+                place.y() < 1.5 * height && place.y() + place.height() > -0.5 * height
+            });
+            if shown && near {
+                card.show_cover(self.client());
+            } else {
+                card.drop_cover();
+            }
         }
     }
 
@@ -54,9 +89,11 @@ impl MainView {
             let object = item.item().and_downcast::<glib::BoxedAnyObject>();
             if let (Some(card), Some(object)) = (card, object) {
                 let genre = object.borrow::<GenreItem>();
-                let cover = genre.albums.first().and_then(|a| a.cover_art.clone());
-                let client = view.upgrade().and_then(|view| view.client());
-                card.set_genre(&genre.name, genre.albums.len() as u32, cover, client);
+                let covers = covers_of(&genre.albums);
+                card.set_genre(&genre.name, genre.albums.len() as u32, covers);
+            }
+            if let Some(view) = view.upgrade() {
+                view.follow_genres();
             }
         });
         factory.connect_unbind(|_, item| {
@@ -65,7 +102,7 @@ impl MainView {
                 .and_then(|item| item.child())
                 .and_downcast::<GenreCard>();
             if let Some(card) = card {
-                card.clear();
+                card.drop_cover();
             }
         });
         let view = self.downgrade();
@@ -82,6 +119,21 @@ impl MainView {
         let genres = gio::ListStore::new::<glib::BoxedAnyObject>();
         list_fill::attach(imp.genres_grid.upcast_ref(), &genres, 24, 6);
         imp.genres_grid.set_factory(Some(&factory));
+        let follow = glib::clone!(
+            #[weak(rename_to = view)]
+            self,
+            move || view.follow_genres()
+        );
+        if let Some(place) = imp.genres_grid.vadjustment() {
+            let scrolled = follow.clone();
+            place.connect_value_changed(move |_| scrolled());
+            // The window's height, or the cards' size.
+            let resized = follow.clone();
+            place.connect_changed(move |_| resized());
+        }
+        let shown = follow.clone();
+        imp.genres_grid.connect_map(move |_| shown());
+        imp.genres_grid.connect_unmap(move |_| follow());
         let _ = imp.genre_items.set(genres);
     }
 

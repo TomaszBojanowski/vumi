@@ -112,6 +112,14 @@ const SCENARIOS: &[Scenario] = &[
         the_keyboard_plays_a_cover,
     ),
     (
+        "a genre's cover is of four albums only where four look different",
+        four_covers_only_where_they_differ,
+    ),
+    (
+        "genres off the screen give their covers back",
+        genres_off_the_screen_give_covers_back,
+    ),
+    (
         "a closed queue leaves the content as it is in a narrower window",
         a_closed_queue_leaves_the_content_as_it_is,
     ),
@@ -835,9 +843,9 @@ fn answer(mut stream: TcpStream, state: &Mutex<State>) {
     );
 }
 
-/// The cover `id`: one colour of its own.
+/// The cover `id`: one colour of its own; "a-1" and "a-2" are pictures alike.
 fn cover_png(id: &str, side: usize) -> glib::Bytes {
-    let [r, g, b, ..] = md5::compute(id).0;
+    let [r, g, b, ..] = md5::compute(id.split('-').next().unwrap_or(id)).0;
     let pixels = [b, g, r, 255].repeat(side * side);
     let format = gdk::MemoryFormat::B8g8r8a8;
     let (side, stride) = (side as i32, side * 4);
@@ -5733,6 +5741,127 @@ fn letters_come_with_thirty_genres() -> Outcome {
             format!("letters with {count} genres: {}", !wanted),
         )?;
     }
+    window.destroy();
+    Ok(())
+}
+
+/// Genres in the Genres section, each with albums of these covers.
+fn show_genres_of(main: &MainView, genres: &[Vec<String>]) {
+    let genres = genres.iter().enumerate().map(|(n, covers)| {
+        let album = |cover: &String| {
+            Arc::new(subsonic::Album {
+                cover_art: Some(cover.clone()),
+                ..album()
+            })
+        };
+        crate::genres::GenreItem {
+            name: format!("Genre {n:03}"),
+            albums: covers.iter().map(album).collect(),
+        }
+    });
+    main.show_genres(genres.collect());
+    main.imp().views.set_visible_child_name("genres");
+}
+
+/// The colours in the four corners of the cover `picture` shows.
+fn corners(picture: &gtk::Picture) -> Option<[[u8; 3]; 4]> {
+    let texture = picture.paintable().and_downcast::<gdk::Texture>()?;
+    let (width, height) = (texture.width() as usize, texture.height() as usize);
+    let mut pixels = vec![0; width * height * 4];
+    texture.download(&mut pixels, width * 4);
+    let at = |x: usize, y: usize| {
+        let pixel = &pixels[(y * width + x) * 4..];
+        [pixel[2], pixel[1], pixel[0]]
+    };
+    let (right, bottom) = (width - 1, height - 1);
+    Some([at(0, 0), at(right, 0), at(0, bottom), at(right, bottom)])
+}
+
+fn colour(cover: &str) -> [u8; 3] {
+    let [r, g, b, ..] = md5::compute(cover).0;
+    [r, g, b]
+}
+
+fn four_covers_only_where_they_differ() -> Outcome {
+    let music = Music::start(&[]);
+    music.set(|state| state.cover_side = 64);
+    let (window, main) = synced_view(&music)?;
+    let genres = [
+        &["a", "b", "c", "d"][..],
+        &["a", "b", "c", "a-1", "b-1", "c-1"],
+        &["a-1", "a-2", "b", "a", "c", "b-1", "d"],
+        &["d", "c"],
+        &["b"],
+    ];
+    let ids = genres.map(|ids| ids.iter().map(|id| id.to_string()).collect::<Vec<_>>());
+    show_genres_of(&main, &ids);
+    let grid = main.imp().genres_grid.get();
+    let covers = || -> Vec<Option<[[u8; 3]; 4]>> {
+        let cards = crate::genres::cards::<GenreCard>(&grid);
+        cards.map(|card| corners(&card.imp().cover)).collect()
+    };
+    run_until(LONG, || {
+        covers().len() == 5 && covers().iter().all(Option::is_some)
+    });
+    let wanted = [
+        ["a", "b", "c", "d"],
+        ["a"; 4],
+        ["a", "b", "c", "d"],
+        ["d"; 4],
+        ["b"; 4],
+    ];
+    let wanted = wanted.map(|corners| Some(corners.map(colour)));
+    check(
+        covers() == wanted,
+        format!("{:?}, not {wanted:?}", covers()),
+    )?;
+    window.destroy();
+    Ok(())
+}
+
+fn genres_off_the_screen_give_covers_back() -> Outcome {
+    let music = Music::start(&[]);
+    music.set(|state| state.cover_side = 64);
+    let (window, main) = synced_view(&music)?;
+    let genres: Vec<Vec<String>> = (0..300).map(|n| vec![format!("c{n}")]).collect();
+    show_genres_of(&main, &genres);
+    let grid = main.imp().genres_grid.get();
+    // Of the cards on screen, and of the others: how many, and how many with a cover.
+    let covers = || {
+        let mut counts = [(0, 0); 2];
+        for card in crate::genres::cards::<GenreCard>(&grid) {
+            let Some(place) = card.compute_bounds(&grid) else {
+                continue;
+            };
+            let on_screen = place.y() < grid.height() as f32 && place.y() + place.height() > 0.0;
+            let count = &mut counts[usize::from(!on_screen)];
+            count.0 += 1;
+            count.1 += usize::from(card.imp().cover.paintable().is_some());
+        }
+        counts
+    };
+    let right = || {
+        let [(shown, with), (others, kept)] = covers();
+        shown > 6 && with == shown && others > 90 && kept <= shown + 12
+    };
+    let now = |when: &str| {
+        run_until(LONG, right);
+        check(
+            right(),
+            format!("{when}: on screen and off it {:?}", covers()),
+        )
+    };
+    now("at first")?;
+    let place = grid.vadjustment().ok_or("the grid does not scroll")?;
+    for share in [0.3, 0.9, 0.5] {
+        place.set_value(place.upper() * share);
+        now(&format!("at {share}"))?;
+    }
+    main.imp().views.set_visible_child_name("library");
+    let none = || covers().iter().all(|(_, with)| *with == 0);
+    check(run_until(LONG, none), format!("hidden: {:?}", covers()))?;
+    main.imp().views.set_visible_child_name("genres");
+    now("back again")?;
     window.destroy();
     Ok(())
 }

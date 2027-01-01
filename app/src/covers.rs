@@ -24,7 +24,7 @@ fn size() -> u32 {
 }
 
 /// Picks the size by the largest scale among the screens. Main thread only.
-fn update_size() {
+pub(crate) fn update_size() {
     let Some(display) = gdk::Display::default() else {
         return;
     };
@@ -91,18 +91,27 @@ fn cache_path(server: &str, id: &str, size: u32) -> PathBuf {
 /// Disk cache first; the server only when connected (`client` is Some).
 /// Returns None if there is no usable image.
 pub(crate) async fn load(client: Option<subsonic::Client>, id: String) -> Option<gdk::Texture> {
-    let server = SERVER.lock().map(|s| s.clone()).unwrap_or_default();
+    let key = memory_key(&id, size());
+    let texture = load_once(client, id).await?;
+    memory_put(key, texture.clone());
+    Some(texture)
+}
 
-    let size = size();
-    let key = format!("{server}\n{id}\n{size}");
-    if let Some(texture) = memory_get(&key) {
-        return Some(texture);
+/// load(), for a cover that is not needed again: memory does not keep it.
+pub(crate) async fn load_once(
+    client: Option<subsonic::Client>,
+    id: String,
+) -> Option<gdk::Texture> {
+    match memory_get(&memory_key(&id, size())) {
+        Some(kept) => Some(kept),
+        None => load_at(client, id, size()).await,
     }
-    let texture = load_at(client, id, size).await;
-    if let Some(texture) = &texture {
-        memory_put(key, texture.clone());
-    }
-    texture
+}
+
+/// What a picture of this account goes by in memory.
+pub(crate) fn memory_key(id: &str, size: u32) -> String {
+    let server = SERVER.lock().map(|s| s.clone()).unwrap_or_default();
+    format!("{server}\n{id}\n{size}")
 }
 
 /// load() at a size of its own, from the disk or the server.
@@ -188,7 +197,7 @@ fn texture_bytes(texture: &gdk::Texture) -> usize {
     texture.width().max(0) as usize * texture.height().max(0) as usize * 4
 }
 
-fn memory_get(key: &str) -> Option<gdk::Texture> {
+pub(crate) fn memory_get(key: &str) -> Option<gdk::Texture> {
     let mut memory = MEMORY.lock().ok()?;
     let texture = memory.textures.get(key)?.clone();
     if let Some(index) = memory.order.iter().position(|k| k == key)
@@ -199,7 +208,7 @@ fn memory_get(key: &str) -> Option<gdk::Texture> {
     Some(texture)
 }
 
-fn memory_put(key: String, texture: gdk::Texture) {
+pub(crate) fn memory_put(key: String, texture: gdk::Texture) {
     let Ok(mut memory) = MEMORY.lock() else {
         return;
     };

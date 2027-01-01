@@ -287,30 +287,28 @@ button.artists-letter {
   background: none;
 }
 
-/* The Genres grid, on the page itself: 12 px between the cards, each in a cell
-   of its own. The card lights up, not the cell around it. */
+/* The Genres grid, on the page itself. */
 .genres-grid {
   background: none;
-  padding: 6px 18px 18px;
+  padding-bottom: 24px;
 }
 
 /* Without letters above: the room the letters would leave. */
 .genres-grid.no-letters {
-  padding-top: 18px;
+  padding-top: 12px;
 }
 
-.genres-grid > child {
-  padding: 6px;
-  background: none;
+/* The two edges over a genre's cover: a pile, not one album. */
+.pile-edge {
+  min-height: 3px;
+  margin: 0 10px 2px;
+  border-radius: 3px 3px 0 0;
+  background-color: alpha(currentColor, 0.3);
 }
 
-.genre-card {
-  padding: 10px 14px 10px 10px;
-  min-width: 280px;
-}
-
-.genres-grid > child:hover > .genre-card {
-  background-image: image(alpha(currentColor, 0.03));
+.pile-edge.far {
+  margin: 0 20px 2px;
+  background-color: alpha(currentColor, 0.18);
 }
 
 /* The card: a slightly larger title, and play/pause the largest button

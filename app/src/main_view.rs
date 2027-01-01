@@ -214,6 +214,8 @@ mod imp {
         pub genre_items: OnceCell<gio::ListStore>,
         /// Bumped by every read of the genres; an older one is dropped.
         pub genres_read: Cell<u32>,
+        /// follow_genres() waits for its turn.
+        pub genres_pending: Cell<bool>,
         #[template_child]
         pub random_button: gtk::TemplateChild<gtk::Button>,
         /// Whether the library has songs.
@@ -1002,7 +1004,7 @@ impl MainView {
         for card in self.imp().cards.borrow().iter().filter_map(|c| c.upgrade()) {
             card.retry_cover(client.clone());
         }
-        self.retry_genre_covers(&client);
+        self.retry_genre_covers();
         let server = client.server_key();
         covers::set_server(server.clone());
         self.imp().server.replace(server.clone());
@@ -1753,10 +1755,10 @@ impl MainView {
         let mut card = None;
         let mut cell = grid.first_child();
         while let Some(widget) = cell {
-            // The whole cell, with the padding the theme gives it.
-            card = widget
-                .compute_bounds(grid)
-                .filter(|bounds| bounds.width() >= 1.0 && bounds.height() >= 1.0);
+            // The whole cell, with the padding the theme gives it; one that is
+            // not laid out has nothing but that.
+            let laid_out = widget.width() > 0 && widget.height() > 0;
+            card = widget.compute_bounds(grid).filter(|_| laid_out);
             if card.is_some() {
                 break;
             }

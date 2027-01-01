@@ -7,8 +7,8 @@ use gtk::glib;
 use gtk::prelude::*;
 use std::cell::{Cell, RefCell};
 
-use crate::cover_image::CoverImage;
-use crate::covers;
+use crate::cover_image::Square;
+use crate::{covers, tiled_cover};
 
 mod imp {
     use super::*;
@@ -17,15 +17,17 @@ mod imp {
     #[template(file = "src/genre_card.blp")]
     pub struct GenreCard {
         #[template_child]
-        pub cover: gtk::TemplateChild<CoverImage>,
+        pub cover_frame: gtk::TemplateChild<Square>,
+        #[template_child]
+        pub cover: gtk::TemplateChild<gtk::Picture>,
         #[template_child]
         pub name: gtk::TemplateChild<gtk::Label>,
         #[template_child]
         pub albums: gtk::TemplateChild<gtk::Label>,
-        /// Which cover this card shows or is waiting for right now, and
-        /// whether it is on screen.
-        pub cover_id: RefCell<Option<String>>,
-        pub cover_shown: Cell<bool>,
+        /// The covers this card's own is made of.
+        pub covers: RefCell<Vec<String>>,
+        /// The size of the cover it shows or is waiting for, in pixels; 0: none.
+        pub side: Cell<usize>,
     }
 
     #[glib::object_subclass]
@@ -36,7 +38,7 @@ mod imp {
 
         fn class_init(klass: &mut Self::Class) {
             // The template uses it.
-            CoverImage::static_type();
+            Square::static_type();
             klass.bind_template();
             // A group with a name ("Jazz, 191 albums"): the grid's cell is
             // read by that name.
@@ -51,6 +53,7 @@ mod imp {
     impl ObjectImpl for GenreCard {
         fn constructed(&self) {
             self.parent_constructed();
+            self.cover_frame.set_grows(true);
             // The whole name on hover, not as tooltip-text: that would be read
             // out as well (album_card.rs).
             let card = self.obj();
@@ -76,13 +79,8 @@ impl GenreCard {
         glib::Object::new()
     }
 
-    pub(crate) fn set_genre(
-        &self,
-        name: &str,
-        albums: u32,
-        cover: Option<String>,
-        client: Option<subsonic::Client>,
-    ) {
+    /// The cover comes once the card is near what the grid shows (show_cover).
+    pub(crate) fn set_genre(&self, name: &str, albums: u32, covers: Vec<String>) {
         let imp = self.imp();
         imp.name.set_label(name);
         let count = crate::format::albums_text(albums);
@@ -92,35 +90,36 @@ impl GenreCard {
             count.as_str(),
         ]))]);
 
-        self.clear();
-        imp.cover_id.replace(cover);
-        self.load_cover(client);
+        self.drop_cover();
+        imp.covers.replace(covers);
     }
 
-    fn load_cover(&self, client: Option<subsonic::Client>) {
-        let Some(id) = self.imp().cover_id.borrow().clone() else {
+    /// Loads the cover at the size the card has now, unless it is there.
+    pub(crate) fn show_cover(&self, client: Option<subsonic::Client>) {
+        let imp = self.imp();
+        let side = tiled_cover::pixels(self, imp.cover_frame.width());
+        if imp.side.replace(side) == side {
             return;
-        };
-        covers::load_for(self, client, id.clone(), move |card, texture| {
+        }
+        let ids = imp.covers.borrow().clone();
+        tiled_cover::load_for(self, client, ids.clone(), side, move |card, texture| {
             let imp = card.imp();
-            if imp.cover_id.borrow().as_deref() == Some(id.as_str()) {
-                imp.cover.set_texture(texture.as_ref());
-                imp.cover_shown.set(texture.is_some());
+            // Another genre, another size, or off the screen meanwhile.
+            if imp.side.get() == side && *imp.covers.borrow() == ids {
+                covers::show(&imp.cover, texture.as_ref());
             }
         });
     }
 
-    /// Called once the app is connected: fetch the cover if it is not there.
-    pub(crate) fn retry_cover(&self, client: subsonic::Client) {
-        if !self.imp().cover_shown.get() {
-            self.load_cover(Some(client));
+    pub(crate) fn drop_cover(&self) {
+        let imp = self.imp();
+        if imp.side.replace(0) != 0 {
+            covers::show(&imp.cover, None);
         }
     }
 
-    pub(crate) fn clear(&self) {
-        let imp = self.imp();
-        imp.cover.set_texture(None);
-        imp.cover_shown.set(false);
-        imp.cover_id.replace(None);
+    /// The next show_cover() loads the cover again; until then this one stays.
+    pub(crate) fn ask_again(&self) {
+        self.imp().side.set(0);
     }
 }

@@ -301,7 +301,7 @@ impl CoverImage {
 /// `width` x `height` pixels with a Lanczos filter (three lobes), the usual
 /// choice for making photos smaller: sharp, and without the jagged edges of
 /// plain sampling. Any thread.
-fn downscale(
+pub(crate) fn downscale(
     source: &[u8],
     source_width: usize,
     source_height: usize,
@@ -347,7 +347,7 @@ fn downscale(
 }
 
 /// `pixels` of downscale() as a texture.
-fn memory_texture(pixels: Vec<u8>, width: i32, height: i32) -> gdk::Texture {
+pub(crate) fn memory_texture(pixels: Vec<u8>, width: i32, height: i32) -> gdk::Texture {
     // What Texture::download gives: Cairo's ARGB32, in the byte order of the
     // machine.
     let format = if cfg!(target_endian = "little") {
