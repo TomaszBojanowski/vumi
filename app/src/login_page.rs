@@ -1,13 +1,16 @@
-//! Login page: server address, username and password, with clear errors.
+//! Login page: server address, username and password (an API key for a server
+//! that takes no password), with clear errors.
 //! The layout lives in login_page.blp; this file only holds the behaviour.
 
 use std::cell::{Cell, RefCell};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use gettextrs::gettext;
 use gtk::{gio, glib};
+use subsonic::Login;
 
 use crate::{MainView, certificate, error_message, runtime, secrets};
 
@@ -33,11 +36,17 @@ mod imp {
         #[template_child]
         pub password_row: gtk::TemplateChild<adw::PasswordEntryRow>,
         #[template_child]
+        pub key_hint: gtk::TemplateChild<gtk::Label>,
+        #[template_child]
         pub error_label: gtk::TemplateChild<gtk::Label>,
         #[template_child]
         pub connect_button: gtk::TemplateChild<gtk::Button>,
+        /// The server at this address takes an API key: the password field is
+        /// for it, and whose key it is the server says.
+        pub by_key: Cell<bool>,
         /// The server the user agreed to reach over http: asked once, also
-        /// when the password has to be typed again.
+        /// when the password has to be typed again; an API key needs a new
+        /// yes.
         pub unencrypted: RefCell<Option<String>>,
         /// When the server refused the saved password (ask_again).
         pub refused: Cell<Option<Instant>>,
@@ -101,10 +110,21 @@ impl LoginPage {
         // the address and the user are known.
         page.connect_showing(|page| {
             let imp = page.imp();
-            if imp.url_row.text().is_empty() || imp.user_row.text().is_empty() {
+            let no_user = imp.user_row.text().is_empty() && !imp.by_key.get();
+            if imp.url_row.text().is_empty() || no_user {
                 imp.url_row.grab_focus();
             } else {
                 imp.password_row.grab_focus();
+            }
+        });
+
+        // Another server may take the password.
+        let page_weak = page.downgrade();
+        imp.url_row.connect_changed(move |_| {
+            if let Some(page) = page_weak.upgrade()
+                && page.imp().by_key.get()
+            {
+                page.ask_for(false);
             }
         });
 
@@ -134,19 +154,54 @@ impl LoginPage {
         imp.error_label.set_visible(true);
     }
 
-    /// The server refused the saved password: why the page is there, and the
-    /// password to type again.
-    pub(crate) fn ask_again(&self, message: &str) {
-        self.clear_password();
-        self.show_error(message);
+    /// The server refused the saved login: why the page is there, and what to
+    /// type again.
+    pub(crate) fn ask_again(&self, refused: &subsonic::Error) {
+        self.forget_consent();
+        self.imp().password_row.set_text("");
+        self.login_refused(refused);
         self.imp().refused.set(Some(Instant::now()));
+    }
+
+    fn login_refused(&self, error: &subsonic::Error) {
+        match error {
+            subsonic::Error::NeedsApiKey => self.ask_for(true),
+            subsonic::Error::WrongApiKey => {
+                self.ask_for(true);
+                self.show_error(&error_message(error));
+            }
+            _ => self.show_error(&error_message(error)),
+        }
+    }
+
+    /// Asks for an API key, or for a username and a password. What was typed
+    /// goes: a password must not become a key, which is sent as it is.
+    fn ask_for(&self, key: bool) {
+        let imp = self.imp();
+        if imp.by_key.replace(key) != key {
+            self.forget_consent();
+        }
+        imp.password_row.set_text("");
+        imp.user_row.set_visible(!key);
+        imp.key_hint.set_visible(key);
+        imp.error_label.set_visible(false);
+        imp.password_row.set_title(&if key {
+            gettext("API Key")
+        } else {
+            gettext("Password")
+        });
     }
 
     fn try_connect(&self, nav: &adw::NavigationView, main: &MainView) {
         let imp = self.imp();
         let url = imp.url_row.text().to_string();
         let user = imp.user_row.text().trim().to_string();
-        let password = imp.password_row.text().to_string();
+        let secret = imp.password_row.text();
+        let login = if imp.by_key.get() {
+            Login::ApiKey(secret.trim().into())
+        } else {
+            Login::Password(secret.as_str().into())
+        };
 
         let give_focus_back = crate::a11y::keep_focus(self);
         self.set_busy(true);
@@ -168,13 +223,20 @@ impl LoginPage {
                 }
                 return;
             };
-            let client = server.client(&user, &password);
-            let url = server.address;
-            let ping = || {
-                let client = client.clone();
-                runtime().spawn(async move { client.ping().await })
+            let server = Arc::new(server);
+            let log_in = || {
+                let (server, user, login) = (server.clone(), user.clone(), login.clone());
+                runtime().spawn(async move {
+                    let client = server.client(&user, login.clone());
+                    let response = server.log_in(&client).await?;
+                    let client = match login {
+                        Login::Password(_) => client,
+                        Login::ApiKey(_) => server.client(&client.key_owner().await?, login),
+                    };
+                    Ok((client, response))
+                })
             };
-            let mut result = ping().await;
+            let mut result = log_in().await;
             // Everything Vumi asked with the old password counts against the
             // new one: refused at first, it gets another try.
             if let Ok(Err(subsonic::Error::WrongCredentials)) = result
@@ -182,21 +244,27 @@ impl LoginPage {
                 && let Some(pause) = LOGIN_PAUSE.checked_sub(refused.elapsed())
             {
                 glib::timeout_future(pause).await;
-                result = ping().await;
+                result = log_in().await;
             }
 
             page.set_busy(false);
             give_focus_back();
             match result {
-                Ok(Ok(response)) => {
-                    save_account(&main, url, user, password, None);
+                Ok(Ok((client, response))) => {
+                    let user = client.user().to_owned();
+                    save_account(&main, server.address.clone(), user, login, None);
                     // As at startup: the local copy first, the server after it.
                     main.load_cached(client.server_key());
                     main.show_connected(&response, client);
                     nav.replace(&[main.clone().upcast()]);
                 }
                 Ok(Err(e)) if e.is_connection() => page.show_address_error(Some(&e)),
-                Ok(Err(e)) => page.show_error(&error_message(&e)),
+                Ok(Err(e)) => {
+                    page.login_refused(&e);
+                    if page.imp().by_key.get() {
+                        page.imp().password_row.grab_focus();
+                    }
+                }
                 Err(_) => page.show_error(&gettext("Something went wrong. Please try again.")),
             }
         });
@@ -222,13 +290,17 @@ impl LoginPage {
                 Ok(server) if server.address.starts_with("http:") => {
                     let url = &server.address;
                     let agreed = self.imp().unencrypted.borrow().as_ref() == Some(url);
-                    if !agreed && !certificate::ask_unencrypted(self, url).await {
+                    let key = self.imp().by_key.get();
+                    if !agreed && !certificate::ask_unencrypted(self, url, key).await {
                         return Ok(None);
                     }
                     self.imp().unencrypted.replace(Some(url.clone()));
                     return Ok(Some(server));
                 }
-                found => return found.map(Some),
+                found => {
+                    self.imp().unencrypted.replace(None);
+                    return found.map(Some);
+                }
             }
         }
     }
@@ -260,22 +332,26 @@ impl LoginPage {
         imp.address_hint.set_visible(error.is_none());
     }
 
-    /// Empties the password field (after logging out); the next login over
-    /// http asks again.
-    pub(crate) fn clear_password(&self) {
-        self.imp().password_row.set_text("");
+    /// Logged out: the next login begins anew.
+    pub(crate) fn forget(&self) {
+        self.forget_consent();
+        self.ask_for(false);
+    }
+
+    /// The next login over http asks again.
+    fn forget_consent(&self) {
         self.imp().unencrypted.replace(None);
     }
 }
 
 /// Keeps the account for the next starts: only after the server has accepted
 /// it, so a typo is never remembered. `moved_from` is the address the account
-/// had before, if it has moved: the password kept for that one goes.
+/// had before, if it has moved: the login kept for that one goes.
 pub(crate) fn save_account(
     main: &MainView,
     url: String,
     user: String,
-    password: String,
+    login: Login,
     moved_from: Option<String>,
 ) {
     let settings = crate::settings();
@@ -284,14 +360,15 @@ pub(crate) fn save_account(
     let _ = settings.set_string("username", &user);
     // In the background. If the keyring refuses it, the next start asks for
     // the password again: the window says so.
+    let key = matches!(login, Login::ApiKey(_));
     let saving = runtime().spawn(async move {
-        secrets::save_password(&url, &user, &password)
+        secrets::save_login(&url, &user, &login)
             .await
             .map_err(|e| e.to_string())?;
         if let Some(old) = moved_from
-            && let Err(e) = secrets::delete_password(&old, &user).await
+            && let Err(e) = secrets::delete_login(&old, &user).await
         {
-            eprintln!("Could not remove the password of the old address: {e}");
+            eprintln!("Could not remove the login of the old address: {e}");
         }
         Ok(())
     });
@@ -302,9 +379,14 @@ pub(crate) fn save_account(
             Ok(Err(e)) => e,
             Err(e) => e.to_string(),
         };
-        eprintln!("Could not save the password: {failure}");
+        eprintln!("Could not save the login: {failure}");
         if let Some(main) = shown.upgrade() {
-            crate::toast(&main, &gettext("Could not save the password"));
+            let message = if key {
+                gettext("Could not save the API key")
+            } else {
+                gettext("Could not save the password")
+            };
+            crate::toast(&main, &message);
         }
     });
 }

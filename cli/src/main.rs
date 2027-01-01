@@ -11,7 +11,7 @@ async fn main() -> AnyResult<()> {
     let user = env::var("NAVIDROME_USER").expect("set NAVIDROME_USER");
     let password = env::var("NAVIDROME_PASSWORD").expect("set NAVIDROME_PASSWORD");
 
-    let client = subsonic::Client::new(&url, &user, &password);
+    let client = subsonic::Client::new(&url, &user, password.as_str());
 
     match client.ping().await {
         Ok(r) => println!(

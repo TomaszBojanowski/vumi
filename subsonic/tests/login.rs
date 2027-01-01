@@ -6,7 +6,7 @@ mod tls;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, LazyLock};
 
-use subsonic::{Client, Error, Refused, Trust, find_server, saved_server};
+use subsonic::{Client, Error, Login, Refused, Trust, find_server, saved_server};
 use tls::{Certificates, Server};
 
 /// Every test starts here, before it makes a client.
@@ -337,4 +337,66 @@ async fn other_saved_accounts_connect_as_before() {
     let error: subsonic::Result<String> = address(plain.url("http")).await;
     assert!(matches!(error, Err(Error::NotSecure(_))));
     assert!(!plain.got_a_login() && !unknown.got_a_login());
+}
+
+/// The requests that carry the password, or a token made of it.
+fn of_a_password(server: &Server) -> Vec<String> {
+    let mut requests = server.requests();
+    requests.retain(|head| {
+        ["password", "u=", "t="]
+            .iter()
+            .any(|part| head.contains(part))
+    });
+    requests
+}
+
+#[tokio::test]
+async fn a_refused_token_leads_to_an_api_key_and_nothing_goes_again() {
+    LazyLock::force(&CERTIFICATES);
+    let server = Server::http();
+    server.take_no_tokens(true);
+    let found = find_server(&server.url("http"), &Trust::default()).await;
+    let found = found.unwrap();
+    let error = found.log_in(&found.client("user", "password")).await;
+    assert!(matches!(error.err().unwrap(), Error::NeedsApiKey));
+    let sent = of_a_password(&server);
+    assert_eq!(sent.len(), 1, "{sent:?}");
+    assert!(!sent[0].contains("password") && !sent[0].contains("apiKey="));
+
+    let client = found.client("user", Login::ApiKey("the key".into()));
+    found.log_in(&client).await.unwrap();
+    assert_eq!(client.key_owner().await.unwrap(), "anna");
+    assert_eq!(of_a_password(&server).len(), 1);
+    let last = server.requests().pop().unwrap();
+    assert!(last.contains("apiKey=the+key"), "{last}");
+}
+
+#[tokio::test]
+async fn without_api_keys_a_refused_token_is_the_end() {
+    LazyLock::force(&CERTIFICATES);
+    let server = Server::http();
+    server.take_no_tokens(false);
+    let found = find_server(&server.url("http"), &Trust::default()).await;
+    let found = found.unwrap();
+    for login in [Login::from("password"), Login::ApiKey("key".into())] {
+        let token = matches!(login, Login::Password(_));
+        let error = found.log_in(&found.client("user", login)).await;
+        let error = error.err().unwrap();
+        assert_eq!(matches!(error, Error::LoginNotSupported), token, "{error}");
+    }
+    assert_eq!(of_a_password(&server).len(), 1);
+}
+
+/// It would go out for anyone on the way to read.
+#[tokio::test]
+async fn an_api_key_is_not_led_from_https_to_http() {
+    let plain = Server::http();
+    let secure = Server::https(&CERTIFICATES.trusted("key"));
+    secure.redirect_to(&plain.url("http"));
+    let key = Login::ApiKey("the key".into());
+    let client = Client::new(&secure.url("https"), "user", key);
+    let error = client.ping().await.err().unwrap();
+    assert!(matches!(error, Error::NotSecure(_)), "{error}");
+    assert!(!error.to_string().contains("the key") && !error.to_string().contains("the+key"));
+    assert!(!plain.got_a_login());
 }

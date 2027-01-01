@@ -890,7 +890,7 @@ impl MainView {
                 Ok(Err(e)) if e.is_connection() => view.show_offline(&e),
                 // The password was changed on the server: connecting with the
                 // saved one tells for sure, and leads to the login page.
-                Ok(Err(subsonic::Error::WrongCredentials)) => view.retry_now(true),
+                Ok(Err(e)) if e.is_refused_login() => view.retry_now(true),
                 _ => {}
             }
         });

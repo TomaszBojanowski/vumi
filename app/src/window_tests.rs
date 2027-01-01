@@ -468,6 +468,14 @@ const SCENARIOS: &[Scenario] = &[
         the_new_password_waits_out_the_refusals_of_the_old_one,
     ),
     (
+        "a server that takes no password gets an API key, after a yes",
+        a_server_without_passwords_gets_an_api_key,
+    ),
+    (
+        "the saved login goes in the kind it was, and never in the other",
+        a_saved_login_keeps_its_kind,
+    ),
+    (
         "Start says there is no music only after a sync without any",
         start_says_there_is_no_music,
     ),
@@ -500,6 +508,10 @@ struct State {
     /// What it answers to everything instead, if anything: a status line and
     /// a body.
     instead: Option<(&'static str, &'static str)>,
+    /// It takes this API key and no password.
+    key: Option<&'static str>,
+    /// The address of every request, in order.
+    requests: Vec<String>,
     /// It has no music.
     empty: bool,
     /// The songs of playlist "p", by id, its name and its comment.
@@ -534,6 +546,8 @@ impl Music {
                 down: |_| false,
                 delay: Duration::ZERO,
                 instead: None,
+                key: None,
+                requests: Vec::new(),
                 empty: false,
                 playlist: playlist.iter().map(|id| id.to_string()).collect(),
                 name: "Evening",
@@ -608,7 +622,19 @@ fn answer(mut stream: TcpStream, state: &Mutex<State>) {
     let (down, delay, instead) = {
         let mut state = state.lock().expect("the server's state");
         state.pings += u32::from(endpoint == "ping");
-        (state.down, state.delay, state.instead)
+        state.requests.push(target.to_owned());
+        let refused = state.key.and_then(|key| {
+            let given = all("apiKey");
+            let code = if !all("t").is_empty() {
+                41
+            } else if endpoint == "getOpenSubsonicExtensions" || given == [key] {
+                return None;
+            } else {
+                if given.is_empty() { 10 } else { 44 }
+            };
+            Some(("200 OK", refusal(code)))
+        });
+        (state.down, state.delay, refused.or(state.instead))
     };
     std::thread::sleep(delay);
     if let Some((status, body)) = instead {
@@ -742,6 +768,10 @@ fn answer(mut stream: TcpStream, state: &Mutex<State>) {
                 songs_json(&["t1".into()])
             )
         }
+        "getOpenSubsonicExtensions" if state.key.is_some() => {
+            r#","openSubsonicExtensions":[{"name":"apiKeyAuthentication","versions":[1]}]"#.into()
+        }
+        "tokenInfo" => r#","tokenInfo":{"username":"anna"}"#.into(),
         "getArtistInfo2" => format!(r#","artistInfo2":{{"biography":"{about}"}}"#),
         "getAlbumInfo2" => format!(r#","albumInfo":{{"notes":"{about}"}}"#),
         _ => String::new(),
@@ -760,6 +790,14 @@ fn answer(mut stream: TcpStream, state: &Mutex<State>) {
          Connection: close\r\n\r\n{body}",
         body.len()
     );
+}
+
+fn refusal(code: u8) -> &'static str {
+    match code {
+        10 => r#"{"subsonic-response":{"status":"failed","version":"1.16.1","error":{"code":10}}}"#,
+        41 => r#"{"subsonic-response":{"status":"failed","version":"1.16.1","error":{"code":41}}}"#,
+        _ => r#"{"subsonic-response":{"status":"failed","version":"1.16.1","error":{"code":44}}}"#,
+    }
 }
 
 fn songs_json(ids: &[String], genres: fn(&str) -> &'static [&'static str]) -> String {
@@ -2514,7 +2552,9 @@ fn the_new_password_waits_out_the_refusals_of_the_old_one() -> Outcome {
     nav.push(&page);
     let window = window(&nav);
     let imp = page.imp();
-    page.ask_again("Wrong username or password.");
+    imp.password_row.set_text("old");
+    page.ask_again(&subsonic::Error::WrongCredentials);
+    check(imp.password_row.text().is_empty(), "the refused one stays")?;
     // Nearly over, for the test.
     let refused = std::time::Instant::now().checked_sub(Duration::from_secs(18));
     imp.refused.set(refused);
@@ -2535,6 +2575,125 @@ fn the_new_password_waits_out_the_refusals_of_the_old_one() -> Outcome {
     window.destroy();
     check(waits, "the new password is wrong at once")?;
     check(connected, "the new password does not connect")
+}
+
+fn a_server_without_passwords_gets_an_api_key() -> Outcome {
+    let music = Music::start(&[]);
+    music.set(|state| state.key = Some("the-key"));
+    let sent = |what: &str| {
+        let state = music.state.lock().expect("the server's state");
+        let requests = state.requests.iter().filter(|r| r.contains(what));
+        requests.cloned().collect::<Vec<_>>()
+    };
+    let nav = adw::NavigationView::new();
+    let main = MainView::new();
+    let page = crate::login_page::LoginPage::new(&nav, &crate::settings(), &main);
+    nav.push(&page);
+    let window = window(&nav);
+    let imp = page.imp();
+    let ready = || run_until(LONG, || imp.connect_button.is_sensitive());
+    imp.url_row.set_text(&music.url);
+    imp.user_row.set_text("user");
+    imp.password_row.set_text("sesame");
+    imp.connect_button.emit_clicked();
+    answer_dialog(&window, "connect")?;
+    check(ready() && imp.key_hint.is_visible(), "no API key asked for")?;
+    check(
+        imp.password_row.text().is_empty(),
+        "the password stays as the key",
+    )?;
+    let focus = gtk::prelude::GtkWindowExt::focus(&window);
+    let typing = focus.is_some_and(|focus| focus.is_ancestor(&*imp.password_row));
+    check(typing, "the key cannot be typed at once")?;
+    let logins = (sent("&t=").len(), sent("apiKey=").len(), sent("sesame"));
+    check(
+        logins == (1, 0, vec![]),
+        format!("sent after the password: {logins:?}"),
+    )?;
+
+    // The address is still http: what a key means there is said, and No is no.
+    imp.password_row.set_text("another-key");
+    imp.connect_button.emit_clicked();
+    let question = answer_dialog(&window, "cancel")?;
+    check(question.contains("API key"), question)?;
+    check(ready() && sent("apiKey=").is_empty(), "sent after a no")?;
+    imp.connect_button.emit_clicked();
+    answer_dialog(&window, "connect")?;
+    let wrong = ready() && imp.error_label.label() == "Wrong API key.";
+    check(wrong, format!("a wrong key: {}", imp.error_label.label()))?;
+    check(imp.password_row.text().is_empty(), "the wrong key stays")?;
+    imp.password_row.set_text("another-key");
+    imp.connect_button.emit_clicked();
+    let asked_again = !ready() || window.visible_dialog().is_some();
+    check(!asked_again, "the same server asked about twice")?;
+
+    // Another address: the field is for a password again, and empty.
+    imp.password_row.set_text("the-key");
+    imp.url_row.set_text("https://music.example.com");
+    let back = !imp.key_hint.is_visible() && imp.user_row.is_visible();
+    check(back, "still a key for another server")?;
+    check(imp.password_row.text().is_empty(), "the key stays")?;
+
+    page.ask_again(&subsonic::Error::NeedsApiKey);
+    imp.url_row.set_text(&music.url);
+    page.ask_again(&subsonic::Error::NeedsApiKey);
+    imp.password_row.set_text("the-key");
+    imp.connect_button.emit_clicked();
+    answer_dialog(&window, "connect")?;
+    let connected = run_until(LONG, || {
+        nav.visible_page().as_ref() == Some(main.upcast_ref())
+    });
+    let user = crate::settings().string("username");
+    for key in ["server-url", "username"] {
+        crate::settings().reset(key);
+    }
+    window.destroy();
+    check(connected, "the key does not connect")?;
+    check(user == "anna", format!("the account of {user}"))?;
+    let mixed = sent("apiKey=").into_iter().find(|r| r.contains("u="));
+    check(mixed.is_none(), format!("a name beside a key: {mixed:?}"))?;
+    check(sent("&t=").len() == 1, "a token was sent again")
+}
+
+/// A server that stops taking passwords, and one that takes the saved key no more.
+fn a_saved_login_keeps_its_kind() -> Outcome {
+    let music = Music::start(&[]);
+    let (window, main) = synced_view(&music)?;
+    let player = crate::player::get();
+    let songs = crate::library::load_album_songs(&music.client().server_key(), "al");
+    let songs: Rc<[subsonic::Song]> = songs.map_err(|e| e.to_string())?.into();
+    music.set(|state| state.key = Some("new-key"));
+    let attempts = Rc::new(Cell::new(0));
+    let made = attempts.clone();
+    main.set_reconnect(move |_| made.set(made.get() + 1));
+    let fails = |client: subsonic::Client| {
+        attempts.set(0);
+        let queue = crate::player::QueueOf::Songs;
+        player.play(client, songs.clone(), 1, queue);
+        run_until(LONG, || player.failure().is_some() && !player.is_checking());
+        main.server_lost();
+        run_until(LONG, || !main.imp().checking.get());
+        (player.failure().unwrap_or_default(), attempts.get())
+    };
+    let password = fails(music.client());
+    let old_key = subsonic::Login::ApiKey("old-key".into());
+    let key = fails(subsonic::Client::new(&music.url, "anna", old_key));
+    player.reset();
+    window.destroy();
+    check(
+        password == ("The saved password no longer works".into(), 1),
+        format!("the password: {password:?}"),
+    )?;
+    check(
+        key.0 == "The saved API key no longer works",
+        format!("the key: {key:?}"),
+    )?;
+    let state = music.state.lock().expect("the server's state");
+    let mut mixed = state.requests.iter().filter(|request| {
+        request.contains("apiKey=") && request.contains("u=") || request.contains("password")
+    });
+    let mixed = mixed.next().cloned();
+    check(mixed.is_none(), format!("sent: {mixed:?}"))
 }
 
 fn a_failed_login_gives_the_keyboard_focus_back() -> Outcome {

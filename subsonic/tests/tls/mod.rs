@@ -199,6 +199,9 @@ struct Behaviour {
     other: bool,
     /// More than one request on a connection.
     keep: bool,
+    /// It takes no token, and an API key only if it has those.
+    no_tokens: bool,
+    api_keys: bool,
     /// The song every stream gives.
     sound: Arc<Vec<u8>>,
 }
@@ -279,6 +282,11 @@ impl Server {
         self.behaviour.lock().unwrap().other = true;
     }
 
+    pub fn take_no_tokens(&self, api_keys: bool) {
+        let mut behaviour = self.behaviour.lock().unwrap();
+        (behaviour.no_tokens, behaviour.api_keys) = (true, api_keys);
+    }
+
     pub fn keep_connections(&self) {
         self.behaviour.lock().unwrap().keep = true;
     }
@@ -292,10 +300,10 @@ impl Server {
     }
 
     /// Whether anything that came carries a login: the user name, the token
-    /// or its salt.
+    /// or its salt, an API key.
     pub fn got_a_login(&self) -> bool {
         self.requests().iter().any(|head| {
-            ["u=", "t=", "s=", "p="]
+            ["u=", "t=", "s=", "p=", "apiKey="]
                 .iter()
                 .any(|key| head.contains(&format!("?{key}")) || head.contains(&format!("&{key}")))
         })
@@ -324,7 +332,12 @@ fn answer(stream: &mut (impl Read + Write), behaviour: &Behaviour, requests: &Mu
     }
     let head = String::from_utf8_lossy(&head).into_owned();
     let target = head.split(' ').nth(1).unwrap_or("").to_owned();
-    let login = target.contains("?u=") || target.contains("&u=");
+    let token = target.contains("?u=") || target.contains("&u=");
+    let login = if behaviour.no_tokens {
+        behaviour.api_keys && target.contains("apiKey=")
+    } else {
+        token
+    };
     requests.lock().unwrap().push(head.clone());
     if let Some(to) = &behaviour.redirect {
         let _ = write!(
@@ -338,6 +351,21 @@ fn answer(stream: &mut (impl Read + Write), behaviour: &Behaviour, requests: &Mu
     }
     let (kind, body) = if behaviour.other {
         ("text/html", "<html>Another program</html>")
+    } else if behaviour.no_tokens && token {
+        (
+            "application/json",
+            r#"{"subsonic-response":{"status":"failed","version":"1.16.1","error":{"code":41,"message":"Token-based authentication not supported"}}}"#,
+        )
+    } else if behaviour.api_keys && target.starts_with("/rest/getOpenSubsonicExtensions") {
+        (
+            "application/json",
+            r#"{"subsonic-response":{"status":"ok","version":"1.16.1","openSubsonicExtensions":[{"name":"apiKeyAuthentication","versions":[1]}]}}"#,
+        )
+    } else if login && target.starts_with("/rest/tokenInfo") {
+        (
+            "application/json",
+            r#"{"subsonic-response":{"status":"ok","version":"1.16.1","tokenInfo":{"username":"anna"}}}"#,
+        )
     } else if login {
         (
             "application/json",

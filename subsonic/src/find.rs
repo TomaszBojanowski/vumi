@@ -3,7 +3,8 @@
 
 use crate::trust::Trust;
 use crate::{
-    API_VERSION, CLIENT_NAME, Client, Error, Result, address_of, http_client, unavailable,
+    API_VERSION, CLIENT_NAME, Client, Envelope, Error, Login, Response, Result, address_of,
+    http_client, unavailable,
 };
 
 /// How much of an answer is read: enough to know a Subsonic server by.
@@ -20,14 +21,42 @@ pub struct Server {
 
 impl Server {
     /// A client that logs in on the connection there is, without making another.
-    pub fn client(&self, user: &str, password: &str) -> Client {
-        Client::on(
-            self.http.clone(),
-            &self.address,
-            user,
-            password,
-            &self.trust,
-        )
+    pub fn client(&self, user: &str, login: impl Into<Login>) -> Client {
+        let http = self.http.clone();
+        Client::on(http, &self.address, user, login.into(), &self.trust)
+    }
+
+    /// Logs in, to see whether the server lets the account in. If it takes no
+    /// token, nothing of the login is sent again: the server is only asked
+    /// whether it takes an API key (Error::NeedsApiKey).
+    pub async fn log_in(&self, client: &Client) -> Result<Response> {
+        match client.ping().await {
+            Err(Error::LoginNotSupported)
+                if matches!(client.login, Login::Password(_)) && self.takes_api_keys().await? =>
+            {
+                Err(Error::NeedsApiKey)
+            }
+            answer => answer,
+        }
+    }
+
+    /// Asked without the login, as OpenSubsonic allows.
+    async fn takes_api_keys(&self) -> Result<bool> {
+        let url = without_login(&self.address, "getOpenSubsonicExtensions")?;
+        let answer = self.http.get(url).send().await;
+        let answer = match answer.and_then(reqwest::Response::error_for_status) {
+            Ok(answer) => answer.json::<Envelope>().await,
+            Err(e) => Err(e),
+        };
+        match answer.map_err(Error::from) {
+            Ok(Envelope { response }) => {
+                let extensions = response.open_subsonic_extensions.unwrap_or_default();
+                Ok(extensions.iter().any(|e| e.name == "apiKeyAuthentication"))
+            }
+            // A server without OpenSubsonic does not know the question.
+            Err(Error::BadResponse(_)) => Ok(false),
+            Err(e) => Err(e),
+        }
     }
 }
 
@@ -144,13 +173,17 @@ fn host(address: &str) -> Option<String> {
     Some(reqwest::Url::parse(address).ok()?.host_str()?.to_owned())
 }
 
+/// The URL of a question anyone may ask.
+fn without_login(address: &str, endpoint: &str) -> Result<reqwest::Url> {
+    let parameters = [("v", API_VERSION), ("c", CLIENT_NAME), ("f", "json")];
+    reqwest::Url::parse_with_params(&format!("{address}/rest/{endpoint}"), parameters)
+        .map_err(|e| Error::InvalidAddress(e.to_string()))
+}
+
 /// Asks for a ping without a login. None: a Subsonic server is there (it
 /// refuses, in its own words); else the address it sends to.
 async fn who_is_there(http: &reqwest::Client, address: &str) -> Result<Option<String>> {
-    let parameters = [("v", API_VERSION), ("c", CLIENT_NAME), ("f", "json")];
-    let url = reqwest::Url::parse_with_params(&format!("{address}/rest/ping"), parameters)
-        .map_err(|e| Error::InvalidAddress(e.to_string()))?;
-    let mut answer = http.get(url).send().await?;
+    let mut answer = http.get(without_login(address, "ping")?).send().await?;
     if answer.status().is_redirection() {
         let led_to = answer
             .headers()

@@ -148,11 +148,13 @@ pub(crate) async fn load(client: Option<subsonic::Client>, id: String) -> Option
                 eprintln!("Could not save cover {id}: {e}");
                 let _ = tokio::fs::remove_file(&temporary).await;
             }
-            Ok(Some(texture))
+            Ok::<_, subsonic::Error>(Some(texture))
         })
         .await;
     // Only this one: a cover missing for another reason is no reason to ask.
-    if let Ok(Err(e @ subsonic::Error::WrongCredentials)) = &result {
+    if let Ok(Err(e)) = &result
+        && e.is_refused_login()
+    {
         crate::reconnect::answer_failed(e);
     }
     let texture = result.ok().and_then(Result::ok).flatten();

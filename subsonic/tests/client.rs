@@ -1445,6 +1445,20 @@ mod errors {
     }
 
     #[tokio::test]
+    async fn a_login_the_server_does_not_take_is_reported_as_such() {
+        let (server, client) = start().await;
+        for code in [41, 42] {
+            endpoint("getAlbum")
+                .and(query_param("id", code.to_string()))
+                .respond_with(failed(code, "Token authentication not supported"))
+                .mount(&server)
+                .await;
+            let e = error(client.album(&code.to_string()).await);
+            assert!(matches!(e, Error::LoginNotSupported), "{code}: {e:?}");
+        }
+    }
+
+    #[tokio::test]
     async fn other_subsonic_errors_keep_their_code_and_message() {
         let cases = [
             (0, "A generic error"),
@@ -1453,7 +1467,6 @@ mod errors {
                 20,
                 "Incompatible Subsonic REST protocol version. Client must upgrade",
             ),
-            (41, "Token authentication not supported for LDAP users"),
             (50, "User is not authorized for the given operation"),
             (70, "Album not found"),
         ];
