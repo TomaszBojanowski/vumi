@@ -2,7 +2,8 @@
 //! that answers it: with AudioMuse-AI full lists, through Navidrome's metadata
 //! agents (Last.fm and the like) thinner ones, sometimes none. So a radio starts
 //! only with enough songs, the "Similar to …" shelf shows only with enough
-//! albums, and while the server gives none at all the features are hidden. That
+//! albums, and while the server gives none at all, or says it has no such call,
+//! the features are hidden. That
 //! is checked again after every sync: they come back by themselves (AudioMuse-AI
 //! installed later, say).
 
@@ -46,6 +47,16 @@ pub(crate) fn radio(seed: &str, found: &[subsonic::Song]) -> Radio {
 /// Whether the shelf shows with `albums` albums.
 pub(crate) fn shelf_shows(albums: usize) -> bool {
     albums >= MIN_SHELF
+}
+
+/// How many songs the server gave; None: it could not be asked. Ampache without
+/// a Last.fm key, and a server that does not know the call, say so in an error.
+fn given(answer: &subsonic::Result<Vec<subsonic::Song>>) -> Option<usize> {
+    match answer {
+        Ok(songs) => Some(songs.len()),
+        Err(subsonic::Error::Server { .. }) => Some(0),
+        Err(_) => None,
+    }
 }
 
 /// The server's answers to the probe, in order (Some(n): n songs, None: the
@@ -118,14 +129,12 @@ pub(crate) fn check(client: subsonic::Client, seeds: Vec<String>) {
             let found = crate::runtime()
                 .spawn(async move { request.similar_songs(&seed, PROBE_COUNT).await })
                 .await;
-            let answer = match found {
-                Ok(Ok(songs)) => Some(songs.len()),
-                Ok(Err(e)) => {
+            let answer = found.ok().and_then(|found| {
+                if let Err(e) = &found {
                     eprintln!("Could not check similar songs: {e}");
-                    None
                 }
-                Err(_) => None,
-            };
+                given(&found)
+            });
             answers.push(answer);
             if answer != Some(0) {
                 break;
@@ -179,6 +188,20 @@ mod tests {
         assert!(!shelf_shows(2));
         assert!(shelf_shows(3));
         assert!(shelf_shows(8));
+    }
+
+    #[test]
+    fn a_server_that_refuses_gives_none_and_a_broken_connection_says_nothing() {
+        let refused = subsonic::Error::Server {
+            code: 30,
+            message: "Server must upgrade".into(),
+        };
+        assert_eq!(given(&Err(refused)), Some(0));
+        let gone = subsonic::Error::Unreachable("timed out".into());
+        assert_eq!(given(&Err(gone)), None);
+        let proxy = subsonic::Error::Unavailable("HTTP 502".into());
+        assert_eq!(given(&Err(proxy)), None);
+        assert_eq!(given(&Ok(songs(&["a", "b"]))), Some(2));
     }
 
     #[test]
