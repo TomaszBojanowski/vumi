@@ -5,13 +5,11 @@ use adw::prelude::*;
 use adw::subclass::prelude::*;
 use gettextrs::gettext;
 use gtk::glib;
-use std::cell::{Cell, RefCell};
+use std::cell::{Cell, OnceCell, RefCell};
 
 use crate::album_card::AlbumCard;
-use crate::{about, covers, error_message, runtime};
-
-/// On each side of the name (artist_page.blp).
-const NAME_MARGIN: i32 = 12;
+use crate::tint_layer::TintLayer;
+use crate::{about, covers, error_message, runtime, tint};
 
 /// The size of a long name: that of Adwaita's title-2, next to title-1.
 const SMALLER_NAME: f64 = 136.0 / 181.0;
@@ -23,7 +21,13 @@ mod imp {
     #[template(file = "src/artist_page.blp")]
     pub struct ArtistPage {
         #[template_child]
+        pub toolbar: gtk::TemplateChild<adw::ToolbarView>,
+        /// The layer under the page in the colour of the photo.
+        pub backdrop: OnceCell<TintLayer>,
+        #[template_child]
         pub bar: gtk::TemplateChild<adw::HeaderBar>,
+        #[template_child]
+        pub header: gtk::TemplateChild<gtk::Box>,
         #[template_child]
         pub content: gtk::TemplateChild<gtk::Box>,
         #[template_child]
@@ -43,7 +47,7 @@ mod imp {
         #[template_child]
         pub albums: gtk::TemplateChild<gtk::FlowBox>,
         #[template_child]
-        pub albums_title: gtk::TemplateChild<gtk::Label>,
+        pub albums_section: gtk::TemplateChild<gtk::Box>,
         #[template_child]
         pub error_status: gtk::TemplateChild<adw::StatusPage>,
         /// The albums in the same order as the cards, to know which one was clicked.
@@ -132,6 +136,9 @@ impl ArtistPage {
         page.set_title(name);
         imp.name.set_label(name);
         crate::page_title::follow(&imp.bar, &imp.scroller, &*imp.content, &imp.name);
+        if let Some(backdrop) = TintLayer::under(&imp.toolbar.get()) {
+            let _ = imp.backdrop.set(backdrop);
+        }
         imp.avatar.set_text(Some(name));
         imp.client.replace(client.clone());
         imp.artist_id.replace(id.to_string());
@@ -178,7 +185,11 @@ impl ArtistPage {
             imp.name_check.set(false);
             // Without the attributes below: always at the usual size.
             let layout = imp.name.create_pango_layout(Some(&imp.name.text()));
-            layout.set_width((imp.albums.width() - 2 * NAME_MARGIN) * gtk::pango::SCALE);
+            let mut width = imp.header.width();
+            if imp.header.orientation() == gtk::Orientation::Horizontal {
+                width -= imp.avatar.size() + imp.header.spacing();
+            }
+            layout.set_width(width * gtk::pango::SCALE);
             layout.set_wrap(gtk::pango::WrapMode::WordChar);
             let smaller = gtk::pango::AttrList::new();
             if layout.line_count() > 2 {
@@ -235,8 +246,7 @@ impl ArtistPage {
     /// The albums give way to why they could not be fetched.
     fn show_error(&self, message: &str) {
         let imp = self.imp();
-        imp.albums_title.set_visible(false);
-        imp.albums.set_visible(false);
+        imp.albums_section.set_visible(false);
         // The description is markup; a server's message may hold "&" or "<".
         imp.error_status
             .set_description(Some(&glib::markup_escape_text(message)));
@@ -258,8 +268,7 @@ impl ArtistPage {
             .set_label(&crate::format::albums_text(albums.len() as u32));
 
         imp.error_status.set_visible(false);
-        imp.albums_title.set_visible(true);
-        imp.albums.set_visible(true);
+        imp.albums_section.set_visible(true);
         for (index, album) in (0..).zip(&albums) {
             let shown = imp.albums.child_at_index(index);
             let card = shown.and_then(|cell| cell.child()).and_downcast();
@@ -274,11 +283,21 @@ impl ArtistPage {
             imp.albums.remove(&cell);
         }
 
-        // The photo goes through the same disk cache as album covers.
-        if let Some(cover) = picture {
-            covers::load_for(&imp.avatar.get(), client, cover, |avatar, texture| {
-                if let Some(texture) = texture {
-                    avatar.set_custom_image(Some(&texture));
+        // The photo goes through the same disk cache as album covers, and gives the
+        // page its colour; without one the first album does.
+        let photo = picture.is_some();
+        let first = || albums.first().and_then(|album| album.cover_art.clone());
+        if let Some(cover) = picture.or_else(first) {
+            covers::load_for(self, client, cover, move |page, texture| {
+                let Some(texture) = texture else {
+                    return;
+                };
+                let imp = page.imp();
+                if photo {
+                    imp.avatar.set_custom_image(Some(&texture));
+                }
+                if let Some(backdrop) = imp.backdrop.get() {
+                    backdrop.set_page(tint::dominant_color(&texture));
                 }
             });
         }

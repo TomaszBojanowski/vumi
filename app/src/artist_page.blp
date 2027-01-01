@@ -4,130 +4,178 @@ using Adw 1;
 translation-domain "vumi";
 
 template $VumiArtistPage: Adw.NavigationPage {
-  child: Adw.ToolbarView {
-    [top]
-    Adw.HeaderBar bar {
-      // The name is below, in large letters (page_title.rs).
-      show-title: false;
-    }
+  // Lets the layout react to the page width (see the breakpoint at the end).
+  child: Adw.BreakpointBin {
+    width-request: 360;
+    height-request: 294;
 
-    content: ScrolledWindow scroller {
-      hscrollbar-policy: never;
+    child: Adw.ToolbarView toolbar {
+      [top]
+      Adw.HeaderBar bar {
+        // The name is below, in large letters (page_title.rs).
+        show-title: false;
+      }
 
-      child: Adw.Clamp {
-        maximum-size: 1100;
+      content: ScrolledWindow scroller {
+        hscrollbar-policy: never;
 
-        // No side margins here: the album grid uses the whole width, as the
-        // Albums grid does (two cards fit a 360 px window); the parts above
-        // and below keep 12 px each.
-        child: Box content {
-          orientation: vertical;
-          spacing: 24;
-          margin-top: 24;
-          margin-bottom: 24;
+        child: Adw.Clamp {
+          maximum-size: 1136;
 
-          Box {
+          // The covers stand 9 px inside the album grid: the parts above it keep
+          // as much, in line with them.
+          child: Box content {
             orientation: vertical;
-            spacing: 12;
-            halign: center;
-            margin-start: 12;
-            margin-end: 12;
+            spacing: 24;
+            margin-top: 24;
+            margin-bottom: 24;
+            margin-start: 18;
+            margin-end: 18;
 
-            // Initials until the photo arrives, or for good if there is none.
-            // Decoration: the name below is the page's title. (AdwAvatar
-            // would also say "Avatar of …", untranslated.)
-            Adw.Avatar avatar {
-              size: 160;
-              show-initials: true;
-              accessible-role: presentation;
+            Box header {
+              spacing: 24;
+              margin-start: 9;
+              margin-end: 9;
+
+              // Initials until the photo arrives, or for good if there is none.
+              // Decoration: the name is the page's title. (AdwAvatar would also
+              // say "Avatar of …", untranslated.)
+              Adw.Avatar avatar {
+                size: 200;
+                show-initials: true;
+                accessible-role: presentation;
+              }
+
+              Box info {
+                orientation: vertical;
+                spacing: 6;
+                valign: center;
+
+                // What the page is, small above the name.
+                Label kind {
+                  label: _("Artist");
+                  xalign: 0;
+
+                  styles [
+                    "caption-heading",
+                    "dim-label",
+                  ]
+                }
+
+                Label name {
+                  xalign: 0;
+                  wrap: true;
+                  wrap-mode: word_char;
+
+                  styles [
+                    "title-1",
+                    "album-title",
+                  ]
+                }
+
+                Label details {
+                  xalign: 0;
+
+                  styles [
+                    "dim-label",
+                  ]
+                }
+              }
             }
 
-            Label name {
-              wrap: true;
-              wrap-mode: word_char;
-              justify: center;
-
-              styles [
-                "title-1",
-              ]
-            }
-
-            Label details {
-              styles [
-                "dim-label",
-              ]
-            }
-          }
-
-          // "About": hidden until the server has a biography.
-          Box about {
-            margin-start: 12;
-            margin-end: 12;
-            orientation: vertical;
-            spacing: 6;
-            visible: false;
-
-            Label {
-              label: _("About");
-              xalign: 0;
-
-              styles [
-                "heading",
-              ]
-            }
-
-            Label about_text {
-              xalign: 0;
-              wrap: true;
-              lines: 4;
-              ellipsize: end;
-            }
-
-            Button about_more {
-              label: _("Show More");
-              halign: start;
+            // "About": hidden until the server has a biography.
+            Box about {
+              margin-start: 9;
+              margin-end: 9;
+              orientation: vertical;
+              spacing: 6;
               visible: false;
 
               styles [
-                "flat",
-                "in-line",
+                "card",
+                "album-about",
+              ]
+
+              Label {
+                label: _("About");
+                xalign: 0;
+
+                styles [
+                  "heading",
+                ]
+              }
+
+              Label about_text {
+                xalign: 0;
+                wrap: true;
+                lines: 4;
+                ellipsize: end;
+              }
+
+              Button about_more {
+                label: _("Show More");
+                halign: start;
+                visible: false;
+              }
+            }
+
+            Box albums_section {
+              orientation: vertical;
+              spacing: 12;
+
+              Label {
+                label: _("Albums");
+                xalign: 0;
+                margin-start: 9;
+                margin-end: 9;
+
+                styles [
+                  "title-4",
+                ]
+              }
+
+              // Few albums per artist, so a simple FlowBox is enough here.
+              FlowBox albums {
+                selection-mode: none;
+                homogeneous: true;
+                min-children-per-line: 2;
+                max-children-per-line: 8;
+                activate-on-single-click: true;
+              }
+            }
+
+            // Why the artist could not be shown (show_error).
+            Adw.StatusPage error_status {
+              icon-name: "network-offline-symbolic";
+              visible: false;
+              margin-start: 9;
+              margin-end: 9;
+
+              styles [
+                "compact",
               ]
             }
-          }
-
-          Label albums_title {
-            label: _("Albums");
-            xalign: 0;
-            margin-start: 12;
-            margin-end: 12;
-
-            styles [
-              "heading",
-            ]
-          }
-
-          // Few albums per artist, so a simple FlowBox is enough here.
-          FlowBox albums {
-            selection-mode: none;
-            homogeneous: true;
-            min-children-per-line: 2;
-            max-children-per-line: 8;
-            activate-on-single-click: true;
-          }
-
-          // Why the artist could not be shown (show_error).
-          Adw.StatusPage error_status {
-            icon-name: "network-offline-symbolic";
-            visible: false;
-            margin-start: 12;
-            margin-end: 12;
-
-            styles [
-              "compact",
-            ]
-          }
+          };
         };
       };
     };
+
+    // Narrow windows and phones: the photo above the text, everything centred. Two
+    // cards fit a 360 px window only without margins, as in Albums.
+    Adw.Breakpoint {
+      condition ("max-width: 600sp")
+
+      setters {
+        content.margin-start: 0;
+        content.margin-end: 0;
+        header.orientation: vertical;
+        avatar.halign: center;
+        info.halign: center;
+        kind.xalign: 0.5;
+        name.xalign: 0.5;
+        name.justify: center;
+        details.xalign: 0.5;
+      }
+    }
   };
 }
