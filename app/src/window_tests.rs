@@ -2927,7 +2927,9 @@ fn similar_albums_are_asked_for_again() -> Outcome {
     check(ready, "no similar songs")?;
     music.set(|state| state.down = |endpoint| endpoint == "getSimilarSongs");
     let account = music.client().server_key();
-    let songs = crate::library::load_album_songs(&account, "al").map_err(|e| e.to_string())?;
+    let mut songs = crate::library::load_album_songs(&account, "al").map_err(|e| e.to_string())?;
+    // Not the song played last: Start may have its similar albums already.
+    songs[0].id = "new".into();
     let player = crate::player::get();
     player.play(
         music.client(),
