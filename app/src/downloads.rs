@@ -752,8 +752,12 @@ async fn fetch_in(
         return Ok(());
     };
     receive(client, song, lower, &part).await?;
-    let (server, id) = (account.to_owned(), song.id.clone());
-    blocking(move || store::finish(&server, &id, &part, lower)).await
+    let (server, song) = (account.to_owned(), song.clone());
+    blocking(move || {
+        let lower = lower && quality::is_smaller(&song, part.file.metadata()?.len());
+        store::finish(&server, &song.id, &part, lower)
+    })
+    .await
 }
 
 async fn receive(
@@ -1217,6 +1221,24 @@ pub(crate) mod tests {
             remove(key("c"));
             run_until(LONG, || status(&key("c")).is_none());
         }
+        // The server sends the original, whatever it is asked for.
+        server.set_lower(Lower::Ready);
+        let account = client.server_key();
+        let songs = ["d1", "d2", "d3"].map(song);
+        let as_big = songs.clone().map(|song| subsonic::Song {
+            bit_rate: Some(129),
+            ..song
+        });
+        crate::library::save_songs(&account, &as_big).expect("the songs are not stored");
+        add(album("c", &["d3"]), false);
+        run_until(LONG, || is_here("c"));
+        match status(&key("c")) {
+            Some(Status::Here { lower: false, .. }) => {}
+            other => failures.push(format!("the original as lower quality: {other:?}")),
+        }
+        crate::library::save_songs(&account, &songs).expect("the songs are not stored");
+        remove(key("c"));
+        run_until(LONG, || status(&key("c")).is_none());
         let _ = crate::settings().set_boolean("lower-quality-downloads", false);
 
         server.set_paced(true);
