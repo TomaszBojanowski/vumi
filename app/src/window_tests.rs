@@ -104,6 +104,14 @@ const SCENARIOS: &[Scenario] = &[
         the_large_cover_is_sharp,
     ),
     (
+        "Play on a cover plays the album and follows the player",
+        play_on_a_cover_follows_the_player,
+    ),
+    (
+        "Ctrl+Enter plays the album the keyboard is on, Enter opens it",
+        the_keyboard_plays_a_cover,
+    ),
+    (
         "a closed queue leaves the content as it is in a narrower window",
         a_closed_queue_leaves_the_content_as_it_is,
     ),
@@ -713,7 +721,7 @@ fn answer(mut stream: TcpStream, state: &Mutex<State>) {
         let cover = with_covers.then(|| format!(r#","coverArt":"{id}""#));
         let cover = cover.unwrap_or_default();
         format!(
-            r#""id":"{id}","name":"Album {id}","artist":"Artist","artistId":"ar","year":{},"songCount":2{genre}{cover}"#,
+            r#""id":"{id}","name":"Album {id}","artist":"Artist","artistId":"ar","year":{},"created":"2026-01-01T00:00:00Z","songCount":2{genre}{cover}"#,
             if id == "al" { 2001 } else { 2003 }
         )
     };
@@ -1330,6 +1338,148 @@ fn the_large_cover_is_sharp() -> Outcome {
         small == (500, 500),
         format!("a small picture is blown up: {small:?}"),
     )
+}
+
+/// The card of the album `id` on screen.
+fn card_of(root: &impl IsA<gtk::Widget>, id: &str) -> Result<AlbumCard, String> {
+    let on_screen = |widget: &gtk::Widget| {
+        let card = widget.downcast_ref::<AlbumCard>();
+        widget.is_mapped() && card.is_some_and(|card| card.shows_album(id))
+    };
+    run_until(LONG, || !all(root, &on_screen).is_empty());
+    let card = all(root, &on_screen).pop().and_downcast::<AlbumCard>();
+    card.ok_or_else(|| format!("no card of {id}"))
+}
+
+/// The button on the cover of `card`, where it shows, by its tooltip.
+fn on_cover(card: &AlbumCard) -> Option<(gtk::Button, String)> {
+    let shown =
+        |widget: &gtk::Widget| widget.has_css_class("cover-play") && widget.has_css_class("shown");
+    let button = all(card, &shown).pop().and_downcast::<gtk::Button>()?;
+    let text = button.tooltip_text().unwrap_or_default().into();
+    Some((button, text))
+}
+
+fn play_on_a_cover_follows_the_player() -> Outcome {
+    let music = Music::start(&[]);
+    let (window, main) = synced_view(&music)?;
+    crate::cover_play::watch(&window);
+    let player = crate::player::get();
+    let says = |card: &AlbumCard, text: &str| {
+        run_until(LONG, || {
+            on_cover(card).is_some_and(|(_, shown)| shown == text)
+        });
+        let shown = on_cover(card).map(|(_, shown)| shown);
+        check(
+            shown.as_deref() == Some(text),
+            format!("{shown:?}, not {text}"),
+        )
+    };
+    let pointed_at = |card: &AlbumCard| -> Result<gtk::Button, String> {
+        // GTK tells of the pointer by this signal.
+        let controllers = card.observe_controllers();
+        let mut controllers = controllers.iter::<glib::Object>().flatten();
+        let pointer = controllers.find_map(|c| c.downcast::<gtk::EventControllerMotion>().ok());
+        pointer
+            .ok_or("no pointer")?
+            .emit_by_name::<()>("enter", &[&1.0, &1.0]);
+        Ok(on_cover(card).ok_or("no Play under the pointer")?.0)
+    };
+    let in_album = |id: &str| {
+        run_until(LONG, || {
+            let song = player.current();
+            player.is_playing() && song.is_some_and(|song| song.album_id.as_deref() == Some(id))
+        })
+    };
+
+    for section in ["library", "start"] {
+        main.imp().views.set_visible_child_name(section);
+        let root = main.imp().views.visible_child().ok_or("no section")?;
+        let (first, second) = (card_of(&root, "al")?, card_of(&root, "al2")?);
+        // A click on Play must not be taken by what is around the card.
+        let cell = first.parent().ok_or("a card alone")?;
+        let controllers = cell.observe_controllers();
+        let taken = controllers.iter::<glib::Object>().flatten().any(|c| {
+            c.downcast::<gtk::GestureClick>()
+                .is_ok_and(|click| click.propagation_phase() == gtk::PropagationPhase::Capture)
+        });
+        check(!taken, format!("{section}: the card takes the click first"))?;
+        check(
+            on_cover(&first).is_none(),
+            format!("{section}: Play before the pointer"),
+        )?;
+        let play = pointed_at(&first)?;
+        pointed_at(&second)?;
+        says(&first, "Play")?;
+        play.emit_clicked();
+        check(
+            in_album("al"),
+            format!("{section}: the album does not play"),
+        )?;
+        says(&first, "Pause").map_err(|e| format!("{section}, playing: {e}"))?;
+        says(&second, "Play")?;
+        // Something else pauses it and goes on, and changes the music.
+        player.toggle_pause();
+        says(&first, "Play").map_err(|e| format!("{section}, paused: {e}"))?;
+        player.toggle_pause();
+        says(&first, "Pause").map_err(|e| format!("{section}, going on: {e}"))?;
+        play.emit_clicked();
+        says(&first, "Play").map_err(|e| format!("{section}, paused here: {e}"))?;
+        pointed_at(&second)?.emit_clicked();
+        check(
+            in_album("al2"),
+            format!("{section}: the other does not play"),
+        )?;
+        says(&first, "Play")?;
+        says(&second, "Pause")?;
+        let here = main.imp().library_nav.navigation_stack().n_items();
+        check(here == 1, format!("{section}: an album page opened"))?;
+        player.reset();
+        says(&second, "Play").map_err(|e| format!("{section}, no music: {e}"))?;
+    }
+    window.destroy();
+    Ok(())
+}
+
+fn the_keyboard_plays_a_cover() -> Outcome {
+    let music = Music::start(&[]);
+    let (window, main) = synced_view(&music)?;
+    crate::cover_play::watch(&window);
+    let player = crate::player::get();
+    for section in ["library", "start"] {
+        main.imp().views.set_visible_child_name(section);
+        let root = main.imp().views.visible_child().ok_or("no section")?;
+        let card = card_of(&root, "al2")?;
+        let cell = card.parent().ok_or("a card alone")?;
+        tab_to(&window, &cell).or_else(|_| {
+            // Within a grid the arrows move on.
+            press(gdk::Key::Right);
+            check(cell.has_focus(), format!("{section}: {:?}", focus(&window)))
+        })?;
+        check(
+            on_cover(&card).is_some(),
+            format!("{section}: no Play with the keyboard"),
+        )?;
+        crate::cover_play::play_focused(&window);
+        let plays = run_until(LONG, || {
+            player.is_playing() && player.current().is_some_and(|song| song.id == "t1")
+        });
+        check(plays, format!("{section}: it does not play"))?;
+        press(gdk::Key::Return);
+        let nav = cell
+            .ancestor(adw::NavigationView::static_type())
+            .and_downcast::<adw::NavigationView>()
+            .ok_or("no navigation")?;
+        let opened = run_until(LONG, || {
+            let page = nav.visible_page();
+            page.is_some_and(|page| page.is::<crate::album_page::AlbumPage>())
+        });
+        check(opened, format!("{section}: Enter does not open the album"))?;
+        nav.pop();
+        player.reset();
+    }
+    window.destroy();
+    Ok(())
 }
 
 fn a_closed_queue_leaves_the_content_as_it_is() -> Outcome {

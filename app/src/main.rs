@@ -9,6 +9,7 @@ mod background;
 mod certificate;
 mod continue_tile;
 mod cover_image;
+mod cover_play;
 mod covers;
 mod dates;
 mod download_button;
@@ -246,6 +247,7 @@ fn build_ui(app: &adw::Application) {
     keep_window_size(app, &window);
 
     add_window_actions(app, &window, &main);
+    cover_play::watch(&window);
     add_playback_actions(app, &main, &toasts);
     add_logout(app, &nav, &login_page, &main);
     keep_playing_when_closed(app, &window);
@@ -403,6 +405,17 @@ fn add_window_actions(app: &adw::Application, window: &adw::ApplicationWindow, m
     });
     window.add_action(&search);
     app.set_accels_for_action("win.search", &["<Control>f"]);
+
+    // Ctrl+Enter on an album's card: what Play on its cover does.
+    let play_album = gtk::gio::SimpleAction::new("play-album", None);
+    let window_weak = window.downgrade();
+    play_album.connect_activate(move |_, _| {
+        if let Some(window) = window_weak.upgrade() {
+            cover_play::play_focused(&window);
+        }
+    });
+    window.add_action(&play_album);
+    app.set_accels_for_action("win.play-album", &["<Control>Return", "<Control>KP_Enter"]);
 
     // From GNOME Shell's search: a result, or the search itself.
     let open_result = gtk::gio::SimpleAction::new("open-result", Some(glib::VariantTy::STRING));
@@ -1231,6 +1244,7 @@ fn show_shortcuts(parent: &impl gtk::prelude::IsA<gtk::Widget>) {
                 (gettext("Play or Pause"), "app.play-pause"),
                 (gettext("Previous Song"), "app.previous"),
                 (gettext("Next Song"), "app.next"),
+                (gettext("Play Album"), "win.play-album"),
                 (gettext("Change Repeat Mode"), "app.change-repeat"),
             ],
         ),

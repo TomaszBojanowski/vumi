@@ -46,6 +46,16 @@ fn album_button(album: &Arc<subsonic::Album>, client: Option<subsonic::Client>) 
         .child(&card)
         .css_classes(["flat", "shelf-card"])
         .build();
+    // A button takes a click before what is in it: Play on the cover first.
+    for click in button
+        .observe_controllers()
+        .iter::<glib::Object>()
+        .flatten()
+    {
+        if let Ok(click) = click.downcast::<gtk::GestureClick>() {
+            click.set_propagation_phase(gtk::PropagationPhase::Bubble);
+        }
+    }
 
     let album = Arc::clone(album);
     button.connect_clicked(move |button| {

@@ -6,7 +6,7 @@ use gtk::glib;
 use gtk::prelude::*;
 use std::cell::RefCell;
 
-use crate::covers;
+use crate::{cover_play, covers};
 
 mod imp {
     use super::*;
@@ -24,6 +24,10 @@ mod imp {
         pub artist: gtk::TemplateChild<gtk::Label>,
         /// Which cover this card shows or is waiting for right now.
         pub cover_id: RefCell<Option<String>>,
+        pub album_id: RefCell<Option<String>>,
+        #[template_child]
+        pub layers: gtk::TemplateChild<gtk::Overlay>,
+        pub play: cover_play::CoverPlay,
     }
 
     #[glib::object_subclass]
@@ -55,6 +59,7 @@ mod imp {
             // description of the cell or button around the card, the title a
             // second time.
             let card = self.obj();
+            cover_play::add_to(&card);
             card.set_has_tooltip(true);
             card.connect_query_tooltip(|card, _, _, _, tooltip| {
                 let title = card.imp().title.label();
@@ -85,9 +90,19 @@ impl AlbumCard {
         self.imp().cover_frame.set_grows(grows);
     }
 
+    pub(crate) fn album_id(&self) -> Option<String> {
+        self.imp().album_id.borrow().clone()
+    }
+
+    pub(crate) fn shows_album(&self, id: &str) -> bool {
+        self.imp().album_id.borrow().as_deref() == Some(id)
+    }
+
     /// `client` is None until the app is connected; cached covers load anyway.
     pub(crate) fn set_album(&self, album: &subsonic::Album, client: Option<subsonic::Client>) {
         let imp = self.imp();
+        imp.album_id.replace(Some(album.id.clone()));
+        cover_play::show(self);
         imp.title.set_label(&album.name);
         let artist = album.artist.as_deref().unwrap_or("");
         imp.artist.set_label(artist);
