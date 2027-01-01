@@ -1172,6 +1172,7 @@ impl Player {
                 let begun = self.switched_to.lock().ok().and_then(|mut s| s.take());
                 if let Some(id) = begun {
                     self.advance_gapless(&id);
+                    self.tell_metered();
                 }
             }
             // The new track is ready: a pending seek (resuming) takes effect now.
@@ -1180,6 +1181,7 @@ impl Player {
             // played albums takes the album now, still with the second the
             // seek is going to).
             gst::MessageView::AsyncDone(..) => {
+                self.tell_metered();
                 // A jump by hand has landed too.
                 self.jumped_from.set(None);
                 let landed = self.jumping_to.take().is_some();
@@ -1288,18 +1290,29 @@ struct Listen {
 }
 
 impl Player {
+    /// Once the stream is there: says that it is of lower quality because the network
+    /// is metered. A server set up to make no smaller files sends the original.
+    fn tell_metered(&self) {
+        let Some(song) = self.current() else {
+            return;
+        };
+        let source = self.playbin.property::<Option<gst::Element>>("source");
+        let size = source.and_then(|source| source.query_duration::<gst::format::Bytes>());
+        if self.is_lower("current-uri")
+            && crate::quality::lowered_by_metered(&song)
+            && size.is_none_or(|size| crate::quality::is_smaller(&song, *size))
+            && !self.told_metered.replace(true)
+        {
+            self.tell(&gettext("Lower quality to save data"));
+        }
+    }
+
     /// A new track has begun: the server shows it as playing now, and the
     /// listen timer counts from zero towards a finished listen.
     fn begin_listen(&self) {
         let Some(song) = self.current() else {
             return;
         };
-        if crate::quality::lowered_by_metered(&song)
-            && crate::downloads::file(&song.id).is_none()
-            && !self.told_metered.replace(true)
-        {
-            self.tell(&gettext("Lower quality to save data"));
-        }
         // Play after a failed stream: the same listen goes on. What was played
         // still counts, and a listen already submitted is not submitted again;
         // the server hears the track is playing once more.
@@ -3145,9 +3158,27 @@ pub(crate) mod tests {
             ));
         }
 
-        // Metered: lower from the next track on, and said once.
+        // Metered, and the server sends the original all the same: nothing is said.
         server.set_lower(Lower::Ready);
         let _ = settings.set_boolean("lower-quality-streaming", false);
+        crate::quality::set_metered(true);
+        let original = subsonic::Song {
+            bit_rate: Some(129),
+            duration: Some(60),
+            ..songs(&["q12"]).remove(0)
+        };
+        player.play(client.clone(), vec![original].into(), 0, QueueOf::Songs);
+        let played = plays_from(0.2);
+        crate::quality::set_metered(false);
+        if !played || asked("q12") != [true] || !told.borrow().is_empty() {
+            failures.push(format!(
+                "metered, an original: played {played}, asked {:?}, told {:?}",
+                asked("q12"),
+                told.borrow()
+            ));
+        }
+
+        // Metered: lower from the next track on, and said once.
         start(&["q7", "q8", "q9"], 0.0);
         let before = plays_from(0.2);
         crate::quality::set_metered(true);
