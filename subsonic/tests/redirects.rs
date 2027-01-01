@@ -40,6 +40,12 @@ async fn a_redirect_never_takes_the_login_from_https_to_http() {
     client.ping().await.expect("https to https");
     let stream = client.stream_url("s", None, 0).unwrap();
     assert!(stream.as_str().starts_with(&other.url("https")), "{stream}");
+    let referer = |head: &String| head.to_ascii_lowercase().contains("referer:");
+    assert!(
+        !other.requests().iter().any(referer),
+        "{:?}",
+        other.requests()
+    );
     plain.redirect_to(&other.url("https"));
     let client = Client::new(&plain.url("http"), "user", "password");
     client.ping().await.expect("http to https");
