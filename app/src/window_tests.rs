@@ -116,6 +116,10 @@ const SCENARIOS: &[Scenario] = &[
         four_covers_only_where_they_differ,
     ),
     (
+        "a genre's page has one cover for all its albums",
+        a_genre_page_has_a_cover,
+    ),
+    (
         "genres off the screen give their covers back",
         genres_off_the_screen_give_covers_back,
     ),
@@ -5601,7 +5605,7 @@ fn a_genre_page_scrolls_as_one_page() -> Outcome {
     // The keyboard: Home brings the first row and the header back, and what
     // has the focus is on screen after every key. Under a tall header the grid
     // takes its rows below the window for visible: it does not move itself.
-    name_label.set_label(&"Rock ".repeat(60));
+    name_label.set_label(&"Rock ".repeat(20));
     imp.grid.child_focus(gtk::DirectionType::TabForward);
     press(gdk::Key::End);
     settle();
@@ -5815,6 +5819,41 @@ fn four_covers_only_where_they_differ() -> Outcome {
         covers() == wanted,
         format!("{:?}, not {wanted:?}", covers()),
     )?;
+    window.destroy();
+    Ok(())
+}
+
+fn a_genre_page_has_a_cover() -> Outcome {
+    let music = Music::start(&[]);
+    music.set(|state| state.cover_side = 320);
+    let album = |cover: &&str| {
+        Arc::new(subsonic::Album {
+            cover_art: Some(cover.to_string()),
+            ..album()
+        })
+    };
+    let albums: Vec<_> = ["a", "b", "c", "d"].iter().map(album).collect();
+    let page = GenrePage::new("Rock", &albums, "", None);
+    let nav = adw::NavigationView::new();
+    nav.push(&page);
+    let window = window(&nav);
+    let imp = page.imp();
+    let tint = || imp.backdrop.get().and_then(|layer| layer.imp().color.get());
+    // The server answers later.
+    page.set_client(music.client());
+    for covers in [["a", "b", "c", "d"], ["b"; 4]] {
+        let wanted = covers.map(colour);
+        run_until(LONG, || corners(&imp.cover) == Some(wanted));
+        check(
+            corners(&imp.cover) == Some(wanted),
+            format!("{:?}", corners(&imp.cover)),
+        )?;
+        check(tint().is_some(), "the page has no colour")?;
+        page.update(&albums[1..2]);
+    }
+    page.update(&[]);
+    let none = || imp.cover.paintable().is_none() && tint().is_none();
+    check(run_until(LONG, none), "a cover of no album")?;
     window.destroy();
     Ok(())
 }

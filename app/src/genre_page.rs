@@ -1,4 +1,5 @@
-//! Genre page: the name, how much music there is, Shuffle, and the albums.
+//! Genre page: a cover for all its albums, the name, how much music there is,
+//! Shuffle, and the albums.
 //! The layout lives in genre_page.blp; this file only holds the behaviour.
 
 use adw::prelude::*;
@@ -10,7 +11,11 @@ use std::sync::Arc;
 
 use crate::album_card::AlbumCard;
 use crate::main_view::MainView;
-use crate::{downloads, format, library, list_fill, page_title, random_songs, runtime};
+use crate::tint_layer::TintLayer;
+use crate::{
+    covers, downloads, format, library, list_fill, page_title, random_songs, runtime, tiled_cover,
+    tint,
+};
 
 mod imp {
     use super::*;
@@ -20,6 +25,14 @@ mod imp {
     pub struct GenrePage {
         #[template_child]
         pub bar: gtk::TemplateChild<adw::HeaderBar>,
+        #[template_child]
+        pub toolbar: gtk::TemplateChild<adw::ToolbarView>,
+        #[template_child]
+        pub cover: gtk::TemplateChild<gtk::Picture>,
+        /// What the cover is made of.
+        pub covers: RefCell<Vec<String>>,
+        /// The layer under the page in the colour of its cover.
+        pub backdrop: OnceCell<TintLayer>,
         #[template_child]
         pub scroller: gtk::TemplateChild<gtk::ScrolledWindow>,
         #[template_child]
@@ -51,6 +64,7 @@ mod imp {
         fn class_init(klass: &mut Self::Class) {
             // The template uses it.
             crate::headed_grid::HeadedGrid::static_type();
+            crate::cover_image::Square::static_type();
             klass.bind_template();
         }
 
@@ -83,6 +97,9 @@ impl GenrePage {
         page.set_title(name);
         imp.name.set_label(name);
         page_title::follow(&imp.bar, &imp.scroller, &*imp.header, &imp.name);
+        if let Some(backdrop) = TintLayer::under(&imp.toolbar.get()) {
+            let _ = imp.backdrop.set(backdrop);
+        }
         imp.server.replace(server.to_owned());
         imp.client.replace(client);
         page.setup_grid();
@@ -154,6 +171,23 @@ impl GenrePage {
             card.retry_cover(client.clone());
         }
         self.imp().client.replace(Some(client));
+        self.load_cover();
+    }
+
+    fn load_cover(&self) {
+        let imp = self.imp();
+        let (ids, client) = (imp.covers.borrow().clone(), imp.client.borrow().clone());
+        let side = tiled_cover::pixels(self, tiled_cover::PAGE);
+        tiled_cover::load_for(self, client, ids.clone(), side, move |page, texture| {
+            let imp = page.imp();
+            if *imp.covers.borrow() != ids {
+                return;
+            }
+            covers::show(&imp.cover, texture.as_ref());
+            if let Some(backdrop) = imp.backdrop.get() {
+                backdrop.set_page(texture.as_ref().and_then(tint::dominant_color));
+            }
+        });
     }
 
     /// Shows the genre as the library has it now.
@@ -168,6 +202,10 @@ impl GenrePage {
                     .collect();
                 store.splice(0, store.n_items(), &objects);
             }
+        }
+        let covers = crate::genres::covers_of(albums);
+        if self.imp().covers.replace(covers.clone()) != covers {
+            self.load_cover();
         }
         self.show_details();
         let (server, name) = (self.imp().server.borrow().clone(), self.genre());
