@@ -1,64 +1,80 @@
 using Gtk 4.0;
 
+// As an album's card, with one cover for all its albums
+// (tiled_cover.rs); the two edges above say it holds more than one thing.
 template $VumiGenreCard: Box {
-  spacing: 16;
-
-  styles [
-    "card",
-    "genre-card",
-  ]
-
-  // The cover lies over an icon, which gives its place the size.
-  Overlay {
-    overflow: hidden;
-    valign: center;
-
-    styles [
-      "playlist-cover",
-    ]
-
-    child: Image {
-      pixel-size: 64;
-      icon-name: "audio-x-generic-symbolic";
-      accessible-role: presentation;
-    };
-
-    [overlay]
-    $VumiCoverImage cover {}
-  }
+  orientation: vertical;
+  spacing: 6;
+  margin-top: 6;
+  margin-bottom: 6;
+  margin-start: 6;
+  margin-end: 6;
 
   Box {
     orientation: vertical;
-    spacing: 4;
-    hexpand: true;
-    valign: center;
 
-    // One line: every card is as tall (MainView::scroll_to_card).
-    Label name {
-      xalign: 0;
-      ellipsize: end;
-
+    Box {
       styles [
-        "title-4",
+        "pile-edge",
+        "far",
       ]
     }
 
-    Label albums {
-      xalign: 0;
-      ellipsize: end;
-
+    Box {
       styles [
-        "dim-label",
+        "pile-edge",
       ]
+    }
+
+    $VumiSquare cover_frame {
+      width-request: 160;
+      height-request: 160;
+
+      child: Overlay {
+        overflow: hidden;
+
+        styles [
+          "card",
+        ]
+
+        child: Image {
+          icon-name: "vumi-tag-symbolic";
+          pixel-size: 64;
+          accessible-role: presentation;
+
+          styles [
+            "dim-label",
+          ]
+        };
+
+        [overlay]
+        Picture cover {
+          content-fit: cover;
+          accessible-role: presentation;
+        }
+      };
     }
   }
 
-  Image {
-    icon-name: "go-next-symbolic";
-    accessible-role: presentation;
+  // One line: every card is as tall (MainView::scroll_to_card).
+  Label name {
+    xalign: 0;
+    ellipsize: end;
+    max-width-chars: 1;
+
+    styles [
+      "heading",
+    ]
+  }
+
+  Label albums {
+    xalign: 0;
+    ellipsize: end;
+    max-width-chars: 1;
 
     styles [
       "dim-label",
+      "caption",
     ]
   }
 }

@@ -57,6 +57,7 @@ mod song_menu;
 mod song_row;
 mod start_page;
 mod steady_bin;
+mod tiled_cover;
 mod tint;
 mod tint_layer;
 mod tuner;
@@ -155,7 +156,15 @@ fn settings() -> gio::Settings {
 /// One shared tokio runtime for all network work, off the GTK main thread.
 fn runtime() -> &'static Runtime {
     static RUNTIME: OnceLock<Runtime> = OnceLock::new();
-    RUNTIME.get_or_init(|| Runtime::new().expect("failed to start tokio runtime"))
+    RUNTIME.get_or_init(|| {
+        // Every thread that decodes covers holds on to some memory: with one for
+        // each cover of a full grid that came to 20 MB.
+        tokio::runtime::Builder::new_multi_thread()
+            .enable_all()
+            .max_blocking_threads(8)
+            .build()
+            .expect("failed to start tokio runtime")
+    })
 }
 
 fn build_ui(app: &adw::Application) {

@@ -334,7 +334,7 @@ template $VumiMainView: Adw.NavigationPage {
                     // A button per first letter, where there are many genres; it
                     // scrolls the grid there.
                     Adw.Clamp {
-                      maximum-size: 760;
+                      maximum-size: 1200;
 
                       child: Adw.WrapBox genres_letters {
                         child-spacing: 2;
@@ -357,12 +357,12 @@ template $VumiMainView: Adw.NavigationPage {
                       // Scrollable itself, so the grid inside still knows
                       // what is on screen.
                       child: Adw.ClampScrollable {
-                        maximum-size: 760;
+                        maximum-size: 1200;
 
                         // Only visible cards exist; they are reused while scrolling.
                         child: GridView genres_grid {
-                          min-columns: 1;
-                          max-columns: 2;
+                          min-columns: 2;
+                          max-columns: 6;
                           single-click-activate: true;
 
                           styles [
