@@ -332,6 +332,15 @@ button.artists-letter {
   min-height: 46px;
 }
 
+/* In line with the cover and the labels; the round buttons by their icons. */
+.now-playing-card .player-position {
+  margin: 0 12px;
+}
+
+.now-playing-card .player-buttons {
+  margin: 0 4px 10px;
+}
+
 /* Compact now-playing bar under the content on narrow windows. */
 .mini-player {
   padding: 8px 8px 8px 12px;
