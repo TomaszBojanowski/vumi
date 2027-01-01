@@ -29,14 +29,18 @@ pub(crate) fn candidates(covers: impl IntoIterator<Item = String>) -> Vec<String
     found
 }
 
-/// How many pixels a cover `side` wide takes on the screen of `widget`, rounded
-/// up: a grid changes the width of its cards with every pixel of the window.
+/// The side of the cover at the top of a page, as an album's (album_page.blp).
+pub(crate) const PAGE: i32 = 240;
+
+/// How many pixels a cover `side` wide takes on the screen of `widget` (not shown
+/// yet: on the finest screen), rounded up: a grid changes the width of its cards
+/// with every pixel of the window.
 pub(crate) fn pixels(widget: &impl IsA<gtk::Widget>, side: i32) -> usize {
     const STEP: f64 = 40.0;
     let scale = widget
         .native()
         .and_then(|native| native.surface())
-        .map_or(1.0, |surface| surface.scale());
+        .map_or_else(covers::screen_scale, |surface| surface.scale());
     ((f64::from(side) * scale / STEP).ceil() * STEP) as usize
 }
 

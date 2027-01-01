@@ -23,19 +23,24 @@ fn size() -> u32 {
     SIZE.load(Ordering::Relaxed)
 }
 
+/// The largest scale among the screens. Main thread only.
+pub(crate) fn screen_scale() -> f64 {
+    let monitors = gdk::Display::default().map(|display| display.monitors());
+    monitors
+        .iter()
+        .flat_map(|monitors| monitors.iter::<gdk::Monitor>().flatten())
+        .map(|monitor| monitor.scale())
+        .fold(1.0, f64::max)
+}
+
 /// Picks the size by the largest scale among the screens. Main thread only.
 pub(crate) fn update_size() {
-    let Some(display) = gdk::Display::default() else {
-        return;
-    };
-    let scale = display
-        .monitors()
-        .iter::<gdk::Monitor>()
-        .flatten()
-        .map(|monitor| monitor.scale())
-        .fold(1.0, f64::max);
     SIZE.store(
-        if 256.0 * scale > 320.0 { 640 } else { 320 },
+        if 256.0 * screen_scale() > 320.0 {
+            640
+        } else {
+            320
+        },
         Ordering::Relaxed,
     );
 }

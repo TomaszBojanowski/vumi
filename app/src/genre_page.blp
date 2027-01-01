@@ -4,72 +4,157 @@ using Adw 1;
 translation-domain "vumi";
 
 template $VumiGenrePage: Adw.NavigationPage {
-  child: Adw.ToolbarView {
-    [top]
-    Adw.HeaderBar bar {
-      // The name is below, in large letters (page_title.rs).
-      show-title: false;
-    }
+  // Lets the layout react to the page width (see the breakpoint at the end).
+  child: Adw.BreakpointBin {
+    width-request: 360;
+    height-request: 294;
 
-    content: ScrolledWindow scroller {
-      hscrollbar-policy: never;
+    child: Adw.ToolbarView toolbar {
+      [top]
+      Adw.HeaderBar bar {
+        // The name is below, in large letters (page_title.rs).
+        show-title: false;
+      }
 
-      child: $VumiHeadedGrid {
-        Box header {
-          orientation: vertical;
-          spacing: 12;
-          margin-top: 24;
-          margin-bottom: 24;
-          margin-start: 12;
-          margin-end: 12;
+      content: ScrolledWindow scroller {
+        hscrollbar-policy: never;
 
-          Label name {
-            wrap: true;
-            wrap-mode: word_char;
-            justify: center;
+        // Scrollable itself, so the grid inside still knows what is on screen.
+        child: Adw.ClampScrollable {
+          maximum-size: 1136;
 
-            styles [
-              "title-1",
-            ]
-          }
+          child: $VumiHeadedGrid {
+            // In line with the covers below, which stand 9 px inside the grid.
+            Box header {
+              spacing: 24;
+              margin-top: 24;
+              margin-bottom: 18;
+              margin-start: 27;
+              margin-end: 27;
 
-          Label details {
-            wrap: true;
-            justify: center;
+              $VumiSquare cover_frame {
+                width-request: 240;
+                height-request: 240;
+                valign: start;
 
-            styles [
-              "dim-label",
-            ]
-          }
+                child: Overlay {
+                  overflow: hidden;
 
-          Button shuffle_button {
-            halign: center;
-            sensitive: false;
+                  styles [
+                    "card",
+                    "album-cover",
+                  ]
 
-            styles [
-              "pill",
-              "suggested-action",
-            ]
+                  child: Image {
+                    icon-name: "vumi-tag-symbolic";
+                    pixel-size: 80;
 
-            child: Adw.ButtonContent {
-              icon-name: "media-playlist-shuffle-symbolic";
-              label: _("Shuffle");
-            };
-          }
-        }
+                    styles [
+                      "dim-label",
+                    ]
+                  };
 
-        // Only visible cards exist; they are reused while scrolling.
-        GridView grid {
-          min-columns: 2;
-          max-columns: 12;
-          single-click-activate: true;
+                  [overlay]
+                  Picture cover {
+                    content-fit: cover;
+                  }
+                };
+              }
 
-          styles [
-            "library-grid",
-            "genre-albums",
-          ]
-        }
+              Box info {
+                orientation: vertical;
+                spacing: 6;
+                valign: center;
+
+                // What the page is, small above the name.
+                Label kind {
+                  label: _("Genre");
+                  xalign: 0;
+
+                  styles [
+                    "caption-heading",
+                    "dim-label",
+                  ]
+                }
+
+                Label name {
+                  xalign: 0;
+                  wrap: true;
+                  wrap-mode: word_char;
+
+                  styles [
+                    "title-1",
+                    "album-title",
+                  ]
+                }
+
+                Label details {
+                  xalign: 0;
+                  wrap: true;
+                  wrap-mode: word_char;
+
+                  styles [
+                    "dim-label",
+                  ]
+                }
+
+                Button shuffle_button {
+                  halign: start;
+                  margin-top: 6;
+                  sensitive: false;
+
+                  styles [
+                    "pill",
+                    "suggested-action",
+                    "album-pill",
+                  ]
+
+                  child: Adw.ButtonContent {
+                    icon-name: "media-playlist-shuffle-symbolic";
+                    label: _("Shuffle");
+                  };
+                }
+              }
+            }
+
+            // Only visible cards exist; they are reused while scrolling.
+            GridView grid {
+              margin-start: 18;
+              margin-end: 18;
+              min-columns: 2;
+              max-columns: 12;
+              single-click-activate: true;
+
+              styles [
+                "library-grid",
+                "genre-albums",
+              ]
+            }
+          };
+        };
       };
     };
+
+    // As on album pages: the cover above the text, everything centred. Two
+    // cards fit a 360 px window only without margins, as in Albums.
+    Adw.Breakpoint {
+      condition ("max-width: 600sp")
+
+      setters {
+        grid.margin-start: 0;
+        grid.margin-end: 0;
+        header.margin-start: 18;
+        header.margin-end: 18;
+        header.orientation: vertical;
+        cover_frame.halign: center;
+        info.halign: center;
+        kind.xalign: 0.5;
+        name.xalign: 0.5;
+        name.justify: center;
+        details.xalign: 0.5;
+        details.justify: center;
+        shuffle_button.halign: center;
+      }
+    }
   };
 }
