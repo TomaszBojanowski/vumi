@@ -207,7 +207,7 @@ toggle-group.vertical > toggle {
   background-color: alpha(currentColor, 0.12);
 }
 
-/* The cover of the sidebar card is a button (it opens the album) that looks
+/* The cover of the sidebar card is a button (Expand Player) that looks
    like the cover alone: no padding, no background of its own, only the
    focus ring of the keyboard. */
 button.cover-button,
@@ -420,15 +420,6 @@ row.track:focus-within .track-star {
 button.album-pill {
   min-height: 40px;
   padding: 0 24px 0 20px;
-}
-
-/* A flat button under a text (Show More on the artist page): its label stands
-   in line with the text, its background reaches out past it. */
-button.in-line {
-  padding-left: 10px;
-  padding-right: 10px;
-  margin-left: -10px;
-  margin-right: -10px;
 }
 
 /* About, on a card under the tracks. */
