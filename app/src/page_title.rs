@@ -1,5 +1,5 @@
 //! A page that has its name in large letters at the top (an album, an artist, a
-//! genre, Favorites) does not say it a second time in the bar: it comes there
+//! genre, a playlist, Favorites) does not say it a second time in the bar: it comes there
 //! once the large one is scrolled away, or is not shown at all.
 
 use gtk::glib;
