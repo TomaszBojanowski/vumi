@@ -1,6 +1,6 @@
 # OpenSubsonic support
 
-This page describes Vumi 0.9. Vumi uses the Subsonic API 1.16.1 and the OpenSubsonic additions below. It
+This page describes Vumi 0.9.0. Vumi uses the Subsonic API 1.16.1 and the OpenSubsonic additions below. It
 is developed with Navidrome and has also been tested with the servers listed here. Any other server needs to
 return all songs for an empty `search3` query.
 
