@@ -116,6 +116,10 @@ const SCENARIOS: &[Scenario] = &[
         a_star_belongs_to_the_account,
     ),
     (
+        "an artist's page plays their albums",
+        an_artists_page_plays_their_albums,
+    ),
+    (
         "Play on a cover plays the album and follows the player",
         play_on_a_cover_follows_the_player,
     ),
@@ -1613,6 +1617,52 @@ fn play_on_a_cover_follows_the_player() -> Outcome {
         player.reset();
         says(&second, "Play").map_err(|e| format!("{section}, no music: {e}"))?;
     }
+    window.destroy();
+    Ok(())
+}
+
+fn an_artists_page_plays_their_albums() -> Outcome {
+    let music = Music::start(&[]);
+    let (window, main) = synced_view(&music)?;
+    main.open_artist_from(&main, "ar", "Artist", Some(music.client()));
+    let page = main.imp().library_nav.visible_page();
+    let page = page.and_downcast::<ArtistPage>().ok_or("no artist")?;
+    let imp = page.imp();
+    let (play, shuffle) = (imp.play_button.get(), imp.shuffle_button.get());
+    let on = || (play.is_sensitive(), shuffle.is_sensitive());
+    check(on() == (false, false), "on before there are albums")?;
+    check(
+        run_until(LONG, || on() == (true, true)),
+        "off with the albums there",
+    )?;
+    let player = crate::player::get();
+    let queued = |button: &gtk::Button| -> Vec<String> {
+        player.reset();
+        button.emit_clicked();
+        run_until(LONG, || !player.queue().is_empty());
+        player.queue().iter().map(|song| song.id.clone()).collect()
+    };
+    let played = queued(&play);
+    check(played == ["s1", "s2", "t1", "t2"], format!("{played:?}"))?;
+    let mut orders = std::collections::HashSet::new();
+    for _ in 0..20 {
+        let order = queued(&shuffle);
+        let mut songs = order.clone();
+        songs.sort();
+        check(songs == played, format!("at random: {order:?}"))?;
+        orders.insert(order);
+    }
+    check(orders.len() > 1, "always in one order")?;
+
+    crate::reconnect::set_offline(true);
+    check(on() == (false, false), "on with nothing downloaded")?;
+    crate::reconnect::set_offline(false);
+    download(&open_album(&main, "al2")?)?;
+    crate::reconnect::set_offline(true);
+    check(on() == (true, true), "off with an album downloaded")?;
+    let played = queued(&play);
+    check(played == ["t1", "t2"], format!("offline: {played:?}"))?;
+    player.reset();
     window.destroy();
     Ok(())
 }

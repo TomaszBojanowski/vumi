@@ -9,7 +9,7 @@ use std::cell::{Cell, OnceCell, RefCell};
 
 use crate::album_card::AlbumCard;
 use crate::tint_layer::TintLayer;
-use crate::{about, covers, error_message, runtime, tint};
+use crate::{about, covers, downloads, error_message, reconnect, runtime, tint};
 
 /// The size of a long name: that of Adwaita's title-2, next to title-1.
 const SMALLER_NAME: f64 = 136.0 / 181.0;
@@ -38,6 +38,10 @@ mod imp {
         pub name: gtk::TemplateChild<gtk::Label>,
         #[template_child]
         pub details: gtk::TemplateChild<gtk::Label>,
+        #[template_child]
+        pub play_button: gtk::TemplateChild<gtk::Button>,
+        #[template_child]
+        pub shuffle_button: gtk::TemplateChild<gtk::Button>,
         #[template_child]
         pub about: gtk::TemplateChild<gtk::Box>,
         #[template_child]
@@ -160,6 +164,25 @@ impl ArtistPage {
             }
         });
 
+        for (button, shuffle) in [(&imp.play_button, false), (&imp.shuffle_button, true)] {
+            button.connect_clicked(glib::clone!(
+                #[weak]
+                page,
+                move |_| {
+                    let songs = crate::player::QueueOf::Songs;
+                    crate::cover_play::play_albums(&page, page.playable_albums(), shuffle, songs);
+                }
+            ));
+        }
+        let weak = page.downgrade();
+        downloads::watch(move || {
+            let Some(page) = weak.upgrade() else {
+                return false;
+            };
+            page.show_usable();
+            true
+        });
+
         match client {
             Some(client) => {
                 page.load_artist(client.clone(), id.to_string());
@@ -168,6 +191,29 @@ impl ArtistPage {
             None => page.show_albums(local.albums, None, local.picture),
         }
         page
+    }
+
+    /// The albums on the page that can play, in its order: all with the server,
+    /// without it those with a song on this computer.
+    fn playable_albums(&self) -> Vec<String> {
+        let albums = self.imp().album_list.borrow();
+        let mut ids: Vec<String> = albums.iter().map(|album| album.id.clone()).collect();
+        if reconnect::is_offline() {
+            let here = downloads::songs_here();
+            ids.retain(|id| here.iter().any(|song| song.album_id.as_ref() == Some(id)));
+        }
+        ids
+    }
+
+    /// Play and Shuffle are on while an album here can play.
+    fn show_usable(&self) {
+        let can = !self.playable_albums().is_empty();
+        for button in [&self.imp().play_button, &self.imp().shuffle_button] {
+            if !can {
+                crate::a11y::pass_focus_on(&button.get());
+            }
+            button.set_sensitive(can);
+        }
     }
 
     /// A name that takes more than two lines at its usual size is a size
@@ -230,7 +276,7 @@ impl ArtistPage {
                 }
                 Ok(Err(e)) => {
                     eprintln!("Could not fetch the artist: {e}");
-                    crate::reconnect::answer_failed(&e);
+                    reconnect::answer_failed(&e);
                     // The albums shown stay when they could not be fetched again;
                     // the next connection tries once more.
                     page.imp().client.take();
@@ -303,6 +349,7 @@ impl ArtistPage {
         }
 
         imp.album_list.replace(albums);
+        self.show_usable();
     }
 
     fn load_biography(&self, client: subsonic::Client, id: String) {

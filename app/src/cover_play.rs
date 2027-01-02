@@ -166,41 +166,57 @@ pub(crate) fn play_focused(window: &impl IsA<gtk::Window>) {
 
 /// Plays the album of `card` from its first song, or pauses it and goes on.
 fn play(card: &AlbumCard) {
-    let (Some(album), Some(main)) = (card.album_id(), MainView::of(card)) else {
+    let Some(album) = card.album_id() else {
+        return;
+    };
+    if album_in_player().is_some_and(|(id, _)| id == album) {
+        player::get().toggle_pause();
+        return;
+    }
+    let of = player::QueueOf::Album(album.clone());
+    play_albums(card, vec![album], false, of);
+}
+
+/// Plays the songs of the albums `ids` one album after another, or in a random
+/// order (`shuffle`), as `of`. `asked`: the widget the user pressed, or its page.
+pub(crate) fn play_albums(
+    asked: &impl IsA<gtk::Widget>,
+    ids: Vec<String>,
+    shuffle: bool,
+    of: player::QueueOf,
+) {
+    let Some(main) = MainView::of(asked) else {
         return;
     };
     let player = player::get();
-    if album_in_player().is_some_and(|(id, _)| id == album) {
-        player.toggle_pause();
-        return;
-    }
     let (server, client) = (main.server_key(), main.client());
     let command = player.start_request();
     glib::spawn_future_local(async move {
-        let id = album.clone();
         let read = runtime()
-            .spawn_blocking(move || library::load_album_songs(&server, &id))
+            .spawn_blocking(move || library::load_songs_by_album(&server, &ids))
             .await;
-        let mut songs = library::or_log(read).unwrap_or_default();
-        // The first sync has the albums before the songs.
-        if let Some(client) = client.clone().filter(|_| songs.is_empty()) {
-            let id = album.clone();
-            let asked = runtime()
-                .spawn(async move { client.album(&id).await })
-                .await;
-            songs = match asked {
-                Ok(Ok(album)) => album.song,
-                Ok(Err(e)) => {
-                    eprintln!("Could not fetch the album: {e}");
-                    crate::reconnect::answer_failed(&e);
-                    crate::toast(&main, &crate::error_note(&e));
-                    return;
-                }
-                Err(_) => return,
-            };
+        let mut songs = Vec::new();
+        for (id, mut of_album) in library::or_log(read).unwrap_or_default() {
+            // The first sync has the albums before the songs.
+            if let Some(client) = client.clone().filter(|_| of_album.is_empty()) {
+                let asked = runtime()
+                    .spawn(async move { client.album(&id).await })
+                    .await;
+                of_album = match asked {
+                    Ok(Ok(album)) => album.song,
+                    Ok(Err(e)) => {
+                        eprintln!("Could not fetch the album: {e}");
+                        crate::reconnect::answer_failed(&e);
+                        crate::toast(&main, &crate::error_note(&e));
+                        return;
+                    }
+                    Err(_) => return,
+                };
+            }
+            songs.append(&mut of_album);
         }
         if player.is_current(command) {
-            player::play_list(client, songs.into(), false, player::QueueOf::Album(album));
+            player::play_list(client, songs.into(), shuffle, of);
         }
     });
 }
