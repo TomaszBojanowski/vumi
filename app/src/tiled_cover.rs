@@ -4,10 +4,10 @@
 
 use gtk::prelude::*;
 use gtk::{gdk, glib};
+use std::rc::Rc;
 
 use crate::cover_image::{downscale, memory_texture};
 use crate::covers;
-use crate::runtime;
 
 const TILES: usize = 4;
 
@@ -45,22 +45,25 @@ pub(crate) fn pixels(widget: &impl IsA<gtk::Widget>, side: i32) -> usize {
 }
 
 /// Makes the cover of `ids` (candidates) at `side` pixels and hands it to `apply`
-/// on the main thread, if `owner` is still there. None: no cover could be had.
+/// on the main thread, if `owner` is still there and `wants` it. None: no cover
+/// could be had.
 pub(crate) fn load_for<W>(
     owner: &W,
     client: Option<subsonic::Client>,
     ids: Vec<String>,
     side: usize,
+    wants: impl Fn(&W) -> bool + 'static,
     apply: impl FnOnce(&W, Option<gdk::Texture>) + 'static,
 ) where
     W: IsA<glib::Object>,
 {
     covers::update_size();
-    let owner = owner.downgrade();
-    glib::spawn_future_local(async move {
-        let texture = load(client, ids, side).await;
-        if let Some(owner) = owner.upgrade() {
-            apply(&owner, texture);
+    let weak = owner.downgrade();
+    let wanted = Rc::new(move || weak.upgrade().is_some_and(|owner| wants(&owner)));
+    let loading = load(client, ids, side, wanted.clone());
+    covers::hand_over(owner, loading, move |owner, texture| {
+        if wanted() {
+            apply(owner, texture);
         }
     });
 }
@@ -78,13 +81,10 @@ pub(crate) fn load_playlist_for<W>(
     W: IsA<glib::Object>,
 {
     covers::update_size();
-    let owner = owner.downgrade();
-    glib::spawn_future_local(async move {
-        let texture = load_playlist(client, own, songs, side).await;
-        if let Some(owner) = owner.upgrade() {
-            apply(&owner, texture);
-        }
-    });
+    let weak = owner.downgrade();
+    let wanted = Rc::new(move || weak.upgrade().is_some());
+    let loading = load_playlist(client, own, songs, side, wanted);
+    covers::hand_over(owner, loading, apply);
 }
 
 async fn load_playlist(
@@ -92,18 +92,18 @@ async fn load_playlist(
     own: Option<String>,
     songs: Vec<String>,
     side: usize,
+    wanted: Rc<impl Fn() -> bool>,
 ) -> Option<gdk::Texture> {
     let own = match own {
         Some(id) => covers::load(client.clone(), id).await,
         None => None,
     };
     let Some(own) = own else {
-        return load(client, songs, side).await;
+        return load(client, songs, side, wanted).await;
     };
     let cover = own.clone();
-    let repeated = runtime().spawn_blocking(move || repeated_tile(&cover));
-    match repeated.await.ok()? {
-        Some(tile) => load(client, songs, side).await.or(Some(tile)),
+    match covers::at_work(move || repeated_tile(&cover)).await? {
+        Some(tile) => load(client, songs, side, wanted).await.or(Some(tile)),
         None => Some(own),
     }
 }
@@ -129,6 +129,7 @@ async fn load(
     client: Option<subsonic::Client>,
     ids: Vec<String>,
     side: usize,
+    wanted: Rc<impl Fn() -> bool>,
 ) -> Option<gdk::Texture> {
     let key = covers::memory_key(&ids.join("\n"), side as u32);
     if let Some(made) = covers::memory_get(&key) {
@@ -136,25 +137,35 @@ async fn load(
     }
     let (mut first, mut tiles, mut all) = (None, Vec::new(), true);
     for id in ids {
-        let Some(cover) = covers::load_once(client.clone(), id).await else {
-            all = false;
-            continue;
+        // A card that has left the screen: others wait for theirs.
+        if !wanted() {
+            return None;
+        }
+        let cover = match covers::load_once(client.clone(), id).await {
+            Ok(Some(cover)) => cover,
+            answer => {
+                let lost = |e: &subsonic::Error| e.is_connection() || e.is_refused_login();
+                all &= client.is_some() && !answer.is_err_and(|e| lost(&e));
+                continue;
+            }
         };
         let source = cover.clone();
-        let tile = runtime().spawn_blocking(move || tile(&source, side / 2));
         first.get_or_insert(cover);
-        add_different(&mut tiles, tile.await.ok()?);
+        add_different(
+            &mut tiles,
+            covers::at_work(move || tile(&source, side / 2)).await?,
+        );
         if tiles.len() == TILES {
             break;
         }
     }
     let first = first?;
-    let made = runtime().spawn_blocking(move || match <[Vec<u8>; TILES]>::try_from(tiles) {
+    let made = covers::at_work(move || match <[Vec<u8>; TILES]>::try_from(tiles) {
         Ok(tiles) => together(&tiles, side / 2),
         Err(_) => at_most(first, side),
     });
-    let made = made.await.ok()?;
-    // With a cover missing (offline) it may come out otherwise next time.
+    let made = made.await?;
+    // With a cover missing for want of the server it may come out otherwise next time.
     if all {
         covers::memory_put(key, made.clone());
     }

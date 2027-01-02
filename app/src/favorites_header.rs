@@ -166,11 +166,10 @@ impl FavoritesHeader {
             return;
         }
         let side = tiled_cover::pixels(self, tiled_cover::PAGE);
-        tiled_cover::load_for(self, client, ids.clone(), side, move |header, texture| {
+        let covers = ids.clone();
+        let wants = move |header: &Self| *header.imp().covers.borrow() == covers;
+        tiled_cover::load_for(self, client, ids, side, wants, |header, texture| {
             let imp = header.imp();
-            if *imp.covers.borrow() != ids {
-                return;
-            }
             covers::show(&imp.cover, texture.as_ref());
             if let Some(handler) = imp.color_handler.borrow().as_ref() {
                 handler(texture.as_ref().and_then(tint::dominant_color));
