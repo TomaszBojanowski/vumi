@@ -304,6 +304,10 @@ impl LargePlayer {
         page
     }
 
+    pub(crate) fn main(&self) -> Option<MainView> {
+        self.imp().main.upgrade()
+    }
+
     fn follow_text_size(&self) {
         let settings = self.settings();
         for property in ["gtk-xft-dpi", "gtk-font-name"] {
