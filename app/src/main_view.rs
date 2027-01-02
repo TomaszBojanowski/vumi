@@ -385,9 +385,13 @@ glib::wrapper! {
 }
 
 impl MainView {
-    /// The main view `widget` is in.
+    /// The main view `widget` is in, or that the large player over it came from.
     pub(crate) fn of(widget: &impl IsA<gtk::Widget>) -> Option<Self> {
-        widget.ancestor(Self::static_type()).and_downcast()
+        let main = widget.ancestor(Self::static_type()).and_downcast();
+        main.or_else(|| {
+            let page = widget.ancestor(LargePlayer::static_type());
+            page.and_downcast::<LargePlayer>()?.main()
+        })
     }
 
     /// `view` while the sync `generation` is still the newest one.

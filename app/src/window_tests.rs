@@ -108,6 +108,10 @@ const SCENARIOS: &[Scenario] = &[
         the_large_cover_comes_with_the_connection,
     ),
     (
+        "a star in the large player reaches the Favorites",
+        a_star_in_the_large_player_reaches_the_favorites,
+    ),
+    (
         "Play on a cover plays the album and follows the player",
         play_on_a_cover_follows_the_player,
     ),
@@ -1391,6 +1395,23 @@ fn the_large_cover_is_sharp() -> Outcome {
         small == (500, 500),
         format!("a small picture is blown up: {small:?}"),
     )
+}
+
+fn a_star_in_the_large_player_reaches_the_favorites() -> Outcome {
+    let music = Music::start(&[]);
+    let (window, nav, main) = playing_view(&music)?;
+    main.open_large_player();
+    let page = large_player(&nav)?;
+    let star = page.imp().star_slot.child();
+    let star = star.and_downcast::<gtk::ToggleButton>().ok_or("no star")?;
+    star.set_active(true);
+    main.leave_large_player();
+    main.imp().views.set_visible_child_name("favorites");
+    let songs = || main.imp().favorites.songs().map_or(0, |songs| songs.len());
+    let there = run_until(LONG, || songs() == 1);
+    crate::player::get().reset();
+    window.destroy();
+    check(there, "the song is not in Favorites")
 }
 
 fn the_large_cover_comes_with_the_connection() -> Outcome {
