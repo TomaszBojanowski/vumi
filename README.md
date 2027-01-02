@@ -22,6 +22,11 @@
     <img src="data/screenshots/start-light.png" alt="The Start page with Continue Listening and the Tuner">
   </picture>
   <br>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="data/screenshots/large-dark.png">
+    <img src="data/screenshots/large-light.png" alt="The Now Playing view with the album cover">
+  </picture>
+  <br>
   <sub><a href="data/screenshots/CREDITS.md">Credits and licenses for the album covers shown in the screenshots</a></sub>
 </p>
 

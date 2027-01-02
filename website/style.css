@@ -314,6 +314,8 @@ a[data-zoom] { display: block; cursor: zoom-in; }
   margin-top: calc(-1 * var(--overlap));
 }
 
+.main-shot + .main-shot { margin-top: 26px; }
+
 .main-shot img { filter: drop-shadow(0 14px 30px var(--shot-shadow)); }
 
 figcaption {

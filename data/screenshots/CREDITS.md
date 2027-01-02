@@ -5,7 +5,7 @@ The screenshots of Vumi (`data/screenshots/` and their copies on the website) sh
 their authors and are used under the licenses below. Vumi's own license (GPL-3.0-or-later) does not apply to
 them, and their authors do not endorse Vumi.
 
-## Vumi 0.8.2, 0.8.1, 0.8.0, 0.7.1, 0.7.0, 0.6.2, 0.6.1, 0.6.0, 0.5.0, 0.4.0, 0.3.2, 0.3.1, 0.3.0 and 0.2.1
+## Vumi 0.9.0, 0.8.2, 0.8.1, 0.8.0, 0.7.1, 0.7.0, 0.6.2, 0.6.1, 0.6.0, 0.5.0, 0.4.0, 0.3.2, 0.3.1, 0.3.0 and 0.2.1
 
 **Changes to the covers:** in the screenshots they are scaled down, and most have rounded corners. A cover
 marked *part* is also cut off by the edge of the window or by a panel.
@@ -18,8 +18,8 @@ The table gives the license in the Internet Archive entry.
 |---|---|---|---|---|---|---|
 | Arctic Isolationism | Seetyca with Mystified | 2009 | [CC BY 3.0 US](https://creativecommons.org/licenses/by/3.0/us/) | Seetyca | Start (part), Queue (part), Downloads | [archive.org](https://archive.org/details/Arctic_Isolationism) |
 | coffee beans | Jukka-Pekka Kervinen | 2017 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | not stated | Queue, Albums | [archive.org](https://archive.org/details/unfound91) |
-| Dust. Time.. Gravity | The Ghost of an Alien | 2016 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Michael S. Waller | Start, Album, Playlist, Queue, narrow Album, narrow Start, Offline, Albums, Downloads, Genre | [archive.org](https://archive.org/details/Dust-Time-Gravity) |
-| Fog Sequences | K.M. Krebs | 2006 | [CC BY 2.5](https://creativecommons.org/licenses/by/2.5/) | not stated | Genre (part) | [archive.org](https://archive.org/details/Fog_Sequences) |
+| Dust. Time.. Gravity | The Ghost of an Alien | 2016 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Michael S. Waller | Start, Album, Playlist, Queue, narrow Album, narrow Start, Offline, Albums, Downloads, Genre, Now Playing | [archive.org](https://archive.org/details/Dust-Time-Gravity) |
+| Fog Sequences | K.M. Krebs | 2006 | [CC BY 2.5](https://creativecommons.org/licenses/by/2.5/) | not stated | Genre | [archive.org](https://archive.org/details/Fog_Sequences) |
 | Footage / East | Chump Change | 2015 | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) | Tim Pulver | Start, Queue, narrow Start (part), Albums, Downloads | [archive.org](https://archive.org/details/yarn014) |
 | Ghostly Radiance | The Ghost Between The Strings & Mystified | 2009 | [CC BY 3.0 US](https://creativecommons.org/licenses/by/3.0/us/) | The Ghost Between The Strings | Playlist, Queue (part), Downloads | [archive.org](https://archive.org/details/ghostly_radiance) |
 | Linguism | C. Reider | 2008 | [CC BY 3.0 US](https://creativecommons.org/licenses/by/3.0/us/) | C. Reider | Genre | [archive.org](https://archive.org/details/Linguism) |
