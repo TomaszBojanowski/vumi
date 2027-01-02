@@ -20,9 +20,9 @@ const KEPT_ROWS: u32 = 33;
 /// The same for a ListView (GTK_LIST_VIEW_MAX_LIST_ITEMS in gtklistview.c).
 const KEPT_LIST_ROWS: u32 = 200;
 
-/// The rows a list gets at once, and then a frame: about a screen, and all that
-/// a search finds (30 songs and the header), which changes at every key.
-const LIST_FIRST: u32 = 32;
+/// The rows a list gets at once, about a screen, and then a frame. A playlist's
+/// page is built in the same frame: with 32 rows that one took 20 ms.
+const LIST_FIRST: u32 = 16;
 const LIST_STEP: u32 = 8;
 
 /// How many of `total` items a view shows after `shown`: `first` to begin
