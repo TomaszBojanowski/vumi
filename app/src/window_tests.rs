@@ -112,6 +112,10 @@ const SCENARIOS: &[Scenario] = &[
         a_star_in_the_large_player_reaches_the_favorites,
     ),
     (
+        "the star of the song that plays belongs to the account it plays from",
+        a_star_belongs_to_the_account,
+    ),
+    (
         "Play on a cover plays the album and follows the player",
         play_on_a_cover_follows_the_player,
     ),
@@ -1424,6 +1428,50 @@ fn a_star_in_the_large_player_reaches_the_favorites() -> Outcome {
     crate::player::get().reset();
     window.destroy();
     check(there, "the song is not in Favorites")
+}
+
+/// Two accounts of one server: its songs have the same ids for both.
+fn a_star_belongs_to_the_account() -> Outcome {
+    let music = Music::start(&[]);
+    let (window, main) = synced_view(&music)?;
+    // Those of the tests before.
+    crate::favorites::forget();
+    let card = crate::now_playing::NowPlaying::new();
+    main.set_now_playing(&card);
+    let player = crate::player::get();
+    let songs = crate::library::load_album_songs(&music.client().server_key(), "al");
+    let songs: Rc<[subsonic::Song]> = songs.map_err(|e| e.to_string())?.into();
+    let star_for = |client: subsonic::Client| {
+        player.play(client, songs.clone(), 0, crate::player::QueueOf::Songs);
+        let star = card.imp().star_slot.child();
+        star.and_downcast::<gtk::ToggleButton>().ok_or("no star")
+    };
+    let log_out = || {
+        player.reset();
+        main.log_out();
+    };
+    let sent = |user: &str| {
+        let state = music.state.lock().expect("the server's state");
+        let stars = state.requests.iter().filter(|r| r.contains("/star?"));
+        stars.filter(|r| r.contains(&format!("u={user}&"))).count()
+    };
+
+    // The server answers the first account after it has logged out.
+    music.set(|state| state.delay = Duration::from_millis(600));
+    star_for(music.client())?.emit_clicked();
+    run_until(LONG, || sent("user") == 1);
+    log_out();
+    run_until(Duration::from_secs(1), || false);
+    music.set(|state| state.delay = Duration::ZERO);
+    let star = star_for(subsonic::Client::new(&music.url, "anna", "password"))?;
+    let starred = star.is_active();
+    star.emit_clicked();
+    run_until(LONG, || sent("anna") + sent("user") > 1);
+    let stars = (sent("user"), sent("anna"));
+    log_out();
+    window.destroy();
+    check(!starred, "the star of the account before")?;
+    check(stars == (1, 1), format!("sent for (user, anna): {stars:?}"))
 }
 
 fn the_large_cover_comes_with_the_connection() -> Outcome {
