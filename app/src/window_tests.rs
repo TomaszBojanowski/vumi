@@ -104,6 +104,10 @@ const SCENARIOS: &[Scenario] = &[
         the_large_cover_is_sharp,
     ),
     (
+        "the large player's cover is not blown up offline and comes with the connection",
+        the_large_cover_comes_with_the_connection,
+    ),
+    (
         "Play on a cover plays the album and follows the player",
         play_on_a_cover_follows_the_player,
     ),
@@ -1342,7 +1346,11 @@ fn the_large_player_keeps_its_buttons() -> Outcome {
             !moved,
             format!("{width}x{height}: a long title moves the buttons"),
         )?;
-        covers.push(page.imp().body.imp().side.get());
+        covers.push(if page.imp().cover_button.is_mapped() {
+            page.imp().cover_frame.width()
+        } else {
+            0
+        });
     }
     crate::player::get().reset();
     window.destroy();
@@ -1370,7 +1378,7 @@ fn the_large_cover_is_sharp() -> Outcome {
         };
         run_until(LONG, || pixels() > 320);
         run_until(Duration::from_millis(300), || false);
-        sides.push((page.imp().body.imp().side.get(), pixels()));
+        sides.push((page.imp().cover_frame.width(), pixels()));
         crate::player::get().reset();
         window.destroy();
     }
@@ -1382,6 +1390,44 @@ fn the_large_cover_is_sharp() -> Outcome {
     check(
         small == (500, 500),
         format!("a small picture is blown up: {small:?}"),
+    )
+}
+
+fn the_large_cover_comes_with_the_connection() -> Outcome {
+    let music = Music::start(&[]);
+    music.set(|state| {
+        state.with_covers = true;
+        state.cover_side = 3000;
+    });
+    let (window, nav, main) = playing_view(&music)?;
+    window.set_default_size(1280, 1000);
+    // The sidebar's card has had the small one.
+    let covers = || music.state.lock().expect("the server's state").covers;
+    run_until(LONG, || covers() > 0);
+    run_until(Duration::from_millis(500), || false);
+    music.set(|state| state.down = |endpoint| endpoint == "getCoverArt");
+    main.open_large_player();
+    let page = large_player(&nav)?;
+    let cover = || {
+        let texture = page.imp().cover.paintable().and_downcast::<gdk::Texture>();
+        let pixels = texture.map_or(0, |texture| texture.width());
+        (page.imp().cover_frame.width(), pixels)
+    };
+    run_until(LONG, || cover().1 > 0);
+    run_until(Duration::from_millis(500), || false);
+    let offline = cover();
+    crate::reconnect::set_offline(true);
+    music.set(|state| state.down = |_| false);
+    crate::reconnect::set_offline(false);
+    run_until(LONG, || cover().1 > 640);
+    run_until(Duration::from_millis(300), || false);
+    let online = cover();
+    crate::player::get().reset();
+    window.destroy();
+    check(offline == (320, 320), format!("offline: {offline:?}"))?;
+    check(
+        online.0 > 640 && online.1 >= online.0,
+        format!("with the server: {online:?}"),
     )
 }
 

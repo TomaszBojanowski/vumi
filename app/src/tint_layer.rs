@@ -458,6 +458,7 @@ impl TintPlayer {
     /// Makes it a whole page (the large player).
     pub(crate) fn fill_page(&self) {
         self.imp().page.set(true);
+        self.settle();
     }
 
     /// The colours to end up with: none is the card's background, and the
@@ -514,6 +515,12 @@ impl TintPlayer {
             animation.pause();
         }
         imp.from.set(None);
+        // The play button's icon on a darker button (tint::large_player, style.css).
+        if imp.page.get() && !adw::StyleManager::default().is_dark() {
+            self.add_css_class("light");
+        } else {
+            self.remove_css_class("light");
+        }
         if self.target().card[3] > 0.0 {
             self.add_css_class("tint-drawn");
         } else {
