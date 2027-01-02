@@ -10,7 +10,7 @@ use std::cell::{Cell, RefCell};
 use crate::main_view::MainView;
 use crate::player_controls::PlayerControls;
 use crate::tint_layer::TintPlayer;
-use crate::{covers, player, tint};
+use crate::{covers, player, reconnect, tint};
 
 /// Between the cover and the text under it, or beside it.
 const GAP: i32 = 24;
@@ -76,19 +76,20 @@ mod imp {
     /// Lays out the cover (its first child) and the text with the controls
     /// (its second): `places`.
     pub struct LargeBody {
-        /// The cover's side, and the largest it may have (show_cover).
-        pub side: Cell<i32>,
+        /// The side a cover of any size would have, and the largest this one may
+        /// have (load_large_cover).
+        pub room: Cell<i32>,
         pub largest: Cell<i32>,
-        /// Told when the side has changed.
-        pub on_side: RefCell<Option<Box<dyn Fn()>>>,
+        /// Told when the room has changed.
+        pub on_room: RefCell<Option<Box<dyn Fn()>>>,
     }
 
     impl Default for LargeBody {
         fn default() -> Self {
             Self {
-                side: Cell::new(0),
+                room: Cell::new(0),
                 largest: Cell::new(i32::MAX),
-                on_side: RefCell::default(),
+                on_room: RefCell::default(),
             }
         }
     }
@@ -132,9 +133,13 @@ mod imp {
             let (Some(cover), Some(text)) = (obj.first_child(), obj.last_child()) else {
                 return;
             };
-            let places = places(width, height, self.largest.get(), |width| {
-                text.measure(gtk::Orientation::Vertical, width).0
-            });
+            let places = |largest: i32| {
+                places(width, height, largest, |width| {
+                    text.measure(gtk::Orientation::Vertical, width).0
+                })
+            };
+            let room = places(i32::MAX).cover.map_or(0, |(_, _, side)| side);
+            let places = places(self.largest.get());
             let rtl = obj.direction() == gtk::TextDirection::Rtl;
             let place = |widget: &gtk::Widget, (x, y, w, h)| {
                 let x = if rtl { width - x - w } else { x };
@@ -142,14 +147,13 @@ mod imp {
             };
             place(&text, places.text);
             cover.set_child_visible(places.cover.is_some());
-            let side = places.cover.map_or(0, |(x, y, side)| {
+            if let Some((x, y, side)) = places.cover {
                 place(&cover, (x, y, side, side));
-                side
-            });
-            if self.side.replace(side) != side
-                && let Some(on_side) = self.on_side.borrow().as_ref()
+            }
+            if self.room.replace(room) != room
+                && let Some(on_room) = self.on_room.borrow().as_ref()
             {
-                on_side();
+                on_room();
             }
         }
     }
@@ -270,7 +274,7 @@ impl LargePlayer {
             }
         });
         let weak = page.downgrade();
-        imp.body.imp().on_side.replace(Some(Box::new(move || {
+        imp.body.imp().on_room.replace(Some(Box::new(move || {
             if let Some(page) = weak.upgrade() {
                 page.load_large_cover();
             }
@@ -283,28 +287,21 @@ impl LargePlayer {
             covers::show(&page.imp().cover, None);
             page.imp().cover_id.take();
         });
-        page.follow_style();
+        let weak = page.downgrade();
+        reconnect::watch_offline(move |offline| {
+            let Some(page) = weak.upgrade() else {
+                return false;
+            };
+            // What the server could not give is asked for again.
+            let imp = page.imp();
+            if !offline && page.is_mapped() && imp.cover_size.get() == 0 {
+                imp.cover_id.take();
+                page.update();
+            }
+            true
+        });
         page.follow_text_size();
         page
-    }
-
-    /// The play button's icon stands on a darker button in the light style
-    /// (tint::large_player, style.css).
-    fn follow_style(&self) {
-        let weak = self.downgrade();
-        let show = move |style: &adw::StyleManager| {
-            let Some(page) = weak.upgrade() else {
-                return;
-            };
-            if style.is_dark() {
-                page.imp().colors.remove_css_class("light");
-            } else {
-                page.imp().colors.add_css_class("light");
-            }
-        };
-        let style = adw::StyleManager::default();
-        show(&style);
-        style.connect_dark_notify(show);
     }
 
     fn follow_text_size(&self) {
@@ -369,6 +366,11 @@ impl LargePlayer {
             button.set_can_target(has_album);
             button.set_focusable(has_album);
         }
+        // The cover button is "Go to Album"; a screen reader also hears the song.
+        imp.cover_button
+            .update_property(&[gtk::accessible::Property::Description(&crate::a11y::join(
+                [song.title.as_str(), song.artist.as_deref().unwrap_or("")],
+            ))]);
         crate::favorites::show_star(&imp.star_slot, &song, player.client());
         self.show_cover(covers::song_cover(&song));
     }
@@ -377,16 +379,17 @@ impl LargePlayer {
     /// its place asks for.
     fn show_cover(&self, id: Option<String>) {
         let imp = self.imp();
-        if *imp.cover_id.borrow() == id {
-            return;
-        }
-        imp.cover_id.replace(id.clone());
-        imp.cover_size.set(0);
         let Some(id) = id else {
+            imp.cover_id.take();
             covers::show(&imp.cover, None);
             imp.colors.set_color(None);
             return;
         };
+        if imp.cover_id.borrow().as_ref() == Some(&id) {
+            return;
+        }
+        imp.cover_id.replace(Some(id.clone()));
+        imp.cover_size.set(0);
         covers::load_for(
             self,
             player::get().client(),
@@ -398,7 +401,6 @@ impl LargePlayer {
                 }
                 imp.colors
                     .set_color(texture.as_ref().and_then(tint::dominant_color));
-                page.set_largest(i32::MAX);
                 // A large one may have been quicker.
                 if imp.cover_size.get() == 0 {
                     covers::show(&imp.cover, texture.as_ref());
@@ -408,7 +410,7 @@ impl LargePlayer {
         );
     }
 
-    /// Asks for the cover at the size it has on screen, unless it is there.
+    /// Asks for the cover as large as the window has room for, unless it is there.
     fn load_large_cover(&self) {
         let imp = self.imp();
         let Some(id) = imp.cover_id.borrow().clone() else {
@@ -416,7 +418,7 @@ impl LargePlayer {
         };
         let scale = self.native().and_then(|native| native.surface());
         let scale = scale.map_or(1.0, |surface| surface.scale());
-        let size = covers::large_size((f64::from(imp.body.imp().side.get()) * scale) as u32);
+        let size = covers::large_size((f64::from(imp.body.imp().room.get()) * scale) as u32);
         if size <= imp.cover_size.get() {
             return;
         }
@@ -432,17 +434,21 @@ impl LargePlayer {
                 if !current || imp.cover_size.get() != size {
                     return;
                 }
-                match texture {
-                    Some(texture) => {
-                        covers::show(&imp.cover, Some(&texture));
-                        // Smaller than asked for: the server has no more of it.
-                        let pixels = texture.width().max(texture.height());
-                        if pixels < size as i32 {
-                            page.set_largest((f64::from(pixels) / scale) as i32);
-                        }
-                    }
+                match &texture {
+                    Some(texture) => covers::show(&imp.cover, Some(texture)),
                     None => imp.cover_size.set(0),
                 }
+                // Smaller than asked for: the server has no more of it, or cannot be
+                // reached.
+                let shown = imp.cover.paintable();
+                let pixels = shown.map_or(0, |shown| {
+                    shown.intrinsic_width().max(shown.intrinsic_height())
+                });
+                page.set_largest(if pixels < size as i32 {
+                    (f64::from(pixels) / scale) as i32
+                } else {
+                    i32::MAX
+                });
             },
         );
     }
