@@ -536,6 +536,10 @@ const SCENARIOS: &[Scenario] = &[
         a_server_without_passwords_gets_an_api_key,
     ),
     (
+        "over http a key goes out only after Connect Anyway",
+        a_key_goes_out_only_after_connect_anyway,
+    ),
+    (
         "a refused login says whether it was the password or the API key",
         a_refused_login_says_which_one,
     ),
@@ -3216,6 +3220,75 @@ fn a_server_without_passwords_gets_an_api_key() -> Outcome {
     let mixed = sent("apiKey=").into_iter().find(|r| r.contains("u="));
     check(mixed.is_none(), format!("a name beside a key: {mixed:?}"))?;
     check(sent("&t=").len() == 1, "a token was sent again")
+}
+
+/// With the keyboard alone: Enter as soon as the question is there, Escape,
+/// and closing it all mean Don't Connect, and leave what was typed.
+fn a_key_goes_out_only_after_connect_anyway() -> Outcome {
+    let music = Music::start(&[]);
+    music.set(|state| state.key = Some("the-key"));
+    let nav = adw::NavigationView::new();
+    let main = MainView::new();
+    let page = crate::login_page::LoginPage::new(&nav, &crate::settings(), &main);
+    nav.push(&page);
+    let window = window(&nav);
+    let imp = page.imp();
+    imp.url_row.set_text(&music.url);
+    page.ask_again(&subsonic::Error::NeedsApiKey);
+    imp.password_row.set_text("the-key");
+    let keys = || {
+        let state = music.state.lock().expect("the server's state");
+        state.requests.iter().any(|r| r.contains("apiKey="))
+    };
+    let question = || {
+        imp.password_row.grab_focus();
+        press(gdk::Key::Return);
+        run_until(LONG, || window.visible_dialog().is_some());
+        window.visible_dialog().ok_or("no question")
+    };
+    let focused = || {
+        let button = focus(&window)?.downcast::<gtk::Button>().ok()?;
+        button.label().map(String::from)
+    };
+    for way in ["Enter", "Escape", "closing"] {
+        let question = question()?;
+        let first = focused();
+        match way {
+            "Enter" => press(gdk::Key::Return),
+            "Escape" => press(gdk::Key::Escape),
+            _ => _ = question.close(),
+        }
+        let gone = run_until(LONG, || {
+            window.visible_dialog().is_none() && imp.connect_button.is_sensitive()
+        });
+        check(gone, format!("{way}: the question stays"))?;
+        check(!keys(), format!("{way} sends the key"))?;
+        check(
+            first.as_deref() == Some("Don’t Connect"),
+            format!("{way}: the keyboard begins on {first:?}"),
+        )?;
+        let typed = (imp.url_row.text(), imp.password_row.text());
+        check(
+            typed == (music.url.as_str().into(), "the-key".into()) && imp.key_hint.is_visible(),
+            format!("{way}: left on the page: {typed:?}"),
+        )?;
+    }
+
+    question()?;
+    for _ in 0..3 {
+        if focused().as_deref() != Some("Connect Anyway") {
+            press(gdk::Key::Tab);
+        }
+    }
+    press(gdk::Key::Return);
+    let connected = run_until(LONG, || {
+        nav.visible_page().as_ref() == Some(main.upcast_ref())
+    });
+    for key in ["server-url", "username"] {
+        crate::settings().reset(key);
+    }
+    window.destroy();
+    check(connected && keys(), "Connect Anyway does not connect")
 }
 
 /// A server that stops taking passwords, and one that takes the saved key no more.
