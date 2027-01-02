@@ -6,7 +6,7 @@ msgid ""
 msgstr ""
 "Project-Id-Version: vumi\n"
 "Report-Msgid-Bugs-To: \n"
-"POT-Creation-Date: 2027-01-02 00:02+0100\n"
+"POT-Creation-Date: 2027-01-02 05:58+0100\n"
 "PO-Revision-Date: 2026-09-27 20:40+0200\n"
 "Last-Translator: Tomasz Bojanowski <tomasz@bojanowski.me>\n"
 "Language-Team: Polish\n"
@@ -752,45 +752,53 @@ msgstr ""
 "Subsonic, z biblioteką przechowywaną na komputerze, odtwarzaniem bez przerw "
 "oraz podobnymi utworami i radiem z AudioMuse-AI."
 
-#: app/src/main.rs:597
+#: app/src/main.rs:602
+msgid "Could not remove the API key from the keyring"
+msgstr "Nie można usunąć klucza API z bazy kluczy"
+
+#: app/src/main.rs:604
 msgid "Could not remove the password from the keyring"
 msgstr "Nie można usunąć hasła z bazy kluczy"
 
-#: app/src/main.rs:643
+#: app/src/main.rs:651
 msgid "Playback Stopped"
 msgstr "Odtwarzanie przerwane"
 
-#: app/src/main.rs:778
+#: app/src/main.rs:790
+msgid "Could not read the API key from the keyring"
+msgstr "Nie można odczytać klucza API z bazy kluczy"
+
+#: app/src/main.rs:792
 msgid "Could not read the password from the keyring"
 msgstr "Nie można odczytać hasła z bazy kluczy"
 
-#: app/src/main.rs:782 app/src/login_page.rs:268 app/src/album_page.rs:319
-#: app/src/artist_page.rs:241 app/src/playlist_page.rs:349
+#: app/src/main.rs:797 app/src/login_page.rs:285 app/src/album_page.rs:319
+#: app/src/artist_page.rs:313 app/src/playlist_page.rs:350
 msgid "Something went wrong. Please try again."
 msgstr "Wystąpił nieoczekiwany błąd. Spróbuj ponownie."
 
-#: app/src/main.rs:826
+#: app/src/main.rs:841
 msgid "Wrong username or password."
 msgstr "Nieprawidłowa nazwa użytkownika lub hasło."
 
-#: app/src/main.rs:827
+#: app/src/main.rs:842
 msgid "Wrong API key."
 msgstr "Nieprawidłowy klucz API."
 
-#: app/src/main.rs:830
+#: app/src/main.rs:845
 msgid ""
-"The server supports no secure way to log in to this account. Update the "
+"The server doesn’t support a secure login for this account. Update the "
 "server, or use an account created on the server itself."
 msgstr ""
-"Serwer nie obsługuje bezpiecznego logowania na to konto. Pomoże aktualizacja "
-"serwera albo konto utworzone na samym serwerze."
+"Serwer nie obsługuje bezpiecznego logowania na to konto. Zaktualizuj serwer "
+"lub użyj konta utworzonego na samym serwerze."
 
-#: app/src/main.rs:833
+#: app/src/main.rs:848
 msgid "Cannot reach the server. Check the address and your connection."
 msgstr ""
 "Nie uzyskano połączenia z serwerem. Sprawdź adres i połączenie sieciowe."
 
-#: app/src/main.rs:836
+#: app/src/main.rs:851
 msgid ""
 "Could not make a secure connection to the server. Check the address and the "
 "certificate on the server."
@@ -798,19 +806,28 @@ msgstr ""
 "Nie można nawiązać bezpiecznego połączenia z serwerem. Sprawdź adres i "
 "certyfikat na serwerze."
 
-#: app/src/main.rs:840
+#: app/src/main.rs:855
+#, rust-format
+msgid ""
+"The server redirects to {address}. Your API key was not sent there. If this "
+"is your server, log in with that address."
+msgstr ""
+"Serwer przekierowuje na adres {address}. Klucz API nie został tam wysłany. "
+"Jeśli to właściwy serwer, zaloguj się, używając tego adresu."
+
+#: app/src/main.rs:860
 msgid "Offline — the server’s certificate needs to be checked"
 msgstr "Brak połączenia – certyfikat serwera wymaga sprawdzenia"
 
-#: app/src/main.rs:841
+#: app/src/main.rs:861
 msgid "This address is not valid. Check it for typos."
 msgstr "Nieprawidłowy adres serwera. Sprawdź, czy nie ma w nim literówki."
 
-#: app/src/main.rs:843
+#: app/src/main.rs:863
 msgid "The server is temporarily unavailable. Try again in a moment."
 msgstr "Serwer jest chwilowo niedostępny. Spróbuj ponownie za chwilę."
 
-#: app/src/main.rs:845
+#: app/src/main.rs:865
 msgid ""
 "There is a server at this address, but it is not Navidrome or another "
 "Subsonic-compatible server. Check the address."
@@ -819,195 +836,196 @@ msgstr ""
 "Sprawdź adres."
 
 #. Translators: {code} is the number of the error sent by the server.
-#: app/src/main.rs:850
+#: app/src/main.rs:870
 #, rust-format
 msgid "Server error (code {code})"
 msgstr "Błąd serwera (kod {code})"
 
 #. Translators: {message} is the error text sent by the server.
-#: app/src/main.rs:853
+#: app/src/main.rs:873
 #, rust-format
 msgid "Server error: {message}"
 msgstr "Błąd serwera: {message}"
 
-#: app/src/main.rs:862
+#: app/src/main.rs:882
 msgid "Wrong username or password"
 msgstr "Nieprawidłowe dane logowania"
 
-#: app/src/main.rs:863
+#: app/src/main.rs:883
 msgid "The server refused the login"
 msgstr "Serwer odrzucił logowanie"
 
-#: app/src/main.rs:864 app/src/song_menu.rs:205
+#: app/src/main.rs:885 app/src/song_menu.rs:205
 msgid "Cannot reach the server"
 msgstr "Nie można połączyć się z serwerem"
 
-#: app/src/main.rs:865
+#: app/src/main.rs:887
 msgid "Invalid server address"
 msgstr "Nieprawidłowy adres serwera"
 
-#: app/src/main.rs:866
+#: app/src/main.rs:888
 msgid "Server temporarily unavailable"
 msgstr "Serwer jest chwilowo niedostępny"
 
-#: app/src/main.rs:867
+#: app/src/main.rs:889
 msgid "Not a Subsonic-compatible server"
 msgstr "Serwer nie jest zgodny z Subsonic"
 
-#: app/src/main.rs:875 app/src/player.rs:436 app/src/player.rs:593
-#: app/src/player.rs:2501 app/src/player.rs:2617 app/src/player.rs:2778
+#: app/src/main.rs:897 app/src/player.rs:438 app/src/player.rs:595
+#: app/src/player.rs:2516 app/src/player.rs:2632 app/src/player.rs:2793
 msgid "Playback needs a connection"
 msgstr "Odtwarzanie wymaga połączenia"
 
-#: app/src/main.rs:1182
+#: app/src/main.rs:1204
 msgid "A music player for Navidrome and other Subsonic servers"
 msgstr "Odtwarzacz muzyki dla serwera Navidrome i innych serwerów Subsonic"
 
-#: app/src/main.rs:1184
+#: app/src/main.rs:1206
 msgid "translator-credits"
 msgstr "Tomasz Bojanowski <tomasz@bojanowski.me>"
 
-#: app/src/main.rs:1189
+#: app/src/main.rs:1211
 msgid "Support the Project"
 msgstr "Wesprzyj projekt"
 
-#: app/src/main.rs:1193
+#: app/src/main.rs:1215
 msgid "Built With"
 msgstr "Wykorzystane projekty"
 
-#: app/src/main.rs:1251 app/src/preferences.blp:231
+#: app/src/main.rs:1273 app/src/preferences.blp:231
 msgid "Playback"
 msgstr "Odtwarzanie"
 
-#: app/src/main.rs:1253
+#: app/src/main.rs:1275
 msgid "Play or Pause"
 msgstr "Odtworzenie lub wstrzymanie"
 
-#: app/src/main.rs:1254
+#: app/src/main.rs:1276
 msgid "Previous Song"
 msgstr "Poprzedni utwór"
 
-#: app/src/main.rs:1255
+#: app/src/main.rs:1277
 msgid "Next Song"
 msgstr "Następny utwór"
 
-#: app/src/main.rs:1256
+#: app/src/main.rs:1278
 msgid "Play Album"
 msgstr "Odtworzenie albumu"
 
-#: app/src/main.rs:1257
+#: app/src/main.rs:1279
 msgid "Change Repeat Mode"
 msgstr "Zmiana trybu powtarzania"
 
-#: app/src/main.rs:1261 app/src/main_view.blp:162 app/src/preferences.blp:174
+#: app/src/main.rs:1283 app/src/main_view.blp:162 app/src/preferences.blp:174
 #: app/src/preferences.blp:185
 msgid "Library"
 msgstr "Biblioteka"
 
-#: app/src/main.rs:1263
+#: app/src/main.rs:1285
 msgid "Search Library"
 msgstr "Wyszukiwanie w bibliotece"
 
-#: app/src/main.rs:1264
+#: app/src/main.rs:1286
 msgctxt "shortcut"
 msgid "Sync Library"
 msgstr "Synchronizacja biblioteki"
 
-#: app/src/main.rs:1268 app/src/preferences.blp:13
+#: app/src/main.rs:1290 app/src/preferences.blp:13
 msgid "General"
 msgstr "Ogólne"
 
-#: app/src/main.rs:1270 app/src/main_view.blp:629
+#: app/src/main.rs:1292 app/src/main_view.blp:629
 msgid "Preferences"
 msgstr "Preferencje"
 
-#: app/src/main.rs:1271 app/src/main_view.blp:634
+#: app/src/main.rs:1293 app/src/main_view.blp:634
 msgid "Keyboard Shortcuts"
 msgstr "Skróty klawiszowe"
 
-#: app/src/main.rs:1272
+#: app/src/main.rs:1294
 msgctxt "shortcut"
 msgid "Quit"
 msgstr "Zakończenie działania"
 
-#: app/src/main_view.rs:418
+#: app/src/main_view.rs:422
 msgid "No Favorites"
 msgstr "Brak ulubionych"
 
-#: app/src/main_view.rs:419
+#: app/src/main_view.rs:423
 msgid "Star albums and songs to see them here."
 msgstr "Albumy i utwory oznaczone gwiazdką pojawią się tutaj."
 
-#: app/src/main_view.rs:595 app/src/main_view.rs:686
+#: app/src/main_view.rs:599 app/src/main_view.rs:690
 msgid "Connecting…"
 msgstr "Łączenie…"
 
 #. Translators: {server} is the server software (e.g. navidrome), {version} its version.
-#: app/src/main_view.rs:630
+#: app/src/main_view.rs:634
 #, rust-format
 msgid "Connected to {server} {version}"
 msgstr "Połączono z serwerem {server} {version}"
 
-#: app/src/main_view.rs:636 app/src/preferences.rs:311
+#: app/src/main_view.rs:640 app/src/preferences.rs:311
 msgid "Connected"
 msgstr "Połączono"
 
-#: app/src/main_view.rs:669
+#: app/src/main_view.rs:673
 msgid "Offline"
 msgstr "Brak połączenia"
 
 #. Translators: the banner on every page while the server cannot be reached.
-#: app/src/main_view.rs:700
+#: app/src/main_view.rs:704
 msgid "Offline — showing the library saved on this computer"
 msgstr ""
 "Brak połączenia – wyświetlana jest biblioteka zapisana na tym komputerze"
 
-#: app/src/main_view.rs:701 app/src/main_view.rs:710
+#: app/src/main_view.rs:705 app/src/main_view.rs:714
 msgid "Retry"
 msgstr "Spróbuj ponownie"
 
 #. Translators: a button on the banner; it opens a dialog with the server's certificate.
-#: app/src/main_view.rs:708
+#: app/src/main_view.rs:712
 msgid "Check…"
 msgstr "Sprawdź…"
 
-#: app/src/main_view.rs:1976
+#: app/src/main_view.rs:1980
 msgid "Recently Starred"
 msgstr "Ostatnio polubione"
 
-#: app/src/main_view.rs:1977 app/src/song_menu.rs:506
+#: app/src/main_view.rs:1981 app/src/song_menu.rs:506
 msgid "Title"
 msgstr "Tytuł"
 
-#: app/src/main_view.rs:1978 app/src/main_view.blp:593
+#: app/src/main_view.rs:1982 app/src/main_view.blp:593
 #: app/src/artist_page.blp:56 app/src/song_menu.rs:507
 #: app/src/search_provider.rs:253
 msgid "Artist"
 msgstr "Wykonawca"
 
-#: app/src/main_view.rs:1984 app/src/main_view.blp:183
+#: app/src/main_view.rs:1988 app/src/main_view.blp:183
 msgid "Sort"
 msgstr "Sortuj"
 
-#: app/src/main_view.rs:2232 app/src/album_page.rs:1271
-#: app/src/cover_play.rs:131 app/src/player_controls.rs:218
-#: app/src/mini_player.rs:140 app/src/playlist_page.blp:119
+#: app/src/main_view.rs:2236 app/src/album_page.rs:1271
+#: app/src/artist_page.blp:103 app/src/cover_play.rs:131
+#: app/src/player_controls.rs:218 app/src/mini_player.rs:127
+#: app/src/playlist_page.blp:123
 msgid "Play"
 msgstr "Odtwórz"
 
-#: app/src/main_view.rs:2345 app/src/song_menu.rs:584
+#: app/src/main_view.rs:2349 app/src/song_menu.rs:584
 msgid "Something went wrong"
 msgstr "Wystąpił nieoczekiwany błąd"
 
-#: app/src/main_view.rs:2359 app/src/playlist_page.rs:175
+#: app/src/main_view.rs:2363 app/src/playlist_page.blp:145
 msgid "This playlist is empty"
 msgstr "Ta lista odtwarzania jest pusta"
 
-#: app/src/main_view.rs:2436 app/src/genre_page.rs:262
+#: app/src/main_view.rs:2440 app/src/genre_page.rs:261
 msgid "Could not play random songs"
 msgstr "Nie można wylosować utworów"
 
-#: app/src/main_view.rs:2820
+#: app/src/main_view.rs:2824
 msgid "Could not update the library"
 msgstr "Nie można zaktualizować biblioteki"
 
@@ -1045,7 +1063,7 @@ msgid "Play Random Songs"
 msgstr "Odtwórz losowe utwory"
 
 #: app/src/main_view.blp:159 app/src/main_view.blp:167
-#: app/src/main_view.blp:194 app/src/artist_page.blp:127
+#: app/src/main_view.blp:194 app/src/artist_page.blp:164
 #: app/src/results_view.blp:28
 msgid "Albums"
 msgstr "Albumy"
@@ -1090,7 +1108,7 @@ msgid "Downloads"
 msgstr "Pobrane"
 
 #: app/src/main_view.blp:587 app/src/queue_page.rs:459
-#: app/src/playlist_page.rs:666
+#: app/src/playlist_page.rs:676
 msgid "Name"
 msgstr "Nazwa"
 
@@ -1114,24 +1132,24 @@ msgstr "O aplikacji Vumi"
 msgid "Quit"
 msgstr "Zakończ"
 
-#: app/src/login_page.rs:189
+#: app/src/login_page.rs:206
 msgid "API Key"
 msgstr "Klucz API"
 
-#: app/src/login_page.rs:191 app/src/login_page.blp:83
+#: app/src/login_page.rs:208 app/src/login_page.blp:83
 msgid "Password"
 msgstr "Hasło"
 
-#: app/src/login_page.rs:315 app/src/login_page.blp:7
+#: app/src/login_page.rs:332 app/src/login_page.blp:7
 #: app/src/login_page.blp:118
 msgid "Connect"
 msgstr "Połącz"
 
-#: app/src/login_page.rs:385
+#: app/src/login_page.rs:404
 msgid "Could not save the API key"
-msgstr "Nie zapisano klucza API w bazie kluczy"
+msgstr "Nie można zapisać klucza API"
 
-#: app/src/login_page.rs:387
+#: app/src/login_page.rs:406
 msgid "Could not save the password"
 msgstr "Nie zapisano hasła w bazie kluczy"
 
@@ -1157,10 +1175,10 @@ msgstr "Nazwa użytkownika"
 
 #: app/src/login_page.blp:90
 msgid ""
-"This server takes an API key instead of a password: create one in your "
+"This server uses an API key instead of a password. Create one in your "
 "account on the server and enter it here."
 msgstr ""
-"Ten serwer zamiast hasła przyjmuje klucz API: można go utworzyć na swoim "
+"Ten serwer używa klucza API zamiast hasła. Klucz można utworzyć na swoim "
 "koncie na serwerze i wpisać tutaj."
 
 #. Translators: {app_name} is the name of this application.
@@ -1257,7 +1275,7 @@ msgid "Radio"
 msgstr "Radio"
 
 #: app/src/album_page.rs:1272 app/src/cover_play.rs:129
-#: app/src/player_controls.rs:213 app/src/mini_player.rs:136
+#: app/src/player_controls.rs:213 app/src/mini_player.rs:123
 #: app/src/continue_tile.rs:124
 msgid "Pause"
 msgstr "Wstrzymaj"
@@ -1267,7 +1285,8 @@ msgid "Resume"
 msgstr "Wznów"
 
 #: app/src/album_page.rs:1293 app/src/favorites_header.blp:102
-#: app/src/genre_page.blp:114 app/src/playlist_page.blp:125
+#: app/src/artist_page.blp:109 app/src/genre_page.blp:114
+#: app/src/playlist_page.blp:129
 msgid "Shuffle"
 msgstr "Odtwórz losowo"
 
@@ -1276,11 +1295,11 @@ msgstr "Odtwórz losowo"
 msgid "Album"
 msgstr "Album"
 
-#: app/src/album_page.blp:206 app/src/artist_page.blp:100
+#: app/src/album_page.blp:206 app/src/artist_page.blp:137
 msgid "About"
 msgstr "Informacje"
 
-#: app/src/album_page.blp:222 app/src/about.rs:107 app/src/artist_page.blp:116
+#: app/src/album_page.blp:222 app/src/about.rs:107 app/src/artist_page.blp:153
 msgid "Show More"
 msgstr "Wyświetl więcej"
 
@@ -1354,9 +1373,9 @@ msgid "Download “{name}”?"
 msgstr "Pobrać „{name}”?"
 
 #: app/src/download_button.rs:254 app/src/download_button.rs:297
-#: app/src/preferences.rs:398 app/src/preferences.rs:590
+#: app/src/preferences.rs:404 app/src/preferences.rs:596
 #: app/src/queue_page.rs:438 app/src/queue_page.rs:464
-#: app/src/playlist_page.rs:672 app/src/playlist_page.rs:735
+#: app/src/playlist_page.rs:682 app/src/playlist_page.rs:745
 msgid "Cancel"
 msgstr "Anuluj"
 
@@ -1395,11 +1414,11 @@ msgstr "{size} na tym komputerze · wolne {free}"
 msgid "Songs"
 msgstr "Utwory"
 
-#: app/src/downloads_page.rs:194 app/src/playlist_page.blp:48
+#: app/src/downloads_page.rs:194 app/src/playlist_page.blp:52
 msgid "Playlist"
 msgstr "Lista odtwarzania"
 
-#: app/src/downloads_page.rs:209 app/src/playlist_page.rs:174
+#: app/src/downloads_page.rs:209 app/src/playlist_page.blp:144
 msgid "No Songs"
 msgstr "Brak utworów"
 
@@ -1409,20 +1428,20 @@ msgstr "Brak pobranych"
 
 #. Translators: a screen reader's name for the star button of a song
 #. or an album, said with its state (pressed or not).
-#: app/src/favorites.rs:175
+#: app/src/favorites.rs:177
 msgctxt "star button"
 msgid "Favorite"
 msgstr "Ulubiony"
 
-#: app/src/favorites.rs:180 app/src/queue_page.rs:693 app/src/song_menu.rs:283
+#: app/src/favorites.rs:182 app/src/queue_page.rs:693 app/src/song_menu.rs:283
 msgid "Remove from Favorites"
 msgstr "Usuń z ulubionych"
 
-#: app/src/favorites.rs:182 app/src/queue_page.rs:695 app/src/song_menu.rs:285
+#: app/src/favorites.rs:184 app/src/queue_page.rs:695 app/src/song_menu.rs:285
 msgid "Add to Favorites"
 msgstr "Dodaj do ulubionych"
 
-#: app/src/favorites.rs:246 app/src/favorites.rs:290
+#: app/src/favorites.rs:248 app/src/favorites.rs:292
 msgid "Could not change favorites"
 msgstr "Nie można zmienić ulubionych"
 
@@ -1642,7 +1661,7 @@ msgstr "Wyświetl mniej"
 msgid "Genre"
 msgstr "Gatunek"
 
-#: app/src/now_playing.blp:37 app/src/mini_player.rs:104
+#: app/src/now_playing.blp:37 app/src/mini_player.rs:91
 msgid "Expand Player"
 msgstr "Rozwiń odtwarzacz"
 
@@ -1680,40 +1699,40 @@ msgstr "Przejdź do następnego utworu"
 msgid "Volume"
 msgstr "Głośność"
 
-#: app/src/player.rs:556 app/src/player.rs:624 app/src/player.rs:815
-#: app/src/player.rs:2502
+#: app/src/player.rs:558 app/src/player.rs:626 app/src/player.rs:817
+#: app/src/player.rs:2517
 msgid "Could not play the song"
 msgstr "Nie można odtworzyć utworu"
 
-#: app/src/player.rs:631
+#: app/src/player.rs:633
 msgid "The saved API key no longer works"
 msgstr "Zapisany klucz API już nie działa"
 
-#: app/src/player.rs:633
+#: app/src/player.rs:635
 msgid "The saved password no longer works"
 msgstr "Zapisane hasło już nie działa"
 
-#: app/src/player.rs:837 app/src/player.rs:904
+#: app/src/player.rs:839 app/src/player.rs:906
 msgid "Could not start playback"
 msgstr "Nie można rozpocząć odtwarzania"
 
-#: app/src/player.rs:1301 app/src/player.rs:3163
+#: app/src/player.rs:1308 app/src/player.rs:3196
 msgid "Lower quality to save data"
 msgstr "Niższa jakość – mniej danych"
 
-#: app/src/player.rs:1859
+#: app/src/player.rs:1874
 msgid "Repeat: Queue"
 msgstr "Powtarzanie: kolejka"
 
-#: app/src/player.rs:1860
+#: app/src/player.rs:1875
 msgid "Repeat: Song"
 msgstr "Powtarzanie: utwór"
 
-#: app/src/player.rs:1861
+#: app/src/player.rs:1876
 msgid "Repeat: Off"
 msgstr "Powtarzanie: wyłączone"
 
-#: app/src/player.rs:1976
+#: app/src/player.rs:1991
 msgid "No more similar songs"
 msgstr "Brak kolejnych podobnych utworów"
 
@@ -1758,7 +1777,7 @@ msgid "Account"
 msgstr "Konto"
 
 #: app/src/preferences.blp:148 app/src/preferences.blp:161
-#: app/src/preferences.rs:399
+#: app/src/preferences.rs:405
 msgid "Log Out"
 msgstr "Wyloguj"
 
@@ -1851,7 +1870,7 @@ msgstr "Pobieranie"
 msgid "Local Data"
 msgstr "Dane lokalne"
 
-#: app/src/preferences.blp:333 app/src/preferences.rs:591
+#: app/src/preferences.blp:333 app/src/preferences.rs:597
 msgid "Remove All"
 msgstr "Usuń wszystkie"
 
@@ -1921,7 +1940,15 @@ msgstr[0] "{n} godzinę temu"
 msgstr[1] "{n} godziny temu"
 msgstr[2] "{n} godzin temu"
 
-#: app/src/preferences.rs:385
+#: app/src/preferences.rs:386
+msgid ""
+"Playback will stop and the saved API key will be removed. The list of albums "
+"and songs will stay on this computer."
+msgstr ""
+"Odtwarzanie zostanie zatrzymane, a zapisany klucz API usunięty. Lista "
+"albumów i utworów pozostanie na tym komputerze."
+
+#: app/src/preferences.rs:390
 msgid ""
 "Playback will stop and the saved password will be removed. The list of "
 "albums and songs will stay on this computer."
@@ -1930,16 +1957,16 @@ msgstr ""
 "utworów pozostanie na tym komputerze."
 
 #. Translators: {size} is the size of the downloaded music, e.g. "1.4 GB".
-#: app/src/preferences.rs:390
+#: app/src/preferences.rs:396
 #, rust-format
 msgid "Downloaded music ({size}) will also be removed."
 msgstr "Usunięta zostanie też pobrana muzyka ({size})."
 
-#: app/src/preferences.rs:396
+#: app/src/preferences.rs:402
 msgid "Log Out?"
 msgstr "Wylogować?"
 
-#: app/src/preferences.rs:480
+#: app/src/preferences.rs:486
 #, rust-format
 msgid "{n} artist"
 msgid_plural "{n} artists"
@@ -1947,29 +1974,29 @@ msgstr[0] "{n} wykonawca"
 msgstr[1] "{n} wykonawców"
 msgstr[2] "{n} wykonawców"
 
-#: app/src/preferences.rs:495
+#: app/src/preferences.rs:501
 msgid "Syncing the library…"
 msgstr "Synchronizowanie biblioteki…"
 
 #. Translators: {time} is how long ago, e.g. "5 minutes ago", "yesterday", "never".
-#: app/src/preferences.rs:498
+#: app/src/preferences.rs:504
 #, rust-format
 msgid "Last sync: {time}"
 msgstr "Ostatnia synchronizacja: {time}"
 
-#: app/src/preferences.rs:502
+#: app/src/preferences.rs:508
 msgid "never"
 msgstr "nigdy"
 
-#: app/src/preferences.rs:537
+#: app/src/preferences.rs:543
 msgid "Could not clear the cache"
 msgstr "Nie można wyczyścić pamięci"
 
-#: app/src/preferences.rs:588
+#: app/src/preferences.rs:594
 msgid "Remove All Downloads?"
 msgstr "Usunąć wszystkie pobrane?"
 
-#: app/src/background.rs:62
+#: app/src/background.rs:64
 msgid "Music keeps playing after the window is closed"
 msgstr "Muzyka gra dalej po zamknięciu okna"
 
@@ -2197,7 +2224,7 @@ msgid "Play Similar"
 msgstr "Odtwórz podobne"
 
 #: app/src/song_menu.rs:106 app/src/song_menu.rs:111
-#: app/src/playlist_page.rs:294
+#: app/src/playlist_page.rs:295
 msgid "More"
 msgstr "Więcej"
 
@@ -2357,73 +2384,73 @@ msgstr[0] "{year}, {n} album"
 msgstr[1] "{year}, {n} albumy"
 msgstr[2] "{year}, {n} albumów"
 
-#: app/src/playlist_page.rs:275
+#: app/src/playlist_page.rs:276
 msgid "Rename…"
 msgstr "Zmień nazwę…"
 
-#: app/src/playlist_page.rs:276
+#: app/src/playlist_page.rs:277
 msgid "Delete…"
 msgstr "Usuń…"
 
-#: app/src/playlist_page.rs:296
+#: app/src/playlist_page.rs:297
 msgid "Needs a connection to the server"
 msgstr "Wymaga połączenia z serwerem"
 
-#: app/src/playlist_page.rs:480
+#: app/src/playlist_page.rs:490
 msgid "Removed from playlist"
 msgstr "Usunięto z listy"
 
-#: app/src/playlist_page.rs:481
+#: app/src/playlist_page.rs:491
 msgid "Undo"
 msgstr "Cofnij"
 
-#: app/src/playlist_page.rs:520
+#: app/src/playlist_page.rs:530
 #, rust-format
 msgid "Position {n} of {total}"
 msgstr "Pozycja {n} z {total}"
 
-#: app/src/playlist_page.rs:611
+#: app/src/playlist_page.rs:621
 msgid "The playlist changed on the server"
 msgstr "Lista zmieniła się na serwerze"
 
-#: app/src/playlist_page.rs:625 app/src/playlist_page.rs:720
-#: app/src/playlist_page.rs:722
+#: app/src/playlist_page.rs:635 app/src/playlist_page.rs:730
+#: app/src/playlist_page.rs:732
 msgid "Could not change the playlist"
 msgstr "Nie można zmienić listy odtwarzania"
 
-#: app/src/playlist_page.rs:669
+#: app/src/playlist_page.rs:679
 msgid "Rename Playlist"
 msgstr "Zmiana nazwy listy odtwarzania"
 
-#: app/src/playlist_page.rs:673
+#: app/src/playlist_page.rs:683
 msgid "Rename"
 msgstr "Zmień nazwę"
 
 #. Translators: {name} is the name of a playlist.
-#: app/src/playlist_page.rs:731
+#: app/src/playlist_page.rs:741
 #, rust-format
 msgid "“{name}” will be deleted from the server. This cannot be undone."
 msgstr "Lista „{name}” zostanie usunięta z serwera. Nie można tego cofnąć."
 
-#: app/src/playlist_page.rs:733
+#: app/src/playlist_page.rs:743
 msgid "Delete Playlist?"
 msgstr "Usunąć listę odtwarzania?"
 
-#: app/src/playlist_page.rs:736
+#: app/src/playlist_page.rs:746
 msgid "Delete"
 msgstr "Usuń"
 
-#: app/src/playlist_page.rs:765 app/src/playlist_page.rs:767
+#: app/src/playlist_page.rs:775 app/src/playlist_page.rs:777
 msgid "Could not delete the playlist"
 msgstr "Nie można usunąć listy odtwarzania"
 
 #. Translators: {name} is the name of a playlist.
-#: app/src/playlist_page.rs:789
+#: app/src/playlist_page.rs:799
 #, rust-format
 msgid "Deleted “{name}”"
 msgstr "Usunięto „{name}”"
 
-#: app/src/playlist_page.blp:92
+#: app/src/playlist_page.blp:96
 msgid "Some songs are unavailable, so the playlist cannot be changed"
 msgstr ""
 "Część utworów jest niedostępna, więc listy odtwarzania nie można zmienić"

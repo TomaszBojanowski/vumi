@@ -842,7 +842,7 @@ fn error_message(e: &subsonic::Error) -> String {
         WrongApiKey => gettext("Wrong API key."),
         // What to do about NeedsApiKey the login page says.
         LoginNotSupported | NeedsApiKey => gettext(
-            "The server supports no secure way to log in to this account. Update the server, or use an account created on the server itself.",
+            "The server doesn’t support a secure login for this account. Update the server, or use an account created on the server itself.",
         ),
         Unreachable(_) => {
             gettext("Cannot reach the server. Check the address and your connection.")
