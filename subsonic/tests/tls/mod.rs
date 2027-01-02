@@ -193,7 +193,8 @@ fn load(pem: &Path, key: &Path) -> Certificate {
 struct Behaviour {
     /// None: plain http.
     certificate: Option<Certificate>,
-    /// Every request is sent there instead, its path and query kept.
+    /// Every request is sent there instead, its path and query kept. "/music":
+    /// that is where the server is.
     redirect: Option<String>,
     /// Another program's web page instead of a Subsonic server.
     other: bool,
@@ -331,7 +332,7 @@ fn answer(stream: &mut (impl Read + Write), behaviour: &Behaviour, requests: &Mu
         }
     }
     let head = String::from_utf8_lossy(&head).into_owned();
-    let target = head.split(' ').nth(1).unwrap_or("").to_owned();
+    let mut target = head.split(' ').nth(1).unwrap_or("").to_owned();
     let token = target.contains("?u=") || target.contains("&u=");
     let login = if behaviour.no_tokens {
         behaviour.api_keys && target.contains("apiKey=")
@@ -340,11 +341,14 @@ fn answer(stream: &mut (impl Read + Write), behaviour: &Behaviour, requests: &Mu
     };
     requests.lock().unwrap().push(head.clone());
     if let Some(to) = &behaviour.redirect {
-        let _ = write!(
-            stream,
-            "HTTP/1.1 302 Found\r\nLocation: {to}{target}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
-        );
-        return;
+        let Some(inside) = target.strip_prefix(to.as_str()) else {
+            let _ = write!(
+                stream,
+                "HTTP/1.1 302 Found\r\nLocation: {to}{target}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+            );
+            return;
+        };
+        target = inside.to_owned();
     }
     if target.starts_with("/rest/stream") && !behaviour.other {
         return give_sound(stream, &head, &behaviour.sound);

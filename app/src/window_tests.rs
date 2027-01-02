@@ -540,6 +540,10 @@ const SCENARIOS: &[Scenario] = &[
         a_key_goes_out_only_after_connect_anyway,
     ),
     (
+        "a key stays where the server sends to another one, and the page says where",
+        a_key_stays_where_the_server_sends_to_another_one,
+    ),
+    (
         "a refused login says whether it was the password or the API key",
         a_refused_login_says_which_one,
     ),
@@ -3289,6 +3293,42 @@ fn a_key_goes_out_only_after_connect_anyway() -> Outcome {
     }
     window.destroy();
     check(connected && keys(), "Connect Anyway does not connect")
+}
+
+fn a_key_stays_where_the_server_sends_to_another_one() -> Outcome {
+    use crate::playbin_tests::tls::Server;
+    let (server, other) = (Server::http(), Server::http());
+    other.take_no_tokens(true);
+    server.redirect_to(&other.url("http"));
+    let nav = adw::NavigationView::new();
+    let page = crate::login_page::LoginPage::new(&nav, &crate::settings(), &MainView::new());
+    nav.push(&page);
+    let window = window(&nav);
+    let imp = page.imp();
+    imp.url_row.set_text(&server.url("http"));
+    page.ask_again(&subsonic::Error::NeedsApiKey);
+    imp.password_row.set_text("the-key");
+    imp.connect_button.emit_clicked();
+    answer_dialog(&window, "connect")?;
+    run_until(LONG, || imp.connect_button.is_sensitive());
+    let said = imp.address_error.label();
+    let said = (
+        imp.address_error.is_visible(),
+        said.contains(&other.url("http")),
+    );
+    let kept = imp.password_row.text();
+    // An address has no place to break at.
+    let long = "https://music.the-long-name-of-a-server-at-home.example.com:4533/music".into();
+    page.show_address_error(Some(&subsonic::Error::LedElsewhere(long)));
+    let (width, ..) = page.measure(gtk::Orientation::Horizontal, -1);
+    window.destroy();
+    check(!other.got_a_login(), "the key went to the other server")?;
+    check(
+        said == (true, true),
+        format!("said, with the address: {said:?}"),
+    )?;
+    check(kept == "the-key", "the key left the page")?;
+    check(width <= 360, format!("a long address needs {width} px"))
 }
 
 /// A server that stops taking passwords, and one that takes the saved key no more.

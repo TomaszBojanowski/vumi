@@ -320,7 +320,7 @@ impl LoginPage {
     }
 
     /// Under the address, in the hint's place: why nothing there will do.
-    fn show_address_error(&self, error: Option<&subsonic::Error>) {
+    pub(crate) fn show_address_error(&self, error: Option<&subsonic::Error>) {
         let imp = self.imp();
         if let Some(error) = error {
             imp.address_error.set_label(&error_message(error));

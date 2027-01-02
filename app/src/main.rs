@@ -838,6 +838,11 @@ fn error_message(e: &subsonic::Error) -> String {
         NotSecure(_) => gettext(
             "Could not make a secure connection to the server. Check the address and the certificate on the server.",
         ),
+        // Translators: {address} is the address the server redirects to.
+        LedElsewhere(address) => gettext(
+            "The server redirects to {address}. Your API key was not sent there. If this is your server, log in with that address.",
+        )
+        .replace("{address}", address),
         // The banner on every page, while the server's certificate is not
         // trusted; its button shows the certificate.
         Certificate(_) => gettext("Offline — the server’s certificate needs to be checked"),
@@ -864,7 +869,9 @@ pub(crate) fn error_note(e: &subsonic::Error) -> String {
     match e {
         WrongCredentials => gettext("Wrong username or password"),
         WrongApiKey | NeedsApiKey | LoginNotSupported => gettext("The server refused the login"),
-        Unreachable(_) | NotSecure(_) | Certificate(_) => gettext("Cannot reach the server"),
+        Unreachable(_) | NotSecure(_) | LedElsewhere(_) | Certificate(_) => {
+            gettext("Cannot reach the server")
+        }
         InvalidAddress(_) => gettext("Invalid server address"),
         Unavailable(_) => gettext("Server temporarily unavailable"),
         BadResponse(_) => gettext("Not a Subsonic-compatible server"),
