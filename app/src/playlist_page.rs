@@ -56,7 +56,11 @@ mod imp {
     #[template(file = "src/playlist_page.blp")]
     pub struct PlaylistPage {
         #[template_child]
+        pub top: gtk::TemplateChild<gtk::Box>,
+        #[template_child]
         pub header: gtk::TemplateChild<gtk::Box>,
+        #[template_child]
+        pub empty_status: gtk::TemplateChild<adw::StatusPage>,
         #[template_child]
         pub narrow: gtk::TemplateChild<adw::Breakpoint>,
         #[template_child]
@@ -161,7 +165,7 @@ impl PlaylistPage {
         let imp = page.imp();
 
         page.show_name(name);
-        imp.results.set_header_top(&imp.header.get());
+        imp.results.set_header_top(&imp.top.get());
         let list = imp.results.imp();
         page_title::follow(&imp.bar, &list.scroller, &*list.header, &imp.name);
         if let Some(backdrop) = TintLayer::under(&imp.toolbar.get()) {
@@ -169,11 +173,6 @@ impl PlaylistPage {
         }
         imp.playlist_id.replace(id.to_string());
         imp.client.replace(client.clone());
-        imp.results.set_empty(
-            "view-list-symbolic",
-            &gettext("No Songs"),
-            &gettext("This playlist is empty"),
-        );
 
         let weak = page.downgrade();
         imp.play_button.connect_clicked(move |_| {
@@ -194,9 +193,14 @@ impl PlaylistPage {
             let wanted = weak.upgrade().and_then(|page| page.as_download());
             std::future::ready(wanted)
         });
+        button.set_visible(false);
         imp.actions.append(&button);
         imp.download_button.replace(Some(button));
         page.setup_more();
+        // The header is there before the songs, and without them.
+        page.show_usable(&[]);
+        imp.results
+            .show_under(true, &[], Vec::new(), client.clone());
         let results = imp.results.get();
         imp.narrow.connect_apply(move |_| results.set_narrow(true));
         let results = imp.results.get();
@@ -217,11 +221,8 @@ impl PlaylistPage {
             let Some(page) = weak.upgrade() else {
                 return false;
             };
-            // An error over the songs has switched them off (show_error).
-            if page.imp().results.is_visible() {
-                let songs = page.imp().songs.borrow().clone();
-                page.show_usable(&songs.unwrap_or_default());
-            }
+            let songs = page.imp().songs.borrow().clone();
+            page.show_usable(&songs.unwrap_or_default());
             true
         });
 
@@ -351,12 +352,9 @@ impl PlaylistPage {
         });
     }
 
-    /// The tracks give way to why they could not be fetched; nothing to play.
+    /// Why the tracks could not be fetched, in their place.
     fn show_error(&self, message: &str) {
         let imp = self.imp();
-        imp.results.set_visible(false);
-        imp.play_button.set_sensitive(false);
-        imp.shuffle_button.set_sensitive(false);
         // The description is markup; a server's message may hold "&" or "<".
         imp.error_status
             .set_description(Some(&glib::markup_escape_text(message)));
@@ -370,7 +368,6 @@ impl PlaylistPage {
         imp.cover_art.replace(playlist.cover_art.clone());
 
         imp.error_status.set_visible(false);
-        imp.results.set_visible(true);
 
         let comment = playlist.comment.as_deref().unwrap_or_default();
         imp.comment.set_label(comment);
@@ -379,13 +376,25 @@ impl PlaylistPage {
         let songs = tiled_cover::candidates(playlist.entry.iter().filter_map(covers::song_cover));
         let side = tiled_cover::pixels(self, tiled_cover::PAGE);
         let own = playlist.cover_art.clone();
-        tiled_cover::load_playlist_for(self, client.clone(), own, songs, side, |page, texture| {
-            let imp = page.imp();
-            covers::show(&imp.cover, texture.as_ref());
-            if let Some(backdrop) = imp.backdrop.get() {
-                backdrop.set_page(texture.as_ref().and_then(tint::dominant_color));
-            }
-        });
+        let cover = own.clone();
+        tiled_cover::load_playlist_for(
+            self,
+            client.clone(),
+            own,
+            songs,
+            side,
+            move |page, texture| {
+                let imp = page.imp();
+                // Shown anew meanwhile. Without an answer the one there stays.
+                let Some(texture) = texture.filter(|_| *imp.cover_art.borrow() == cover) else {
+                    return;
+                };
+                covers::show(&imp.cover, Some(&texture));
+                if let Some(backdrop) = imp.backdrop.get() {
+                    backdrop.set_page(tint::dominant_color(&texture));
+                }
+            },
+        );
 
         self.show_name(&playlist.name);
         self.show_songs(playlist, client);
@@ -428,6 +437,7 @@ impl PlaylistPage {
         }
         let imp = self.imp();
         imp.details.set_label(&parts.join(" · "));
+        imp.empty_status.set_visible(songs.is_empty());
         self.show_usable(songs);
         if let Some(button) = imp.download_button.borrow().as_ref() {
             button.set_visible(!songs.is_empty());

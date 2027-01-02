@@ -5,133 +5,159 @@ translation-domain "vumi";
 
 // What stands above the songs, as on album pages: put into the results view
 // from the code, it scrolls away with them.
-Box header {
+Box top {
+  orientation: vertical;
   spacing: 24;
 
-  // The list icon stays underneath; the cover goes over it once loaded.
-  $VumiSquare cover_frame {
-    width-request: 240;
-    height-request: 240;
-    valign: start;
+  Box header {
+    spacing: 24;
 
-    child: Overlay {
-      overflow: hidden;
+    // The list icon stays underneath; the cover goes over it once loaded.
+    $VumiSquare cover_frame {
+      width-request: 240;
+      height-request: 240;
+      valign: start;
 
-      styles [
-        "card",
-        "album-cover",
-      ]
+      child: Overlay {
+        overflow: hidden;
 
-      child: Image {
-        icon-name: "view-list-symbolic";
-        pixel-size: 80;
+        styles [
+          "card",
+          "album-cover",
+        ]
+
+        child: Image {
+          icon-name: "view-list-symbolic";
+          pixel-size: 80;
+
+          styles [
+            "dim-label",
+          ]
+        };
+
+        [overlay]
+        Picture cover {
+          content-fit: cover;
+        }
+      };
+    }
+
+    Box info {
+      orientation: vertical;
+      spacing: 6;
+      valign: center;
+
+      // What the page is, small above the name.
+      Label kind {
+        label: _("Playlist");
+        xalign: 0;
+
+        styles [
+          "caption-heading",
+          "dim-label",
+        ]
+      }
+
+      Label name {
+        xalign: 0;
+        wrap: true;
+        wrap-mode: word_char;
+
+        styles [
+          "title-1",
+          "album-title",
+        ]
+      }
+
+      Label details {
+        xalign: 0;
+        wrap: true;
+        wrap-mode: word_char;
 
         styles [
           "dim-label",
         ]
-      };
-
-      [overlay]
-      Picture cover {
-        content-fit: cover;
       }
-    };
+
+      Label comment {
+        xalign: 0;
+        wrap: true;
+        wrap-mode: word_char;
+        visible: false;
+
+        styles [
+          "dim-label",
+        ]
+      }
+
+      // Why the songs cannot be changed: the server left some out
+      // (playlist_edit.rs, whole).
+      Label unavailable {
+        label: _("Some songs are unavailable, so the playlist cannot be changed");
+        xalign: 0;
+        wrap: true;
+        visible: false;
+
+        styles [
+          "dim-label",
+        ]
+      }
+
+      // Large text in a narrow window takes two lines.
+      Adw.WrapBox actions {
+        child-spacing: 6;
+        line-spacing: 6;
+        margin-top: 6;
+
+        Button play_button {
+          valign: center;
+
+          styles [
+            "pill",
+            "suggested-action",
+            "album-pill",
+          ]
+
+          child: Adw.ButtonContent {
+            icon-name: "media-playback-start-symbolic";
+            label: _("Play");
+          };
+        }
+
+        Button shuffle_button {
+          icon-name: "media-playlist-shuffle-symbolic";
+          tooltip-text: _("Shuffle");
+          valign: center;
+
+          styles [
+            "circular",
+            "flat",
+            "album-action",
+          ]
+        }
+      }
+    }
   }
 
-  Box info {
-    orientation: vertical;
-    spacing: 6;
-    valign: center;
+  Adw.StatusPage empty_status {
+    icon-name: "view-list-symbolic";
+    title: _("No Songs");
+    description: _("This playlist is empty");
+    visible: false;
 
-    // What the page is, small above the name.
-    Label kind {
-      label: _("Playlist");
-      xalign: 0;
+    styles [
+      "compact",
+    ]
+  }
 
-      styles [
-        "caption-heading",
-        "dim-label",
-      ]
-    }
+  // Why the tracks could not be shown (show_error).
+  Adw.StatusPage error_status {
+    icon-name: "network-offline-symbolic";
+    visible: false;
 
-    Label name {
-      xalign: 0;
-      wrap: true;
-      wrap-mode: word_char;
-
-      styles [
-        "title-1",
-        "album-title",
-      ]
-    }
-
-    Label details {
-      xalign: 0;
-      wrap: true;
-      wrap-mode: word_char;
-
-      styles [
-        "dim-label",
-      ]
-    }
-
-    Label comment {
-      xalign: 0;
-      wrap: true;
-      wrap-mode: word_char;
-      visible: false;
-
-      styles [
-        "dim-label",
-      ]
-    }
-
-    // Why the songs cannot be changed: the server left some out
-    // (playlist_edit.rs, whole).
-    Label unavailable {
-      label: _("Some songs are unavailable, so the playlist cannot be changed");
-      xalign: 0;
-      wrap: true;
-      visible: false;
-
-      styles [
-        "dim-label",
-      ]
-    }
-
-    // Large text in a narrow window takes two lines.
-    Adw.WrapBox actions {
-      child-spacing: 6;
-      line-spacing: 6;
-      margin-top: 6;
-
-      Button play_button {
-        valign: center;
-
-        styles [
-          "pill",
-          "suggested-action",
-          "album-pill",
-        ]
-
-        child: Adw.ButtonContent {
-          icon-name: "media-playback-start-symbolic";
-          label: _("Play");
-        };
-      }
-
-      Button shuffle_button {
-        icon-name: "media-playlist-shuffle-symbolic";
-        tooltip-text: _("Shuffle");
-        valign: center;
-
-        styles [
-          "circular",
-          "flat",
-          "album-action",
-        ]
-      }
-    }
+    styles [
+      "compact",
+    ]
   }
 }
 
@@ -149,27 +175,10 @@ template $VumiPlaylistPage: Adw.NavigationPage {
         show-title: false;
       }
 
-      content: Box {
-        orientation: vertical;
-
-        $VumiResultsView results {
-          vexpand: true;
-
-          styles [
-            "playlist-songs",
-          ]
-        }
-
-        // Why the tracks could not be shown (show_error).
-        Adw.StatusPage error_status {
-          icon-name: "network-offline-symbolic";
-          vexpand: true;
-          visible: false;
-
-          styles [
-            "compact",
-          ]
-        }
+      content: $VumiResultsView results {
+        styles [
+          "playlist-songs",
+        ]
       };
     };
 
