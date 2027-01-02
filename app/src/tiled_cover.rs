@@ -108,8 +108,8 @@ async fn load_playlist(
     }
 }
 
-/// The first tile of a cover that Navidrome made of two or three albums: it fills
-/// the four places with them again, the last one with the first.
+/// A tile that comes twice in a cover the server made of four: for a playlist of
+/// two or three albums Navidrome fills the four places with them again.
 fn repeated_tile(cover: &gdk::Texture) -> Option<gdk::Texture> {
     /// Enough to tell pictures apart.
     const SIDE: usize = 40;
@@ -118,11 +118,26 @@ fn repeated_tile(cover: &gdk::Texture) -> Option<gdk::Texture> {
     if width != height || half < SIDE {
         return None;
     }
-    let tile = |x: usize, y: usize| part(&pixels, width, (x * half, y * half), half);
-    let small = |x, y| downscale(&tile(x, y), half, half, SIDE, SIDE);
-    let first = small(0, 0);
-    let repeated = alike(&first, &small(1, 1)) && !alike(&first, &small(1, 0));
-    repeated.then(|| memory_texture(tile(0, 0), half as i32, half as i32))
+    let tiles = [(0, 0), (half, 0), (0, half), (half, half)]
+        .map(|corner| part(&pixels, width, corner, half));
+    let small = tiles
+        .each_ref()
+        .map(|tile| downscale(tile, half, half, SIDE, SIDE));
+    let first =
+        (0..TILES).find(|&a| (a + 1..TILES).any(|b| repeats(&small[a], &small[b], SIDE)))?;
+    let tile = tiles.into_iter().nth(first)?;
+    Some(memory_texture(tile, half as i32, half as i32))
+}
+
+/// Whether `b` is the picture `a` again, `side` pixels wide: they differ by far less
+/// than their neighbouring pixels do. Two quarters of one picture never do, two of
+/// a plain colour do not count.
+fn repeats(a: &[u8], b: &[u8], side: usize) -> bool {
+    let detail: u64 = a
+        .chunks_exact(side * 4)
+        .map(|row| apart(row, &row[4..]))
+        .sum();
+    3 * apart(a, b) < detail
 }
 
 async fn load(
@@ -208,12 +223,15 @@ fn add_different(tiles: &mut Vec<Vec<u8>>, tile: Vec<u8>) {
 /// Whether two pictures of one size are the same to the eye: the server may have
 /// saved one of them again, a little differently.
 fn alike(a: &[u8], b: &[u8]) -> bool {
-    let apart: u64 = a
-        .iter()
+    apart(a, b) < 4 * a.len() as u64
+}
+
+/// The differences between the values of two pictures, as far as both go.
+fn apart(a: &[u8], b: &[u8]) -> u64 {
+    a.iter()
         .zip(b)
         .map(|(a, b)| u64::from(a.abs_diff(*b)))
-        .sum();
-    apart < 4 * a.len() as u64
+        .sum()
 }
 
 /// Four squares of `half` pixels in one.
@@ -280,16 +298,53 @@ mod tests {
         assert_eq!([at(0, 0), at(3, 1), at(1, 3), at(2, 2)], [1, 2, 3, 4]);
     }
 
-    /// Navidrome's covers of two and of three albums, of four, and a plain one.
+    /// A picture of stripes, every `width` pixels, from `shade` up.
+    fn striped(shade: u8, width: usize) -> Vec<u8> {
+        let pixel = |i: usize| match i % 40 / width % 2 {
+            0 => [shade, shade, shade, 255],
+            _ => [shade + 50, shade + 50, shade + 50, 255],
+        };
+        (0..40 * 40).flat_map(pixel).collect()
+    }
+
+    /// Navidrome's covers of two and of three albums, and of four of which two have
+    /// one picture.
     #[test]
-    fn a_cover_with_its_first_tile_again_gives_that_tile() {
-        let cover = |shades: [u8; 4]| together(&shades.map(|shade| flat(40, shade)), 40);
-        for shades in [[10, 90, 90, 10], [10, 90, 200, 11]] {
-            let tile = repeated_tile(&cover(shades)).map(|tile| pixels_of(&tile));
-            assert_eq!(tile, Some((flat(40, 10), 40, 40)), "{shades:?}");
+    fn a_cover_with_a_tile_again_gives_that_tile() {
+        let [a, b, c] = [striped(10, 4), striped(90, 5), striped(150, 8)];
+        // Saved again, a little differently.
+        let again: Vec<u8> = a.iter().map(|value| value.saturating_add(2)).collect();
+        for (case, tiles, tile) in [
+            ("two", [&a, &b, &b, &again], &a),
+            ("three", [&a, &b, &c, &again], &a),
+            ("one of them twice", [&c, &a, &b, &again], &a),
+        ] {
+            let cover = together(&tiles.map(Vec::clone), 40);
+            let found = repeated_tile(&cover).map(|tile| pixels_of(&tile));
+            assert!(found == Some((tile.clone(), 40, 40)), "{case}");
         }
-        for shades in [[10, 90, 200, 50], [10; 4]] {
-            assert!(repeated_tile(&cover(shades)).is_none(), "{shades:?}");
+    }
+
+    #[test]
+    fn a_picture_of_one_piece_stays_whole() {
+        let soft = |from: u8| -> Vec<u8> {
+            let shade = |i: usize| from + (i / 40) as u8;
+            (0..40 * 40)
+                .flat_map(|i| [shade(i), shade(i), shade(i), 255])
+                .collect()
+        };
+        for (case, tiles) in [
+            ("plain", [10; 4].map(|shade| flat(40, shade))),
+            (
+                "plain corners",
+                [10, 90, 200, 10].map(|shade| flat(40, shade)),
+            ),
+            (
+                "a sky over a sea",
+                [soft(150), soft(152), soft(20), soft(23)],
+            ),
+        ] {
+            assert!(repeated_tile(&together(&tiles, 40)).is_none(), "{case}");
         }
     }
 
