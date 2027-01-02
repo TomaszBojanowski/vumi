@@ -402,6 +402,71 @@ async fn without_api_keys_a_refused_token_is_the_end() {
     assert_eq!(of_a_password(&server).len(), 1);
 }
 
+fn key_client(address: &str) -> Client {
+    Client::new(address, "user", Login::ApiKey("the key".into()))
+}
+
+fn led_elsewhere<T>(result: subsonic::Result<T>) -> String {
+    match result {
+        Err(Error::LedElsewhere(address)) => address,
+        Err(error) => panic!("another error: {error}"),
+        Ok(_) => panic!("the key went there"),
+    }
+}
+
+#[tokio::test]
+async fn an_api_key_does_not_follow_to_another_server() {
+    let other = Server::https(&CERTIFICATES.trusted("other server"));
+    other.take_no_tokens(true);
+    let other_port = other.url("https");
+    let other_host = format!("https://localhost:{}", other.port);
+    let fronts = [
+        ("http", Server::http()),
+        ("https", Server::https(&CERTIFICATES.trusted("front"))),
+    ];
+    for (scheme, front) in fronts {
+        for to in [&other_port, &other_host] {
+            front.redirect_to(to);
+            let client = key_client(&front.url(scheme));
+            assert_eq!(led_elsewhere(client.ping().await), *to);
+            assert_eq!(led_elsewhere(client.ping_fresh().await), *to);
+            assert_eq!(led_elsewhere(client.cover_art("c", 300).await), *to);
+            assert_eq!(led_elsewhere(client.download("s", None).await), *to);
+            let stream = client.stream_url("s", None, 0).unwrap();
+            assert!(stream.as_str().starts_with(&front.url(scheme)), "{stream}");
+            // Found there without the login: it still does not go.
+            let found = find_server(&front.url(scheme), &Trust::default()).await;
+            let found = found.unwrap();
+            let client = found.client("user", Login::ApiKey("the key".into()));
+            assert_eq!(led_elsewhere(found.log_in(&client).await), *to);
+        }
+    }
+    assert!(!other.got_a_login(), "{:?}", other.requests());
+
+    // Typed by the user, the address is theirs.
+    let found = find_server(&other_port, &Trust::default()).await.unwrap();
+    let client = found.client("user", Login::ApiKey("the key".into()));
+    found.log_in(&client).await.unwrap();
+}
+
+/// Under a path of its own, say.
+#[tokio::test]
+async fn an_api_key_follows_within_its_server() {
+    LazyLock::force(&CERTIFICATES);
+    let server = Server::http();
+    server.take_no_tokens(true);
+    server.redirect_to("/music");
+    let client = key_client(&server.url("http"));
+    client.ping().await.unwrap();
+    // No cover there, but it was asked for.
+    client.cover_art("c", 300).await.unwrap_err();
+    let last = server.requests().pop().unwrap();
+    assert!(last.starts_with("GET /music/rest/getCoverArt"), "{last}");
+    let stream = client.stream_url("s", None, 0).unwrap();
+    let there = format!("{}/music/rest/stream", server.url("http"));
+    assert!(stream.as_str().starts_with(&there), "{stream}");
+}
+
 /// It would go out for anyone on the way to read.
 #[tokio::test]
 async fn an_api_key_is_not_led_from_https_to_http() {

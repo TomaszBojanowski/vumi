@@ -112,6 +112,14 @@ const SCENARIOS: &[Scenario] = &[
         a_star_in_the_large_player_reaches_the_favorites,
     ),
     (
+        "the star of the song that plays belongs to the account it plays from",
+        a_star_belongs_to_the_account,
+    ),
+    (
+        "an artist's page plays their albums",
+        an_artists_page_plays_their_albums,
+    ),
+    (
         "Play on a cover plays the album and follows the player",
         play_on_a_cover_follows_the_player,
     ),
@@ -352,8 +360,12 @@ const SCENARIOS: &[Scenario] = &[
         a_playlist_page_has_its_header_before_its_songs,
     ),
     (
-        "a playlist in a narrow window has narrow margins",
-        a_narrow_playlist_has_narrow_margins,
+        "in a narrow window every page keeps 12 px at its sides",
+        narrow_pages_have_one_margin,
+    ),
+    (
+        "a length is written the same in Favorites and for playlists",
+        a_length_is_written_one_way,
     ),
     (
         "the queue comes back with the connection",
@@ -534,6 +546,18 @@ const SCENARIOS: &[Scenario] = &[
     (
         "a server that takes no password gets an API key, after a yes",
         a_server_without_passwords_gets_an_api_key,
+    ),
+    (
+        "over http a key goes out only after Connect Anyway",
+        a_key_goes_out_only_after_connect_anyway,
+    ),
+    (
+        "a key stays where the server sends to another one, and the page says where",
+        a_key_stays_where_the_server_sends_to_another_one,
+    ),
+    (
+        "an account with an API key is never told of a password",
+        an_account_with_an_api_key_is_not_told_of_a_password,
     ),
     (
         "a refused login says whether it was the password or the API key",
@@ -1418,6 +1442,50 @@ fn a_star_in_the_large_player_reaches_the_favorites() -> Outcome {
     check(there, "the song is not in Favorites")
 }
 
+/// Two accounts of one server: its songs have the same ids for both.
+fn a_star_belongs_to_the_account() -> Outcome {
+    let music = Music::start(&[]);
+    let (window, main) = synced_view(&music)?;
+    // Those of the tests before.
+    crate::favorites::forget();
+    let card = crate::now_playing::NowPlaying::new();
+    main.set_now_playing(&card);
+    let player = crate::player::get();
+    let songs = crate::library::load_album_songs(&music.client().server_key(), "al");
+    let songs: Rc<[subsonic::Song]> = songs.map_err(|e| e.to_string())?.into();
+    let star_for = |client: subsonic::Client| {
+        player.play(client, songs.clone(), 0, crate::player::QueueOf::Songs);
+        let star = card.imp().star_slot.child();
+        star.and_downcast::<gtk::ToggleButton>().ok_or("no star")
+    };
+    let log_out = || {
+        player.reset();
+        main.log_out();
+    };
+    let sent = |user: &str| {
+        let state = music.state.lock().expect("the server's state");
+        let stars = state.requests.iter().filter(|r| r.contains("/star?"));
+        stars.filter(|r| r.contains(&format!("u={user}&"))).count()
+    };
+
+    // The server answers the first account after it has logged out.
+    music.set(|state| state.delay = Duration::from_millis(600));
+    star_for(music.client())?.emit_clicked();
+    run_until(LONG, || sent("user") == 1);
+    log_out();
+    run_until(Duration::from_secs(1), || false);
+    music.set(|state| state.delay = Duration::ZERO);
+    let star = star_for(subsonic::Client::new(&music.url, "anna", "password"))?;
+    let starred = star.is_active();
+    star.emit_clicked();
+    run_until(LONG, || sent("anna") + sent("user") > 1);
+    let stars = (sent("user"), sent("anna"));
+    log_out();
+    window.destroy();
+    check(!starred, "the star of the account before")?;
+    check(stars == (1, 1), format!("sent for (user, anna): {stars:?}"))
+}
+
 fn the_large_cover_comes_with_the_connection() -> Outcome {
     let music = Music::start(&[]);
     music.set(|state| {
@@ -1553,6 +1621,52 @@ fn play_on_a_cover_follows_the_player() -> Outcome {
         player.reset();
         says(&second, "Play").map_err(|e| format!("{section}, no music: {e}"))?;
     }
+    window.destroy();
+    Ok(())
+}
+
+fn an_artists_page_plays_their_albums() -> Outcome {
+    let music = Music::start(&[]);
+    let (window, main) = synced_view(&music)?;
+    main.open_artist_from(&main, "ar", "Artist", Some(music.client()));
+    let page = main.imp().library_nav.visible_page();
+    let page = page.and_downcast::<ArtistPage>().ok_or("no artist")?;
+    let imp = page.imp();
+    let (play, shuffle) = (imp.play_button.get(), imp.shuffle_button.get());
+    let on = || (play.is_sensitive(), shuffle.is_sensitive());
+    check(on() == (false, false), "on before there are albums")?;
+    check(
+        run_until(LONG, || on() == (true, true)),
+        "off with the albums there",
+    )?;
+    let player = crate::player::get();
+    let queued = |button: &gtk::Button| -> Vec<String> {
+        player.reset();
+        button.emit_clicked();
+        run_until(LONG, || !player.queue().is_empty());
+        player.queue().iter().map(|song| song.id.clone()).collect()
+    };
+    let played = queued(&play);
+    check(played == ["s1", "s2", "t1", "t2"], format!("{played:?}"))?;
+    let mut orders = std::collections::HashSet::new();
+    for _ in 0..20 {
+        let order = queued(&shuffle);
+        let mut songs = order.clone();
+        songs.sort();
+        check(songs == played, format!("at random: {order:?}"))?;
+        orders.insert(order);
+    }
+    check(orders.len() > 1, "always in one order")?;
+
+    crate::reconnect::set_offline(true);
+    check(on() == (false, false), "on with nothing downloaded")?;
+    crate::reconnect::set_offline(false);
+    download(&open_album(&main, "al2")?)?;
+    crate::reconnect::set_offline(true);
+    check(on() == (true, true), "off with an album downloaded")?;
+    let played = queued(&play);
+    check(played == ["t1", "t2"], format!("offline: {played:?}"))?;
+    player.reset();
     window.destroy();
     Ok(())
 }
@@ -3218,6 +3332,157 @@ fn a_server_without_passwords_gets_an_api_key() -> Outcome {
     check(sent("&t=").len() == 1, "a token was sent again")
 }
 
+/// With the keyboard alone: Enter as soon as the question is there, Escape,
+/// and closing it all mean Don't Connect, and leave what was typed.
+fn a_key_goes_out_only_after_connect_anyway() -> Outcome {
+    let music = Music::start(&[]);
+    music.set(|state| state.key = Some("the-key"));
+    let nav = adw::NavigationView::new();
+    let main = MainView::new();
+    let page = crate::login_page::LoginPage::new(&nav, &crate::settings(), &main);
+    nav.push(&page);
+    let window = window(&nav);
+    let imp = page.imp();
+    imp.url_row.set_text(&music.url);
+    page.ask_again(&subsonic::Error::NeedsApiKey);
+    imp.password_row.set_text("the-key");
+    let keys = || {
+        let state = music.state.lock().expect("the server's state");
+        state.requests.iter().any(|r| r.contains("apiKey="))
+    };
+    let question = || {
+        imp.password_row.grab_focus();
+        press(gdk::Key::Return);
+        run_until(LONG, || window.visible_dialog().is_some());
+        window.visible_dialog().ok_or("no question")
+    };
+    let focused = || {
+        let button = focus(&window)?.downcast::<gtk::Button>().ok()?;
+        button.label().map(String::from)
+    };
+    for way in ["Enter", "Escape", "closing"] {
+        let question = question()?;
+        let first = focused();
+        match way {
+            "Enter" => press(gdk::Key::Return),
+            "Escape" => press(gdk::Key::Escape),
+            _ => _ = question.close(),
+        }
+        let gone = run_until(LONG, || {
+            window.visible_dialog().is_none() && imp.connect_button.is_sensitive()
+        });
+        check(gone, format!("{way}: the question stays"))?;
+        check(!keys(), format!("{way} sends the key"))?;
+        check(
+            first.as_deref() == Some("Don’t Connect"),
+            format!("{way}: the keyboard begins on {first:?}"),
+        )?;
+        let typed = (imp.url_row.text(), imp.password_row.text());
+        check(
+            typed == (music.url.as_str().into(), "the-key".into()) && imp.key_hint.is_visible(),
+            format!("{way}: left on the page: {typed:?}"),
+        )?;
+    }
+
+    question()?;
+    for _ in 0..3 {
+        if focused().as_deref() != Some("Connect Anyway") {
+            press(gdk::Key::Tab);
+        }
+    }
+    press(gdk::Key::Return);
+    let connected = run_until(LONG, || {
+        nav.visible_page().as_ref() == Some(main.upcast_ref())
+    });
+    for key in ["server-url", "username"] {
+        crate::settings().reset(key);
+    }
+    window.destroy();
+    check(connected && keys(), "Connect Anyway does not connect")
+}
+
+fn a_key_stays_where_the_server_sends_to_another_one() -> Outcome {
+    use crate::playbin_tests::tls::Server;
+    let (server, other) = (Server::http(), Server::http());
+    other.take_no_tokens(true);
+    server.redirect_to(&other.url("http"));
+    let nav = adw::NavigationView::new();
+    let page = crate::login_page::LoginPage::new(&nav, &crate::settings(), &MainView::new());
+    nav.push(&page);
+    let window = window(&nav);
+    let imp = page.imp();
+    imp.url_row.set_text(&server.url("http"));
+    page.ask_again(&subsonic::Error::NeedsApiKey);
+    imp.password_row.set_text("the-key");
+    imp.connect_button.emit_clicked();
+    answer_dialog(&window, "connect")?;
+    run_until(LONG, || imp.connect_button.is_sensitive());
+    let said = imp.address_error.label();
+    let said = (
+        imp.address_error.is_visible(),
+        said.contains(&other.url("http")),
+    );
+    let kept = imp.password_row.text();
+    // An address has no place to break at.
+    let long = "https://music.the-long-name-of-a-server-at-home.example.com:4533/music".into();
+    page.show_address_error(Some(&subsonic::Error::LedElsewhere(long)));
+    let (width, ..) = page.measure(gtk::Orientation::Horizontal, -1);
+    window.destroy();
+    check(!other.got_a_login(), "the key went to the other server")?;
+    check(
+        said == (true, true),
+        format!("said, with the address: {said:?}"),
+    )?;
+    check(kept == "the-key", "the key left the page")?;
+    check(width <= 360, format!("a long address needs {width} px"))
+}
+
+/// Here the keyring cannot be read, nor anything removed from it.
+fn an_account_with_an_api_key_is_not_told_of_a_password() -> Outcome {
+    let music = Music::start(&[]);
+    crate::login_page::remember_kind(&subsonic::Login::ApiKey("the-key".into()));
+    let nav = adw::NavigationView::new();
+    let main = MainView::new();
+    let login = crate::login_page::LoginPage::new(&nav, &crate::settings(), &main);
+    let imp = login.imp();
+    let asked = (imp.key_hint.is_visible(), imp.password_row.title());
+    nav.push(&main);
+    let window = window(&nav);
+    let said = |text: &str| {
+        run_until(LONG, || imp.error_label.label() == text);
+        check(imp.error_label.label() == text, imp.error_label.label())
+    };
+
+    let dialog = crate::preferences::Preferences::new(&main);
+    dialog.present(Some(&main));
+    dialog.imp().logout_side.emit_clicked();
+    let question = answer_dialog(&window, "cancel")?;
+    dialog.force_close();
+
+    crate::auto_connect(&nav, &login, &main, music.url.clone(), "user".into(), true);
+    let unread = said("Could not read the API key from the keyring");
+
+    let app = adw::Application::builder().build();
+    crate::add_logout(&app, &nav, &login, &main);
+    // Not through the application: it is not running.
+    let logout = app.lookup_action("logout").ok_or("no such action")?;
+    logout.activate(None);
+    let unremoved = said("Could not remove the API key from the keyring");
+    let forgotten = !crate::login_page::is_by_key() && !imp.key_hint.is_visible();
+    window.destroy();
+    check(
+        asked == (true, "API Key".into()),
+        format!("asks for {asked:?}"),
+    )?;
+    unread?;
+    check(
+        question.contains("saved API key") && !question.contains("password"),
+        question,
+    )?;
+    unremoved?;
+    check(forgotten, "the next account begins with a key")
+}
+
 /// A server that stops taking passwords, and one that takes the saved key no more.
 fn a_refused_login_says_which_one() -> Outcome {
     let music = Music::start(&[]);
@@ -4023,23 +4288,75 @@ fn a_star_that_fails_checks_the_connection() -> Outcome {
     check(told.get(), "nobody was told")
 }
 
-fn a_narrow_playlist_has_narrow_margins() -> Outcome {
+fn narrow_pages_have_one_margin() -> Outcome {
     let music = Music::start(&["s1"]);
-    let page = PlaylistPage::new("p", "Evening", Some(music.client()));
-    let window = window(&page);
-    let results = page.imp().results.get();
-    let loaded = run_until(LONG, || results.songs().is_some_and(|s| s.len() == 1));
-    check(loaded, "the page did not load")?;
+    music.set(|state| state.genres = two_genres);
+    let (window, main) = synced_view(&music)?;
     window.set_default_size(360, 800);
-    let edge = || {
-        let rows = results.imp().rows.borrow();
-        let row = rows.iter().find_map(|row| row.upgrade())?.parent()?;
-        Some(row.compute_bounds(&results)?.x())
+    check(run_until(LONG, || window.width() == 360), "not narrow")?;
+    let account = music.client().server_key();
+    for album in ["al", "al2"] {
+        crate::library::set_starred(&account, true, album, true).map_err(|e| e.to_string())?;
+    }
+    main.refresh_favorites();
+
+    // From the edge of the window to the covers and the lists on screen.
+    let sides = || {
+        let root = main.imp().views.visible_child()?;
+        let content = all(&root, &|widget| {
+            widget.is_mapped()
+                && (widget.is::<crate::cover_image::Square>() || widget.has_css_class("song-row"))
+        });
+        let bounds = content
+            .iter()
+            .filter_map(|widget| widget.compute_bounds(&window));
+        let (left, right) = bounds.fold((f32::MAX, 0.0), |(left, right), b| {
+            (b.x().min(left), (b.x() + b.width()).max(right))
+        });
+        Some((left, window.width() as f32 - right))
     };
-    let narrow = run_until(LONG, || window.width() == 360 && edge() == Some(12.0));
-    let edge = edge();
+    let mut found = Vec::new();
+    let mut look = |page: &'static str| {
+        run_until(Duration::from_millis(1500), || {
+            sides() == Some((12.0, 12.0))
+        });
+        found.push((page, sides()));
+    };
+    for section in ["library", "genres", "favorites"] {
+        main.imp().views.set_visible_child_name(section);
+        look(section);
+    }
+    main.imp().views.set_visible_child_name("library");
+    let nav = main.imp().library_nav.get();
+    main.open_artist_from(&main, "ar", "Artist", Some(music.client()));
+    look("an artist");
+    nav.pop();
+    let albums = main.imp().current.borrow().clone();
+    nav.push(&GenrePage::new("Rock", &albums, &account, None));
+    look("a genre");
+    nav.pop();
+    open_playlist(&main, &music)?;
+    look("a playlist");
     window.destroy();
-    check(narrow, format!("{edge:?} px from the edge"))
+    found.retain(|(_, sides)| *sides != Some((12.0, 12.0)));
+    check(found.is_empty(), format!("{found:?}"))
+}
+
+fn a_length_is_written_one_way() -> Outcome {
+    let music = Music::start(&["s1", "s2"]);
+    let (window, main) = synced_view(&music)?;
+    let page = open_playlist(&main, &music)?;
+    let loaded = run_until(LONG, || songs_of(&page).len() == 2);
+    check(loaded, "the playlist did not load")?;
+    let songs = page.imp().songs.borrow().clone().unwrap_or_default();
+    let favorites = main.imp().favorites_header.get().ok_or("no Favorites")?;
+    favorites.set_content(&[], &songs, None);
+    let lengths = [page.imp().details.label(), favorites.imp().summary.label()];
+    window.destroy();
+    check(
+        lengths.iter().all(|text| text == "2 songs · 2 min"),
+        format!("{lengths:?}"),
+    )
 }
 
 fn a_playlist_page_has_one_header() -> Outcome {

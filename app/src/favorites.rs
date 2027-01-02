@@ -135,14 +135,16 @@ fn flip_buttons(key: &str, starred: bool) {
     SYNCING.with(|syncing| syncing.set(false));
 }
 
-/// A star for `song` in `slot`, which bears the song's id as its name: made anew
-/// only for another song, as a rebuild while it waits for the server would lose
-/// that wait.
+/// A star for `song` in `slot`, which bears the account and the song's id as its
+/// name: made anew only for another one, as a rebuild while it waits for the
+/// server would lose that wait.
 pub(crate) fn show_star(slot: &adw::Bin, song: &subsonic::Song, client: Option<subsonic::Client>) {
-    if slot.widget_name() == song.id {
+    let account = client.as_ref().map(subsonic::Client::server_key);
+    let name = format!("{} {}", account.unwrap_or_default(), song.id);
+    if slot.widget_name() == name {
         return;
     }
-    slot.set_widget_name(&song.id);
+    slot.set_widget_name(&name);
     let star = star_button(
         song.starred.is_some(),
         client,
@@ -302,6 +304,7 @@ async fn change(
     main: Option<glib::WeakRef<crate::main_view::MainView>>,
 ) -> bool {
     let server = client.server_key();
+    let session = KNOWN.with(|known| known.borrow().session);
     let key = item.key();
     let (is_album, id) = match &item {
         Favorite::Album(id) => (true, id.clone()),
@@ -329,7 +332,10 @@ async fn change(
     if let Some(main) = main.and_then(|main| main.upgrade()) {
         main.refresh_favorites();
     }
-    share(&key, starred);
+    // Logged out meanwhile: the next account's items can have the same ids.
+    if KNOWN.with(|known| known.borrow().session) == session {
+        share(&key, starred);
+    }
     true
 }
 
@@ -349,6 +355,8 @@ fn update_icon(button: &gtk::ToggleButton) {
 struct Known {
     stars: std::collections::HashMap<String, (bool, u64)>,
     changes: u64,
+    /// One more after every logging out.
+    session: u32,
 }
 
 impl Known {
@@ -384,6 +392,7 @@ impl Known {
 
     fn clear(&mut self) {
         self.stars.clear();
+        self.session += 1;
     }
 }
 

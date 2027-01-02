@@ -49,6 +49,7 @@ fn scenarios_with_a_real_playbin() {
     crate::player::tests::what_is_done_while_endless_radio_waits_counts(&mut failures);
     crate::player::tests::endless_radio_asks_when_the_last_track_begins(&mut failures);
     crate::player::tests::a_stream_never_goes_from_https_to_http(&certificates, &mut failures);
+    crate::player::tests::a_stream_takes_no_api_key_to_another_server(&mut failures);
     crate::player::tests::a_changed_certificate_lets_only_what_has_come_play(
         &certificates,
         &mut failures,

@@ -83,6 +83,20 @@ glib::wrapper! {
 /// for as long as this.
 const LOGIN_PAUSE: Duration = Duration::from_secs(20);
 
+/// The settings key: the account logs in with an API key, not a password.
+const API_KEY_LOGIN: &str = "api-key-login";
+
+/// Whether the account logs in with an API key, for what Vumi says about it.
+pub(crate) fn is_by_key() -> bool {
+    crate::settings().boolean(API_KEY_LOGIN)
+}
+
+/// Remembers what the account logs in with.
+pub(crate) fn remember_kind(login: &Login) {
+    let key = matches!(login, Login::ApiKey(_));
+    let _ = crate::settings().set_boolean(API_KEY_LOGIN, key);
+}
+
 impl LoginPage {
     pub(crate) fn new(
         nav: &adw::NavigationView,
@@ -95,6 +109,9 @@ impl LoginPage {
         // Pre-filled with the last server that connected successfully.
         imp.url_row.set_text(&settings.string("server-url"));
         imp.user_row.set_text(&settings.string("username"));
+        if is_by_key() {
+            page.ask_for(true);
+        }
 
         // A weak reference, so the button does not keep its own page alive forever.
         let page_weak = page.downgrade();
@@ -320,7 +337,7 @@ impl LoginPage {
     }
 
     /// Under the address, in the hint's place: why nothing there will do.
-    fn show_address_error(&self, error: Option<&subsonic::Error>) {
+    pub(crate) fn show_address_error(&self, error: Option<&subsonic::Error>) {
         let imp = self.imp();
         if let Some(error) = error {
             imp.address_error.set_label(&error_message(error));
@@ -335,6 +352,7 @@ impl LoginPage {
     /// Logged out: the next login begins anew.
     pub(crate) fn forget(&self) {
         self.forget_consent();
+        crate::settings().reset(API_KEY_LOGIN);
         self.ask_for(false);
     }
 
@@ -358,6 +376,7 @@ pub(crate) fn save_account(
     let _ = settings.set_string("server-url", &url);
     certificate::save(&url);
     let _ = settings.set_string("username", &user);
+    remember_kind(&login);
     // In the background. If the keyring refuses it, the next start asks for
     // the password again: the window says so.
     let key = matches!(login, Login::ApiKey(_));

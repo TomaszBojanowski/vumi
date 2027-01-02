@@ -144,7 +144,7 @@ impl FavoritesHeader {
             parts.push(crate::format::tracks_text(songs.len() as u32));
             let seconds: u32 = songs.iter().filter_map(|song| song.duration).sum();
             if seconds > 0 {
-                parts.push(crate::format::long_duration(seconds));
+                parts.push(crate::format::short_duration(seconds));
             }
         }
         imp.summary.set_label(&parts.join(" · "));

@@ -41,6 +41,9 @@ pub enum Error {
     /// No secure connection could be made, or the server led away from it.
     #[error("no secure connection: {0}")]
     NotSecure(String),
+    /// The server led to another one, at this address. The API key stayed.
+    #[error("the server redirects to {0}")]
+    LedElsewhere(String),
     #[error("unexpected response from the server: {0}")]
     BadResponse(String),
     /// HTTP 502, 503 or 504, or one of Cloudflare's own: a proxy without its
@@ -74,6 +77,7 @@ impl Error {
                 | Error::Unavailable(_)
                 | Error::Certificate(_)
                 | Error::NotSecure(_)
+                | Error::LedElsewhere(_)
         )
     }
 }
@@ -99,6 +103,8 @@ impl From<reqwest::Error> for Error {
             }
         } else if not_json(&e) {
             Error::BadResponse(describe(&e.without_url()))
+        } else if let Some(address) = led_elsewhere(&e) {
+            Error::LedElsewhere(address)
         } else {
             match trust::insecure(&e) {
                 Some(Insecure::Refused(refused)) => Error::Certificate(Box::new(refused)),
@@ -181,8 +187,9 @@ fn http_client(address: &str, trust: &Trust, keep: bool) -> reqwest::Client {
 /// Redirects are followed, ten at most, but never from https to http: the
 /// login in the address would go out for anyone on the way to read. Nor away
 /// from the server at `address` while its certificate is an accepted one: the
-/// user has trusted that server alone. The question who is there, without a
-/// login, follows none: it looks where they lead (find.rs).
+/// user has trusted that server alone. Nor with an API key to another server:
+/// unlike a token it opens the account to whoever gets it. The question who is
+/// there, without a login, follows none: it looks where they lead (find.rs).
 fn redirects(address: &str, trust: &Trust) -> reqwest::redirect::Policy {
     let (address, trust) = (address.to_owned(), trust.clone());
     reqwest::redirect::Policy::custom(move |attempt| {
@@ -190,22 +197,55 @@ fn redirects(address: &str, trust: &Trust) -> reqwest::redirect::Policy {
             return attempt.follow();
         };
         let first = &attempt.previous()[0];
-        if !first
-            .query_pairs()
-            .any(|(key, _)| key == "u" || key == "apiKey")
-        {
+        let carries = |what| first.query_pairs().any(|(name, _)| name == what);
+        let key = carries("apiKey");
+        if !key && !carries("u") {
             return attempt.stop();
         }
         let downgrade = from.scheme() == "https" && attempt.url().scheme() != "https";
         let away = attempt.url().origin() != from.origin();
         if downgrade || (away && trust.accepted_at(&address).is_some()) {
             attempt.error(trust::UnsafeRedirect)
+        } else if key && !same_server(first, attempt.url()) {
+            let elsewhere = LedElsewhere(without_question(attempt.url()));
+            attempt.error(elsewhere)
         } else if attempt.previous().len() > 10 {
             attempt.error("too many redirects")
         } else {
             attempt.follow()
         }
     })
+}
+
+/// A redirect that an API key does not follow, and the address it leads to.
+#[derive(Debug, thiserror::Error)]
+#[error("redirected to another server")]
+struct LedElsewhere(String);
+
+fn led_elsewhere(error: &reqwest::Error) -> Option<String> {
+    let mut cause = std::error::Error::source(error);
+    while let Some(error) = cause {
+        if let Some(LedElsewhere(address)) = error.downcast_ref() {
+            return Some(address.clone());
+        }
+        cause = error.source();
+    }
+    None
+}
+
+/// The same host and port; from http to https also the usual ports of both.
+fn same_server(a: &reqwest::Url, b: &reqwest::Url) -> bool {
+    let usual = a.port().is_none() && b.port().is_none();
+    a.host() == b.host() && (usual || a.port_or_known_default() == b.port_or_known_default())
+}
+
+/// The server address in the URL of any call: what comes before "/rest/".
+fn without_question(url: &reqwest::Url) -> String {
+    let mut url = url.clone();
+    url.set_query(None);
+    let address = url.as_str();
+    let address = address.split_once("/rest/").map_or(address, |(a, _)| a);
+    address.trim_end_matches('/').to_owned()
 }
 
 /// The server address in the URL of a call to `endpoint`.

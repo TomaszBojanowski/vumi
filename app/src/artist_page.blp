@@ -80,6 +80,43 @@ template $VumiArtistPage: Adw.NavigationPage {
                     "dim-label",
                   ]
                 }
+
+                // Off until there are albums to play. Large text in a narrow
+                // window takes two lines.
+                Adw.WrapBox actions {
+                  child-spacing: 6;
+                  line-spacing: 6;
+                  margin-top: 6;
+
+                  Button play_button {
+                    sensitive: false;
+                    valign: center;
+
+                    styles [
+                      "pill",
+                      "suggested-action",
+                      "album-pill",
+                    ]
+
+                    child: Adw.ButtonContent {
+                      icon-name: "media-playback-start-symbolic";
+                      label: _("Play");
+                    };
+                  }
+
+                  Button shuffle_button {
+                    icon-name: "media-playlist-shuffle-symbolic";
+                    tooltip-text: _("Shuffle");
+                    sensitive: false;
+                    valign: center;
+
+                    styles [
+                      "circular",
+                      "flat",
+                      "album-action",
+                    ]
+                  }
+                }
               }
             }
 
@@ -160,14 +197,14 @@ template $VumiArtistPage: Adw.NavigationPage {
       };
     };
 
-    // Narrow windows and phones: the photo above the text, everything centred. Two
-    // cards fit a 360 px window only without margins, as in Albums.
-    Adw.Breakpoint {
+    // Narrow windows and phones: the photo above the text, everything centred,
+    // and the covers fill the lines (artist_page.rs: set_narrow).
+    Adw.Breakpoint narrow {
       condition ("max-width: 600sp")
 
       setters {
-        content.margin-start: 0;
-        content.margin-end: 0;
+        content.margin-start: 3;
+        content.margin-end: 3;
         header.orientation: vertical;
         avatar.halign: center;
         info.halign: center;
@@ -175,6 +212,8 @@ template $VumiArtistPage: Adw.NavigationPage {
         name.xalign: 0.5;
         name.justify: center;
         details.xalign: 0.5;
+        actions.halign: center;
+        actions.align: 0.5;
       }
     }
   };

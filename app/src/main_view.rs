@@ -2149,7 +2149,7 @@ impl MainView {
             let count = playlist.song_count.unwrap_or(0);
             let mut parts = vec![crate::format::tracks_text(count)];
             if let Some(seconds) = playlist.duration.filter(|d| *d > 0) {
-                parts.push(crate::format::long_duration(seconds));
+                parts.push(crate::format::short_duration(seconds));
             }
 
             // The cover lies over a 96 px icon, which gives its place the

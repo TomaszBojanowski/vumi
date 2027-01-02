@@ -583,6 +583,7 @@ fn add_logout(
         let user = settings.string("username").to_string();
         resume::forget_queue(subsonic::server_key(&url, &user));
         certificate::forget();
+        let by_key = login_page::is_by_key();
         let login = login_page.clone();
         gtk::glib::spawn_future_local(async move {
             let result = crate::runtime()
@@ -593,11 +594,15 @@ fn add_logout(
                 Ok(Err(e)) => e.to_string(),
                 Err(e) => e.to_string(),
             };
-            // The address and the user stay, so the password left in the
+            // The address and the user stay, so the login left in the
             // keyring would log in again at the next start: the login
             // page says so, as for a keyring it cannot read.
             eprintln!("Could not remove the saved login: {error}");
-            login.show_error(&gettext("Could not remove the password from the keyring"));
+            login.show_error(&if by_key {
+                gettext("Could not remove the API key from the keyring")
+            } else {
+                gettext("Could not remove the password from the keyring")
+            });
         });
         login_page.forget();
         nav.replace(&[login_page.clone().upcast()]);
@@ -736,6 +741,9 @@ fn auto_connect(
         if main.session() != session {
             return;
         }
+        if let Ok(Saved::Ping { login, .. }) = &result {
+            login_page::remember_kind(login);
+        }
         let mut refused = None;
         let to_login = match result {
             Ok(Saved::Ping {
@@ -778,7 +786,11 @@ fn auto_connect(
             }
             Ok(Saved::Missing) => true,
             Ok(Saved::Unreadable) => {
-                login_page.show_error(&gettext("Could not read the password from the keyring"));
+                login_page.show_error(&if login_page::is_by_key() {
+                    gettext("Could not read the API key from the keyring")
+                } else {
+                    gettext("Could not read the password from the keyring")
+                });
                 true
             }
             Err(_) => {
@@ -830,7 +842,7 @@ fn error_message(e: &subsonic::Error) -> String {
         WrongApiKey => gettext("Wrong API key."),
         // What to do about NeedsApiKey the login page says.
         LoginNotSupported | NeedsApiKey => gettext(
-            "The server supports no secure way to log in to this account. Update the server, or use an account created on the server itself.",
+            "The server doesn’t support a secure login for this account. Update the server, or use an account created on the server itself.",
         ),
         Unreachable(_) => {
             gettext("Cannot reach the server. Check the address and your connection.")
@@ -838,6 +850,11 @@ fn error_message(e: &subsonic::Error) -> String {
         NotSecure(_) => gettext(
             "Could not make a secure connection to the server. Check the address and the certificate on the server.",
         ),
+        // Translators: {address} is the address the server redirects to.
+        LedElsewhere(address) => gettext(
+            "The server redirects to {address}. Your API key was not sent there. If this is your server, log in with that address.",
+        )
+        .replace("{address}", address),
         // The banner on every page, while the server's certificate is not
         // trusted; its button shows the certificate.
         Certificate(_) => gettext("Offline — the server’s certificate needs to be checked"),
@@ -864,7 +881,9 @@ pub(crate) fn error_note(e: &subsonic::Error) -> String {
     match e {
         WrongCredentials => gettext("Wrong username or password"),
         WrongApiKey | NeedsApiKey | LoginNotSupported => gettext("The server refused the login"),
-        Unreachable(_) | NotSecure(_) | Certificate(_) => gettext("Cannot reach the server"),
+        Unreachable(_) | NotSecure(_) | LedElsewhere(_) | Certificate(_) => {
+            gettext("Cannot reach the server")
+        }
         InvalidAddress(_) => gettext("Invalid server address"),
         Unavailable(_) => gettext("Server temporarily unavailable"),
         BadResponse(_) => gettext("Not a Subsonic-compatible server"),

@@ -21,6 +21,11 @@
       <default>""</default>
       <summary>Username on that server</summary>
     </key>
+    <key name="api-key-login" type="b">
+      <default>false</default>
+      <summary>Whether that account logs in with an API key</summary>
+      <description>Only for what Vumi calls the login. Which of the two is sent, the keyring says.</description>
+    </key>
     <key name="trusted-certificate" type="(say)">
       <default>("", [])</default>
       <summary>Certificate of that server the user has trusted</summary>

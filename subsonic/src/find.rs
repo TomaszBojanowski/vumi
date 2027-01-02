@@ -4,7 +4,7 @@
 use crate::trust::Trust;
 use crate::{
     API_VERSION, CLIENT_NAME, Client, Envelope, Error, Login, Response, Result, address_of,
-    http_client, unavailable,
+    http_client, same_server, unavailable,
 };
 
 /// How much of an answer is read: enough to know a Subsonic server by.
@@ -14,6 +14,8 @@ const ANSWER: usize = 64 * 1024;
 pub struct Server {
     /// Its address, with the scheme.
     pub address: String,
+    /// The address the user knows, from which it may have sent here.
+    known: String,
     /// Has the connection the server answered on.
     http: reqwest::Client,
     trust: Trust,
@@ -28,8 +30,12 @@ impl Server {
 
     /// Logs in, to see whether the server lets the account in. If it takes no
     /// token, nothing of the login is sent again: the server is only asked
-    /// whether it takes an API key (Error::NeedsApiKey).
+    /// whether it takes an API key (Error::NeedsApiKey). An API key goes only to
+    /// the server at the address the user knows.
     pub async fn log_in(&self, client: &Client) -> Result<Response> {
+        if matches!(client.login, Login::ApiKey(_)) && !self.is_the_known_one() {
+            return Err(Error::LedElsewhere(self.address.clone()));
+        }
         match client.ping().await {
             Err(Error::LoginNotSupported)
                 if matches!(client.login, Login::Password(_))
@@ -39,6 +45,11 @@ impl Server {
             }
             answer => answer,
         }
+    }
+
+    fn is_the_known_one(&self) -> bool {
+        let urls = [&self.known, &self.address].map(|address| reqwest::Url::parse(address));
+        matches!(urls, [Ok(known), Ok(here)] if same_server(&known, &here))
     }
 
     /// Asked without the login, as OpenSubsonic allows, where the answer to the
@@ -95,7 +106,11 @@ pub async fn find_server(typed: &str, trust: &Trust) -> Result<Server> {
 pub async fn saved_server(saved: &str, trust: &Trust) -> Result<Server> {
     if saved.starts_with("http:") {
         match find_server(saved, trust).await {
-            Ok(server) if trust.accepted_at(&server.address).is_some() => return Ok(server),
+            Ok(server) if trust.accepted_at(&server.address).is_some() => {
+                // Its certificate was accepted at that address.
+                let known = server.address.clone();
+                return Ok(Server { known, ..server });
+            }
             // An answer like no other server's without a login: with one it
             // may still be the server of the account.
             Ok(_) | Err(Error::BadResponse(_)) => {}
@@ -105,6 +120,7 @@ pub async fn saved_server(saved: &str, trust: &Trust) -> Result<Server> {
     let address = saved.trim_end_matches('/').to_owned();
     Ok(Server {
         http: http_client(&address, trust, true),
+        known: address.clone(),
         address,
         trust: trust.clone(),
     })
@@ -126,6 +142,7 @@ fn check(address: &str) -> Result<()> {
 
 /// The server at `address`, or where it sends every request.
 async fn server_at(mut address: String, trust: &Trust) -> Result<Server> {
+    let known = address.clone();
     // The address to keep although the server sends elsewhere: over http
     // anyone on the way can answer, so only one redirect is believed, to the
     // same server over https.
@@ -155,6 +172,7 @@ async fn server_at(mut address: String, trust: &Trust) -> Result<Server> {
             };
             return Ok(Server {
                 address,
+                known,
                 http,
                 trust: trust.clone(),
             });

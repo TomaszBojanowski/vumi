@@ -119,8 +119,8 @@ template $VumiGenrePage: Adw.NavigationPage {
 
             // Only visible cards exist; they are reused while scrolling.
             GridView grid {
-              margin-start: 18;
-              margin-end: 18;
+              margin-start: 15;
+              margin-end: 15;
               min-columns: 2;
               max-columns: 12;
               single-click-activate: true;
@@ -135,16 +135,16 @@ template $VumiGenrePage: Adw.NavigationPage {
       };
     };
 
-    // As on album pages: the cover above the text, everything centred. Two
-    // cards fit a 360 px window only without margins, as in Albums.
+    // As on album pages: the cover above the text, everything centred. The grid
+    // has room at its sides of its own, as in Albums (style.css).
     Adw.Breakpoint {
       condition ("max-width: 600sp")
 
       setters {
         grid.margin-start: 0;
         grid.margin-end: 0;
-        header.margin-start: 18;
-        header.margin-end: 18;
+        header.margin-start: 12;
+        header.margin-end: 12;
         header.orientation: vertical;
         cover_frame.halign: center;
         info.halign: center;

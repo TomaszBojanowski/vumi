@@ -234,9 +234,10 @@ impl Player {
 
         // A stream waits as long for the server as the other requests do
         // (subsonic::ANSWER_TIMEOUT), not GStreamer's own 15 seconds: a
-        // server waking its disks is slow, not gone. A stream over https
-        // follows no redirect: one to http would send the login unencrypted
-        // (the client has already found where harmless ones lead).
+        // server waking its disks is slow, not gone. A stream over https, or
+        // with an API key, follows no redirect: one to http would send the
+        // login unencrypted, one to another server would give it the key (the
+        // client has already found where harmless ones lead).
         playbin.connect("source-setup", false, |values| {
             if let Ok(source) = values[1].get::<gst::Element>()
                 && source.has_property("timeout")
@@ -245,7 +246,8 @@ impl Player {
                 let address = source
                     .property::<Option<String>>("location")
                     .unwrap_or_default();
-                source.set_property("automatic-redirect", !address.starts_with("https:"));
+                let stays = address.starts_with("https:") || address.contains("apiKey=");
+                source.set_property("automatic-redirect", !stays);
                 // Asked only about a certificate the computer does not trust.
                 source.connect("accept-certificate", false, move |values| {
                     let certificate = values[1].get::<gtk::gio::TlsCertificate>().ok()?;
@@ -3603,6 +3605,39 @@ pub(crate) mod tests {
             ));
         }
         player.playbin.disconnect(any);
+        player.stop();
+    }
+
+    /// With a real playbin (playbin_tests.rs runs it): a stream sent on to
+    /// another server stops there, and the API key in its address goes nowhere;
+    /// one sent on within the server plays.
+    pub(crate) fn a_stream_takes_no_api_key_to_another_server(failures: &mut Vec<String>) {
+        use crate::playbin_tests::{run_until, silent_wav, tls};
+        let (server, other) = (tls::Server::http(), tls::Server::http());
+        for server in [&server, &other] {
+            server.take_no_tokens(true);
+            server.set_sound(silent_wav(4));
+        }
+        let key = subsonic::Login::ApiKey("the-key".into());
+        let client = subsonic::Client::new(&server.url("http"), "user", key);
+        let player = get();
+        let play = |to: &str| {
+            server.redirect_to(to);
+            let _ = crate::runtime().block_on(client.ping());
+            player.play(client.clone(), songs(&["s"]).into(), 0, QueueOf::Songs);
+            let plays = || player.position_secs().is_some_and(|at| at > 0.2);
+            run_until(Duration::from_secs(10), || {
+                plays() || !player.is_active() && !player.is_checking()
+            });
+            plays()
+        };
+        let (elsewhere, within) = (play(&other.url("http")), play("/music"));
+        if elsewhere || other.connections() > 0 || !within {
+            failures.push(format!(
+                "a stream with an API key: plays elsewhere {elsewhere}, sent there {:?}, plays within the server {within}",
+                other.requests()
+            ));
+        }
         player.stop();
     }
 

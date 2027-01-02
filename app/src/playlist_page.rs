@@ -433,7 +433,7 @@ impl PlaylistPage {
         let mut parts = vec![crate::format::tracks_text(songs.len() as u32)];
         let seconds: u32 = songs.iter().filter_map(|s| s.duration).sum();
         if seconds > 0 {
-            parts.push(crate::format::long_duration(seconds));
+            parts.push(crate::format::short_duration(seconds));
         }
         let imp = self.imp();
         imp.details.set_label(&parts.join(" · "));

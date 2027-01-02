@@ -379,11 +379,17 @@ fn capitalized(name: &str) -> String {
 }
 
 impl Preferences {
-    /// Log Out asks first: the queue and the saved password go with it.
+    /// Log Out asks first: the queue and the saved login go with it.
     fn confirm_logout(&self) {
-        let mut text = gettext(
-            "Playback will stop and the saved password will be removed. The list of albums and songs will stay on this computer.",
-        );
+        let mut text = if crate::login_page::is_by_key() {
+            gettext(
+                "Playback will stop and the saved API key will be removed. The list of albums and songs will stay on this computer.",
+            )
+        } else {
+            gettext(
+                "Playback will stop and the saved password will be removed. The list of albums and songs will stay on this computer.",
+            )
+        };
         let size = downloads::size();
         if size > 0 {
             // Translators: {size} is the size of the downloaded music, e.g. "1.4 GB".

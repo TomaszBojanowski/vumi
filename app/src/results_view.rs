@@ -435,7 +435,7 @@ impl ResultsView {
     }
 
     /// A narrow view (Favorites and the search results below their
-    /// breakpoints): 10 px around the list instead of 24 (style.css), so two
+    /// breakpoints): 12 px around the list instead of 24 (style.css), so two
     /// album cards fit side by side as in the album grid, and the widget at
     /// the end of the "Songs" heading goes under it, as wide as the list.
     pub(crate) fn set_narrow(&self, narrow: bool) {
