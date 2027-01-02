@@ -20,7 +20,7 @@ mod imp {
         #[template_child]
         pub bar: gtk::TemplateChild<gtk::Box>,
         #[template_child]
-        pub text: gtk::TemplateChild<gtk::Box>,
+        pub text: gtk::TemplateChild<gtk::Button>,
         #[template_child]
         pub cover: gtk::TemplateChild<gtk::Picture>,
         #[template_child]
@@ -78,29 +78,16 @@ impl MiniPlayer {
     }
 
     /// Runs `f` when the bar is clicked (the play/pause button keeps its own
-    /// click), and when Enter or Space is pressed on its text, which takes the
-    /// keyboard focus and is a button to a screen reader ("Expand Player").
+    /// click), and when its text is, a button for the keyboard and for a screen
+    /// reader ("Expand Player").
     pub(crate) fn connect_open(&self, f: impl Fn() + 'static) {
         let f = std::rc::Rc::new(f);
         let click = gtk::GestureClick::new();
         let on_click = f.clone();
         click.connect_released(move |_, _, _, _| on_click());
         self.imp().bar.add_controller(click);
-        let keys = gtk::EventControllerKey::new();
-        keys.connect_key_pressed(move |_, key, _, _| {
-            use gtk::gdk::Key;
-            if matches!(
-                key,
-                Key::Return | Key::KP_Enter | Key::ISO_Enter | Key::space | Key::KP_Space
-            ) {
-                f();
-                glib::Propagation::Stop
-            } else {
-                glib::Propagation::Proceed
-            }
-        });
         let text = self.imp().text.get();
-        text.add_controller(keys);
+        text.connect_clicked(move |_| f());
         text.update_property(&[gtk::accessible::Property::Label(&gettext("Expand Player"))]);
     }
 
