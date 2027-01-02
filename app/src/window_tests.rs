@@ -1229,7 +1229,7 @@ fn the_large_player_opens_from_the_cover() -> Outcome {
     let mini = mini.and_downcast::<crate::mini_player::MiniPlayer>();
     let text = mini.ok_or("no bar")?.imp().text.get();
     run_until(LONG, || text.is_mapped());
-    text.grab_focus();
+    tab_to(&window, &text).map_err(|e| format!("the bar: {e}"))?;
     press(gdk::Key::Return);
     large_player(&nav).map_err(|e| format!("from the bar: {e}"))?;
     crate::player::get().reset();
