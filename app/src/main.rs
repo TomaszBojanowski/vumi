@@ -69,6 +69,8 @@ mod year_scale;
 use adw::prelude::*;
 use gettextrs::{LocaleCategory, gettext, pgettext};
 use gtk::{gio, glib};
+use std::cell::Cell;
+use std::rc::Rc;
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
 use tokio::runtime::Runtime;
@@ -117,7 +119,16 @@ fn main() -> glib::ExitCode {
         app.set_inactivity_timeout(10_000);
     });
     app.connect_activate(build_ui);
-    app.run()
+    let leaving = Rc::new(Cell::new(None));
+    app.connect_shutdown({
+        let leaving = leaving.clone();
+        move |app| leaving.set(background::leave_list_at_the_end(app))
+    });
+    let code = app.run();
+    if let Some(leaving) = leaving.take() {
+        let _ = leaving.join();
+    }
+    code
 }
 
 /// Where playback is gets saved whenever the app ends.

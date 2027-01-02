@@ -8,6 +8,8 @@ use gtk::gio;
 use gtk::glib;
 use gtk::prelude::*;
 use std::cell::{Cell, RefCell};
+use std::path::Path;
+use std::thread::JoinHandle;
 
 thread_local! {
     /// Each request gets its own token, so answers cannot be mixed up.
@@ -106,5 +108,98 @@ fn on_response(params: &glib::Variant) {
         if hidden {
             app.quit();
         }
+    }
+}
+
+/// Takes the app off the list of Background Apps when it ends without a window
+/// on screen. The portal does not notice such an end, but it looks again when
+/// any sandbox of Flatpak starts: this starts one that ends at once.
+///
+/// Can go once the portal notices by itself:
+/// https://github.com/flatpak/xdg-desktop-portal/issues/2164
+///
+/// On a thread of its own, beside the saving, so that closing takes no longer.
+/// It has to be waited for: the portal looks up who is calling.
+pub(crate) fn leave_list_at_the_end(app: &adw::Application) -> Option<JoinHandle<()>> {
+    let hidden = match app.active_window() {
+        Some(window) => !window.is_visible(),
+        // Started for a search alone: build_ui ends this timeout.
+        None => app.inactivity_timeout() > 0,
+    };
+    if !hidden || !Path::new("/.flatpak-info").exists() {
+        return None;
+    }
+    let bus = app.dbus_connection()?;
+    Some(std::thread::spawn(move || leave_list(&bus)))
+}
+
+fn leave_list(bus: &gio::DBusConnection) {
+    // Spawn(folder, command, files, variables, flags, options)
+    let params = glib::Variant::parse(
+        Some(glib::VariantTy::new("(ayaaya{uh}a{ss}ua{sv})").expect("a valid type")),
+        "(b'/', [b'true'], {}, {}, 0, {})",
+    )
+    .expect("a valid value");
+    if let Err(e) = bus.call_sync(
+        Some("org.freedesktop.portal.Flatpak"),
+        "/org/freedesktop/portal/Flatpak",
+        "org.freedesktop.portal.Flatpak",
+        "Spawn",
+        Some(&params),
+        None,
+        gio::DBusCallFlags::NONE,
+        // The app is closing: no long wait for a portal that does not answer.
+        100,
+        gio::Cancellable::NONE,
+    ) {
+        eprintln!("Flatpak portal: {e}");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use gio::DBusConnectionFlags as Flags;
+    use std::os::unix::net::UnixStream;
+    use std::sync::mpsc;
+    use std::time::{Duration, Instant};
+
+    /// One end of a connection with no bus in between.
+    fn connect(stream: UnixStream, flags: Flags) -> gio::DBusConnection {
+        let socket = gio::Socket::from_fd(stream.into()).unwrap();
+        let guid = flags
+            .contains(Flags::AUTHENTICATION_SERVER)
+            .then(gio::dbus_generate_guid);
+        gio::DBusConnection::new_sync(
+            &socket.connection_factory_create_connection(),
+            guid.as_deref(),
+            flags,
+            None,
+            gio::Cancellable::NONE,
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn leaving_the_list_does_not_wait_for_a_silent_portal() {
+        let (ours, theirs) = UnixStream::pair().unwrap();
+        let portal = std::thread::spawn(|| connect(theirs, Flags::AUTHENTICATION_SERVER));
+        let bus = connect(ours, Flags::AUTHENTICATION_CLIENT);
+        let portal = portal.join().unwrap();
+        let (told, heard) = mpsc::channel();
+        portal.add_filter(move |_, message, _| {
+            let command = message.body().unwrap().child_value(1);
+            told.send((message.member().unwrap(), command.get::<Vec<Vec<u8>>>()))
+                .unwrap();
+            None
+        });
+
+        let start = Instant::now();
+        leave_list(&bus);
+
+        assert!(start.elapsed() < Duration::from_millis(500));
+        let (method, command) = heard.try_recv().unwrap();
+        assert_eq!(method, "Spawn");
+        assert_eq!(command, Some(vec![b"true\0".to_vec()]));
     }
 }
