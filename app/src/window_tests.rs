@@ -336,6 +336,10 @@ const SCENARIOS: &[Scenario] = &[
         a_playlist_page_has_one_header,
     ),
     (
+        "a playlist page has its header before its songs, and over an error",
+        a_playlist_page_has_its_header_before_its_songs,
+    ),
+    (
         "a playlist in a narrow window has narrow margins",
         a_narrow_playlist_has_narrow_margins,
     ),
@@ -570,8 +574,11 @@ struct State {
     playlist: Vec<String>,
     name: &'static str,
     comment: &'static str,
-    /// The server no longer has these songs.
+    /// The cover the playlist has of its own.
+    playlist_cover: Option<&'static str>,
+    /// The server no longer has these songs, or these covers.
     gone_songs: &'static [&'static str],
+    gone_covers: &'static [&'static str],
     playlist_gone: bool,
     /// Another playlist comes before it.
     playlist_before: bool,
@@ -607,7 +614,9 @@ impl Music {
                 playlist: playlist.iter().map(|id| id.to_string()).collect(),
                 name: "Evening",
                 comment: "",
+                playlist_cover: None,
                 gone_songs: &[],
+                gone_covers: &[],
                 playlist_gone: false,
                 playlist_before: false,
                 scanned: None,
@@ -729,8 +738,14 @@ fn answer(mut stream: TcpStream, state: &Mutex<State>) {
         state.covers += 1;
         let size = all("size").first().and_then(|size| size.parse().ok());
         let side = size.unwrap_or(u32::MAX).min(state.cover_side);
+        let id = all("id").concat();
+        let gone = state.gone_covers.contains(&id.as_str());
         drop(state);
-        let png = cover_png(&all("id").concat(), side as usize);
+        if gone {
+            let _ = stream.write_all(b"HTTP/1.1 404 Not Found\r\nConnection: close\r\n\r\n");
+            return;
+        }
+        let png = cover_png(&id, side as usize);
         let _ = write!(
             stream,
             "HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nContent-Length: {}\r\n\
@@ -755,9 +770,11 @@ fn answer(mut stream: TcpStream, state: &Mutex<State>) {
     };
     let about = "Many words about it. ".repeat(100);
     let (name, comment) = (state.name, state.comment);
+    let cover = state.playlist_cover;
+    let cover = cover.map_or(String::new(), |id| format!(r#","coverArt":"{id}""#));
     let playlist = |songs: &[String]| {
         format!(
-            r#","playlist":{{"id":"p","name":"{name}","comment":"{comment}","owner":"user","songCount":{},"entry":[{}]}}"#,
+            r#","playlist":{{"id":"p","name":"{name}","comment":"{comment}","owner":"user","songCount":{}{cover},"entry":[{}]}}"#,
             songs.len(),
             songs_json(songs)
         )
@@ -3463,14 +3480,16 @@ fn a_playlist_can_lose_its_last_song_and_get_it_back() -> Outcome {
         "nothing was sent",
     )?;
     check(!plays(), "Play and Shuffle do nothing and say nothing")?;
-    check(rows() == 0, "the heading stays over no songs")?;
+    let empty = imp.empty_status.get();
+    let header = run_until(LONG, || empty.is_mapped() && imp.name.is_mapped());
+    check(header && rows() == 1, "no header over \"No Songs\"")?;
     let note = undo_note(&page)?;
     note.emit_by_name::<()>("button-clicked", &[]);
     check(
         run_until(LONG, || music.playlist() == ["s1"]),
         "Undo sent nothing",
     )?;
-    let back = plays() && rows() == 2;
+    let back = plays() && rows() == 2 && !empty.is_visible();
     window.destroy();
     check(back, "after Undo the song is not there to play")
 }
@@ -4002,8 +4021,49 @@ fn a_playlist_page_has_one_header() -> Outcome {
     }
     // The header goes away with the songs, and the bar takes the name.
     check(!imp.bar.shows_title(), "the name is there twice")?;
+    window.set_default_size(360, 400);
+    run_until(LONG, || window.height() == 400);
+    run_until(Duration::from_millis(300), || false);
+    let place = list.imp().scroller.vadjustment();
+    place.set_value(place.upper());
+    run_until(Duration::from_millis(300), || false);
+    check(imp.bar.shows_title(), "the name is nowhere")?;
+
+    // A cover of the playlist's own comes before the songs'.
+    music.set(|state| state.playlist_cover = Some("own"));
+    page.reload(music.client());
+    let wanted = Some([colour("own"); 4]);
+    run_until(LONG, || corners(&imp.cover) == wanted);
+    check(
+        corners(&imp.cover) == wanted,
+        format!("its own cover: {:?}", corners(&imp.cover)),
+    )?;
     window.destroy();
     Ok(())
+}
+
+fn a_playlist_page_has_its_header_before_its_songs() -> Outcome {
+    let music = Music::start(&["s1"]);
+    music.set(|state| state.delay = Duration::from_secs(1));
+    let page = PlaylistPage::new("p", "Evening", Some(music.client()));
+    let window = window(&page);
+    let name = page.imp().name.get();
+    let early = run_until(Duration::from_millis(700), || name.is_mapped());
+    let usable = page.imp().play_button.is_sensitive();
+    let empty = page.imp().empty_status.is_mapped();
+    check(
+        (early, usable, empty) == (true, false, false),
+        format!("before the answer: {early}, Play {usable}, \"No Songs\" {empty}"),
+    )?;
+    let loaded = run_until(LONG, || songs_of(&page).len() == 1);
+    check(loaded, "the songs did not come")?;
+    music.set(|state| state.playlist_gone = true);
+    let page = PlaylistPage::new("p", "Evening", Some(music.client()));
+    window.set_content(Some(&page));
+    let (name, error) = (page.imp().name.get(), page.imp().error_status.get());
+    let said = run_until(LONG, || name.is_mapped() && error.is_mapped());
+    window.destroy();
+    check(said, "no header over the error")
 }
 
 fn the_queue_comes_back_with_the_connection() -> Outcome {

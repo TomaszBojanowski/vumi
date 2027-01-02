@@ -620,10 +620,11 @@ impl ResultsView {
         let Some(after) = edit.apply(&songs) else {
             return;
         };
-        // The first song or none left: the empty page comes or goes.
+        // The first song or none left: the heading comes or goes.
         if songs.is_empty() || after.is_empty() {
             let client = imp.client.borrow().clone();
-            self.fill(false, (Vec::new(), after, client));
+            let found = matches!(*imp.shown.borrow(), Some((true, ..)));
+            self.fill(found, (Vec::new(), after, client));
             return;
         }
         let new =
