@@ -51,6 +51,9 @@ mod imp {
         #[template_child]
         pub albums: gtk::TemplateChild<gtk::FlowBox>,
         #[template_child]
+        pub narrow: gtk::TemplateChild<adw::Breakpoint>,
+        pub is_narrow: Cell<bool>,
+        #[template_child]
         pub albums_section: gtk::TemplateChild<gtk::Box>,
         #[template_child]
         pub error_status: gtk::TemplateChild<adw::StatusPage>,
@@ -174,6 +177,16 @@ impl ArtistPage {
                 }
             ));
         }
+        imp.narrow.connect_apply(glib::clone!(
+            #[weak]
+            page,
+            move |_| page.set_narrow(true)
+        ));
+        imp.narrow.connect_unapply(glib::clone!(
+            #[weak]
+            page,
+            move |_| page.set_narrow(false)
+        ));
         let weak = page.downgrade();
         downloads::watch(move || {
             let Some(page) = weak.upgrade() else {
@@ -191,6 +204,19 @@ impl ArtistPage {
             None => page.show_albums(local.albums, None, local.picture),
         }
         page
+    }
+
+    /// In a narrow page the covers are as wide as their cells.
+    fn set_narrow(&self, narrow: bool) {
+        let imp = self.imp();
+        imp.is_narrow.set(narrow);
+        let mut cell = imp.albums.first_child();
+        while let Some(widget) = cell {
+            if let Some(card) = widget.first_child().and_downcast::<AlbumCard>() {
+                card.set_cover_grows(narrow);
+            }
+            cell = widget.next_sibling();
+        }
     }
 
     /// The albums on the page that can play, in its order: all with the server,
@@ -320,6 +346,7 @@ impl ArtistPage {
             let card = shown.and_then(|cell| cell.child()).and_downcast();
             let card: AlbumCard = card.unwrap_or_else(|| {
                 let card = AlbumCard::new();
+                card.set_cover_grows(imp.is_narrow.get());
                 imp.albums.append(&card);
                 card
             });

@@ -87,7 +87,11 @@ impl AlbumCard {
     /// as its cell, and the cover with it. Elsewhere (shelves, the artist
     /// page) the cover keeps its 160 px.
     pub(crate) fn set_cover_grows(&self, grows: bool) {
-        self.imp().cover_frame.set_grows(grows);
+        let cover = &self.imp().cover_frame;
+        // Two in a 360 px window, with 12 px at its sides.
+        let least = if grows { 159 } else { 160 };
+        cover.set_size_request(least, least);
+        cover.set_grows(grows);
     }
 
     pub(crate) fn album_id(&self) -> Option<String> {

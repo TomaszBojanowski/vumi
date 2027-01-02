@@ -91,15 +91,9 @@ listview.song-list > row > box.song-row:drop(active) {
   outline-offset: -1px;
 }
 
-/* Narrow Favorites and search results: less room around the list, so two album
-   cards fit side by side in a 360 px window (results_view.rs: set_narrow). */
+/* Narrow Favorites, playlists and search results (results_view.rs:
+   set_narrow): the room album pages have. */
 .narrow listview.song-list > row {
-  margin-left: 10px;
-  margin-right: 10px;
-}
-
-/* A playlist has no cards: the room album pages have. */
-.narrow.playlist-songs listview.song-list > row {
   margin-left: 12px;
   margin-right: 12px;
 }
@@ -262,9 +256,10 @@ button.cover-button:active {
   background-color: currentColor;
 }
 
-/* Room below the last row of albums, inside the scrolled area. */
+/* Room below the last row of albums, inside the scrolled area; at the sides
+   it makes 12 px with the 9 px the covers stand inside their cells. */
 .library-grid {
-  padding-bottom: 24px;
+  padding: 0 3px 24px;
 }
 
 /* The Artists grid: room around the cards, and below the last row as above. */
@@ -296,7 +291,7 @@ button.artists-letter {
 /* The Genres grid, on the page itself. */
 .genres-grid {
   background: none;
-  padding-bottom: 24px;
+  padding: 0 3px 24px;
 }
 
 /* Without letters above: the room the letters would leave. */

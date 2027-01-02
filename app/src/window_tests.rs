@@ -360,8 +360,8 @@ const SCENARIOS: &[Scenario] = &[
         a_playlist_page_has_its_header_before_its_songs,
     ),
     (
-        "a playlist in a narrow window has narrow margins",
-        a_narrow_playlist_has_narrow_margins,
+        "in a narrow window every page keeps 12 px at its sides",
+        narrow_pages_have_one_margin,
     ),
     (
         "the queue comes back with the connection",
@@ -4284,23 +4284,58 @@ fn a_star_that_fails_checks_the_connection() -> Outcome {
     check(told.get(), "nobody was told")
 }
 
-fn a_narrow_playlist_has_narrow_margins() -> Outcome {
+fn narrow_pages_have_one_margin() -> Outcome {
     let music = Music::start(&["s1"]);
-    let page = PlaylistPage::new("p", "Evening", Some(music.client()));
-    let window = window(&page);
-    let results = page.imp().results.get();
-    let loaded = run_until(LONG, || results.songs().is_some_and(|s| s.len() == 1));
-    check(loaded, "the page did not load")?;
+    music.set(|state| state.genres = two_genres);
+    let (window, main) = synced_view(&music)?;
     window.set_default_size(360, 800);
-    let edge = || {
-        let rows = results.imp().rows.borrow();
-        let row = rows.iter().find_map(|row| row.upgrade())?.parent()?;
-        Some(row.compute_bounds(&results)?.x())
+    check(run_until(LONG, || window.width() == 360), "not narrow")?;
+    let account = music.client().server_key();
+    for album in ["al", "al2"] {
+        crate::library::set_starred(&account, true, album, true).map_err(|e| e.to_string())?;
+    }
+    main.refresh_favorites();
+
+    // From the edge of the window to the covers and the lists on screen.
+    let sides = || {
+        let root = main.imp().views.visible_child()?;
+        let content = all(&root, &|widget| {
+            widget.is_mapped()
+                && (widget.is::<crate::cover_image::Square>() || widget.has_css_class("song-row"))
+        });
+        let bounds = content
+            .iter()
+            .filter_map(|widget| widget.compute_bounds(&window));
+        let (left, right) = bounds.fold((f32::MAX, 0.0), |(left, right), b| {
+            (b.x().min(left), (b.x() + b.width()).max(right))
+        });
+        Some((left, window.width() as f32 - right))
     };
-    let narrow = run_until(LONG, || window.width() == 360 && edge() == Some(12.0));
-    let edge = edge();
+    let mut found = Vec::new();
+    let mut look = |page: &'static str| {
+        run_until(Duration::from_millis(1500), || {
+            sides() == Some((12.0, 12.0))
+        });
+        found.push((page, sides()));
+    };
+    for section in ["library", "genres", "favorites"] {
+        main.imp().views.set_visible_child_name(section);
+        look(section);
+    }
+    main.imp().views.set_visible_child_name("library");
+    let nav = main.imp().library_nav.get();
+    main.open_artist_from(&main, "ar", "Artist", Some(music.client()));
+    look("an artist");
+    nav.pop();
+    let albums = main.imp().current.borrow().clone();
+    nav.push(&GenrePage::new("Rock", &albums, &account, None));
+    look("a genre");
+    nav.pop();
+    open_playlist(&main, &music)?;
+    look("a playlist");
     window.destroy();
-    check(narrow, format!("{edge:?} px from the edge"))
+    found.retain(|(_, sides)| *sides != Some((12.0, 12.0)));
+    check(found.is_empty(), format!("{found:?}"))
 }
 
 fn a_playlist_page_has_one_header() -> Outcome {

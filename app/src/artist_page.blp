@@ -197,14 +197,14 @@ template $VumiArtistPage: Adw.NavigationPage {
       };
     };
 
-    // Narrow windows and phones: the photo above the text, everything centred. Two
-    // cards fit a 360 px window only without margins, as in Albums.
-    Adw.Breakpoint {
+    // Narrow windows and phones: the photo above the text, everything centred,
+    // and the covers fill the lines (artist_page.rs: set_narrow).
+    Adw.Breakpoint narrow {
       condition ("max-width: 600sp")
 
       setters {
-        content.margin-start: 0;
-        content.margin-end: 0;
+        content.margin-start: 3;
+        content.margin-end: 3;
         header.orientation: vertical;
         avatar.halign: center;
         info.halign: center;
