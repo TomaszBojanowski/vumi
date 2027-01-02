@@ -178,11 +178,10 @@ impl GenrePage {
         let imp = self.imp();
         let (ids, client) = (imp.covers.borrow().clone(), imp.client.borrow().clone());
         let side = tiled_cover::pixels(self, tiled_cover::PAGE);
-        tiled_cover::load_for(self, client, ids.clone(), side, move |page, texture| {
+        let covers = ids.clone();
+        let wants = move |page: &Self| *page.imp().covers.borrow() == covers;
+        tiled_cover::load_for(self, client, ids, side, wants, |page, texture| {
             let imp = page.imp();
-            if *imp.covers.borrow() != ids {
-                return;
-            }
             covers::show(&imp.cover, texture.as_ref());
             if let Some(backdrop) = imp.backdrop.get() {
                 backdrop.set_page(texture.as_ref().and_then(tint::dominant_color));

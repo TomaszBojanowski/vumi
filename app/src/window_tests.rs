@@ -124,6 +124,10 @@ const SCENARIOS: &[Scenario] = &[
         four_covers_only_where_they_differ,
     ),
     (
+        "a cover of many asks no more than it must",
+        a_cover_of_many_asks_no_more_than_it_must,
+    ),
+    (
         "a genre's page has one cover for all its albums",
         a_genre_page_has_a_cover,
     ),
@@ -6163,6 +6167,44 @@ fn four_covers_only_where_they_differ() -> Outcome {
     )?;
     window.destroy();
     Ok(())
+}
+
+fn a_cover_of_many_asks_no_more_than_it_must() -> Outcome {
+    let music = Music::start(&[]);
+    music.set(|state| {
+        state.cover_side = 64;
+        state.gone_covers = &["gone"];
+    });
+    crate::covers::set_server(music.client().server_key());
+    let covers = || music.state.lock().expect("the server's state").covers;
+    let owner = gtk::Picture::new();
+    let load = |ids: &[&str], wanted: &Rc<Cell<bool>>| {
+        let ids = ids.iter().map(|id| id.to_string()).collect();
+        let (client, wanted) = (Some(music.client()), wanted.clone());
+        let wants = move |_: &gtk::Picture| wanted.get();
+        crate::tiled_cover::load_for(&owner, client, ids, 64, wants, |owner, texture| {
+            crate::covers::show(owner, texture.as_ref());
+        });
+    };
+    let wanted = Rc::new(Cell::new(true));
+    for _ in 0..2 {
+        crate::covers::show(&owner, None);
+        load(&["a", "gone", "b"], &wanted);
+        let made = run_until(LONG, || owner.paintable().is_some());
+        check(made, "no cover without the one the server has not got")?;
+    }
+    check(covers() == 3, format!("3 covers, asked {} times", covers()))?;
+
+    // The card leaves the screen while the first of four comes.
+    music.set(|state| state.delay = Duration::from_millis(300));
+    load(&["c", "d", "e", "f"], &wanted);
+    run_until(Duration::from_millis(100), || false);
+    wanted.set(false);
+    run_until(Duration::from_millis(1500), || false);
+    check(
+        covers() == 4,
+        format!("off the screen it asked {} times", covers() - 3),
+    )
 }
 
 fn a_genre_page_has_a_cover() -> Outcome {

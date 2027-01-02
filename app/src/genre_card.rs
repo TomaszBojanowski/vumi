@@ -102,12 +102,14 @@ impl GenreCard {
             return;
         }
         let ids = imp.covers.borrow().clone();
-        tiled_cover::load_for(self, client, ids.clone(), side, move |card, texture| {
+        let covers = ids.clone();
+        // Another genre, another size, or off the screen meanwhile.
+        let wants = move |card: &Self| {
             let imp = card.imp();
-            // Another genre, another size, or off the screen meanwhile.
-            if imp.side.get() == side && *imp.covers.borrow() == ids {
-                covers::show(&imp.cover, texture.as_ref());
-            }
+            imp.side.get() == side && *imp.covers.borrow() == covers
+        };
+        tiled_cover::load_for(self, client, ids, side, wants, |card, texture| {
+            covers::show(&card.imp().cover, texture.as_ref());
         });
     }
 

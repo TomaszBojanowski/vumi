@@ -7,6 +7,7 @@ use gtk::{gdk, glib};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{LazyLock, Mutex};
+use tokio::runtime::{Builder, Runtime};
 use tokio::sync::Semaphore;
 
 use crate::runtime;
@@ -97,18 +98,19 @@ fn cache_path(server: &str, id: &str, size: u32) -> PathBuf {
 /// Returns None if there is no usable image.
 pub(crate) async fn load(client: Option<subsonic::Client>, id: String) -> Option<gdk::Texture> {
     let key = memory_key(&id, size());
-    let texture = load_once(client, id).await?;
+    let texture = load_once(client, id).await.ok().flatten()?;
     memory_put(key, texture.clone());
     Some(texture)
 }
 
-/// load(), for a cover that is not needed again: memory does not keep it.
+/// load(), for a cover that is not needed again: memory does not keep it. An error
+/// says why the server gave none.
 pub(crate) async fn load_once(
     client: Option<subsonic::Client>,
     id: String,
-) -> Option<gdk::Texture> {
+) -> subsonic::Result<Option<gdk::Texture>> {
     match memory_get(&memory_key(&id, size())) {
-        Some(kept) => Some(kept),
+        Some(kept) => Ok(Some(kept)),
         None => load_at(client, id, size()).await,
     }
 }
@@ -120,15 +122,21 @@ pub(crate) fn memory_key(id: &str, size: u32) -> String {
 }
 
 /// load() at a size of its own, from the disk or the server.
-async fn load_at(client: Option<subsonic::Client>, id: String, size: u32) -> Option<gdk::Texture> {
+async fn load_at(
+    client: Option<subsonic::Client>,
+    id: String,
+    size: u32,
+) -> subsonic::Result<Option<gdk::Texture>> {
     let server = SERVER.lock().map(|s| s.clone()).unwrap_or_default();
     let result = runtime()
         .spawn(async move {
             let path = cache_path(&server, &id, size);
 
-            if let Ok(bytes) = tokio::fs::read(&path).await {
-                if let Some(texture) = decode(bytes).await {
-                    return Ok(Some(texture));
+            let file = path.clone();
+            let kept = at_work(move || std::fs::read(file).ok().map(decode)).await;
+            if let Some(texture) = kept.flatten() {
+                if texture.is_some() {
+                    return Ok(texture);
                 }
                 // A broken file (a disk error, or a save cut off by an older
                 // version): remove it and fetch the cover again below.
@@ -147,7 +155,8 @@ async fn load_at(client: Option<subsonic::Client>, id: String, size: u32) -> Opt
             })?;
 
             // Cache only what decodes, so an error reply is never stored as an image.
-            let Some(texture) = decode(bytes.clone()).await else {
+            let picture = bytes.clone();
+            let Some(texture) = at_work(move || decode(picture)).await.flatten() else {
                 let start = String::from_utf8_lossy(&bytes[..bytes.len().min(120)]).to_string();
                 eprintln!(
                     "Cover {id}: {} bytes that are not an image: {start}",
@@ -180,7 +189,7 @@ async fn load_at(client: Option<subsonic::Client>, id: String, size: u32) -> Opt
     {
         crate::reconnect::answer_failed(e);
     }
-    result.ok().and_then(Result::ok).flatten()
+    result.unwrap_or(Ok(None))
 }
 
 /// Covers come back often (the Start page, the album grid, the player card,
@@ -233,14 +242,24 @@ pub(crate) fn memory_put(key: String, texture: gdk::Texture) {
     }
 }
 
-/// Decoding a JPEG takes a few milliseconds, so it runs on a worker thread.
-async fn decode(bytes: Vec<u8>) -> Option<gdk::Texture> {
-    tokio::task::spawn_blocking(move || {
-        gdk::Texture::from_bytes(&glib::Bytes::from_owned(bytes)).ok()
-    })
-    .await
-    .ok()
-    .flatten()
+/// Takes a few milliseconds for a JPEG: for at_work().
+fn decode(bytes: Vec<u8>) -> Option<gdk::Texture> {
+    gdk::Texture::from_bytes(&glib::Bytes::from_owned(bytes)).ok()
+}
+
+/// Work on a picture, on a worker thread of its own pool, a few at a time: every
+/// thread that has done some holds on to memory, and with one for each cover of a
+/// full grid that came to 20 MB.
+pub(crate) async fn at_work<T: Send + 'static>(
+    work: impl FnOnce() -> T + Send + 'static,
+) -> Option<T> {
+    static WORKERS: LazyLock<Runtime> = LazyLock::new(|| {
+        let workers = Builder::new_current_thread()
+            .max_blocking_threads(8)
+            .build();
+        workers.expect("failed to start the picture workers")
+    });
+    WORKERS.spawn_blocking(work).await.ok()
 }
 
 /// Loads a cover in the background and hands it to `apply` on the main thread,
@@ -256,9 +275,20 @@ pub(crate) fn load_for<W>(
     W: IsA<glib::Object>,
 {
     update_size();
+    hand_over(owner, load(client, id), apply);
+}
+
+/// Gives `owner` the cover `loading` ends with, if it is still there by then.
+pub(crate) fn hand_over<W>(
+    owner: &W,
+    loading: impl Future<Output = Option<gdk::Texture>> + 'static,
+    apply: impl FnOnce(&W, Option<gdk::Texture>) + 'static,
+) where
+    W: IsA<glib::Object>,
+{
     let owner = owner.downgrade();
     glib::spawn_future_local(async move {
-        let texture = load(client, id).await;
+        let texture = loading.await;
         if let Some(owner) = owner.upgrade() {
             apply(&owner, texture);
         }
@@ -286,13 +316,8 @@ pub(crate) fn load_large_for<W>(
 ) where
     W: IsA<glib::Object>,
 {
-    let owner = owner.downgrade();
-    glib::spawn_future_local(async move {
-        let texture = load_at(client, id, size).await;
-        if let Some(owner) = owner.upgrade() {
-            apply(&owner, texture);
-        }
-    });
+    let loading = async move { load_at(client, id, size).await.ok().flatten() };
+    hand_over(owner, loading, apply);
 }
 
 /// Shows `texture` in `picture`, a cover in its frame. The picture draws the
