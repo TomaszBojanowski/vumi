@@ -548,6 +548,10 @@ const SCENARIOS: &[Scenario] = &[
         a_key_stays_where_the_server_sends_to_another_one,
     ),
     (
+        "an account with an API key is never told of a password",
+        an_account_with_an_api_key_is_not_told_of_a_password,
+    ),
+    (
         "a refused login says whether it was the password or the API key",
         a_refused_login_says_which_one,
     ),
@@ -3377,6 +3381,52 @@ fn a_key_stays_where_the_server_sends_to_another_one() -> Outcome {
     )?;
     check(kept == "the-key", "the key left the page")?;
     check(width <= 360, format!("a long address needs {width} px"))
+}
+
+/// Here the keyring cannot be read, nor anything removed from it.
+fn an_account_with_an_api_key_is_not_told_of_a_password() -> Outcome {
+    let music = Music::start(&[]);
+    crate::login_page::remember_kind(&subsonic::Login::ApiKey("the-key".into()));
+    let nav = adw::NavigationView::new();
+    let main = MainView::new();
+    let login = crate::login_page::LoginPage::new(&nav, &crate::settings(), &main);
+    let imp = login.imp();
+    let asked = (imp.key_hint.is_visible(), imp.password_row.title());
+    nav.push(&main);
+    let window = window(&nav);
+    let said = |text: &str| {
+        run_until(LONG, || imp.error_label.label() == text);
+        check(imp.error_label.label() == text, imp.error_label.label())
+    };
+
+    let dialog = crate::preferences::Preferences::new(&main);
+    dialog.present(Some(&main));
+    dialog.imp().logout_side.emit_clicked();
+    let question = answer_dialog(&window, "cancel")?;
+    dialog.force_close();
+
+    crate::auto_connect(&nav, &login, &main, music.url.clone(), "user".into(), true);
+    let unread = said("Could not read the API key from the keyring");
+
+    let app = adw::Application::builder().build();
+    crate::add_logout(&app, &nav, &login, &main);
+    // Not through the application: it is not running.
+    let logout = app.lookup_action("logout").ok_or("no such action")?;
+    logout.activate(None);
+    let unremoved = said("Could not remove the API key from the keyring");
+    let forgotten = !crate::login_page::is_by_key() && !imp.key_hint.is_visible();
+    window.destroy();
+    check(
+        asked == (true, "API Key".into()),
+        format!("asks for {asked:?}"),
+    )?;
+    unread?;
+    check(
+        question.contains("saved API key") && !question.contains("password"),
+        question,
+    )?;
+    unremoved?;
+    check(forgotten, "the next account begins with a key")
 }
 
 /// A server that stops taking passwords, and one that takes the saved key no more.

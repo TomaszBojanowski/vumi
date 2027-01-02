@@ -583,6 +583,7 @@ fn add_logout(
         let user = settings.string("username").to_string();
         resume::forget_queue(subsonic::server_key(&url, &user));
         certificate::forget();
+        let by_key = login_page::is_by_key();
         let login = login_page.clone();
         gtk::glib::spawn_future_local(async move {
             let result = crate::runtime()
@@ -593,11 +594,15 @@ fn add_logout(
                 Ok(Err(e)) => e.to_string(),
                 Err(e) => e.to_string(),
             };
-            // The address and the user stay, so the password left in the
+            // The address and the user stay, so the login left in the
             // keyring would log in again at the next start: the login
             // page says so, as for a keyring it cannot read.
             eprintln!("Could not remove the saved login: {error}");
-            login.show_error(&gettext("Could not remove the password from the keyring"));
+            login.show_error(&if by_key {
+                gettext("Could not remove the API key from the keyring")
+            } else {
+                gettext("Could not remove the password from the keyring")
+            });
         });
         login_page.forget();
         nav.replace(&[login_page.clone().upcast()]);
@@ -736,6 +741,9 @@ fn auto_connect(
         if main.session() != session {
             return;
         }
+        if let Ok(Saved::Ping { login, .. }) = &result {
+            login_page::remember_kind(login);
+        }
         let mut refused = None;
         let to_login = match result {
             Ok(Saved::Ping {
@@ -778,7 +786,11 @@ fn auto_connect(
             }
             Ok(Saved::Missing) => true,
             Ok(Saved::Unreadable) => {
-                login_page.show_error(&gettext("Could not read the password from the keyring"));
+                login_page.show_error(&if login_page::is_by_key() {
+                    gettext("Could not read the API key from the keyring")
+                } else {
+                    gettext("Could not read the password from the keyring")
+                });
                 true
             }
             Err(_) => {
