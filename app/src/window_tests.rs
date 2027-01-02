@@ -364,6 +364,10 @@ const SCENARIOS: &[Scenario] = &[
         narrow_pages_have_one_margin,
     ),
     (
+        "a length is written the same in Favorites and for playlists",
+        a_length_is_written_one_way,
+    ),
+    (
         "the queue comes back with the connection",
         the_queue_comes_back_with_the_connection,
     ),
@@ -4336,6 +4340,23 @@ fn narrow_pages_have_one_margin() -> Outcome {
     window.destroy();
     found.retain(|(_, sides)| *sides != Some((12.0, 12.0)));
     check(found.is_empty(), format!("{found:?}"))
+}
+
+fn a_length_is_written_one_way() -> Outcome {
+    let music = Music::start(&["s1", "s2"]);
+    let (window, main) = synced_view(&music)?;
+    let page = open_playlist(&main, &music)?;
+    let loaded = run_until(LONG, || songs_of(&page).len() == 2);
+    check(loaded, "the playlist did not load")?;
+    let songs = page.imp().songs.borrow().clone().unwrap_or_default();
+    let favorites = main.imp().favorites_header.get().ok_or("no Favorites")?;
+    favorites.set_content(&[], &songs, None);
+    let lengths = [page.imp().details.label(), favorites.imp().summary.label()];
+    window.destroy();
+    check(
+        lengths.iter().all(|text| text == "2 songs · 2 min"),
+        format!("{lengths:?}"),
+    )
 }
 
 fn a_playlist_page_has_one_header() -> Outcome {
